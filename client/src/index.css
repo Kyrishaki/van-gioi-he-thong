@@ -5,11 +5,11 @@
   --bg-page: #161513;
   --bg-card: #1c1a18;
   --bg-raised: #262421;
-  --border-hairline: rgba(239, 233, 222, 0.08);
-  --border-strong: rgba(239, 233, 222, 0.16);
+  --border-hairline: rgba(239, 233, 222, 0.11);
+  --border-strong: rgba(239, 233, 222, 0.2);
   --text-primary: #efe9de;
-  --text-secondary: #aaa398;
-  --text-muted: #8a847a;
+  --text-secondary: #c4bdb2;
+  --text-muted: #9c958a;
   --accent: #d4a853;
   --sem-pos: #4cc38a;
   --sem-neg: #e5484d;

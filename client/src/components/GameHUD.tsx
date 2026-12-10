@@ -155,7 +155,7 @@ export const GameHUD: React.FC<Props> = ({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [eventsExpanded, setEventsExpanded] = useState(false);
-  const [questMinimized, setQuestMinimized] = useState(false);
+  const [questMinimized, setQuestMinimized] = useState(true);
 
   if (!char || !derived) return null;
 
@@ -163,6 +163,7 @@ export const GameHUD: React.FC<Props> = ({
   const cheatCfg = getSystemCheatConfig(char.systemId);
   const toggleSleepMode = useGameStore((s) => s.toggleSleepMode);
   const triggerSystemCheatAction = useGameStore((s) => s.triggerSystemCheatAction);
+  const openMentorModal = useGameStore((s) => s.openMentorModal);
   const nearbyInteraction = useGameStore((s) => s.nearbyInteraction);
   const zoneDef = ZONES[char.currentZone];
   const charRank = getCharacterRank(derived.powerScore, char.level);
@@ -260,68 +261,68 @@ export const GameHUD: React.FC<Props> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3">
-      {/* TOP BAR */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        {/* Top-Left Character Status Card */}
-        <div className="sys-panel pointer-events-auto w-60 sm:w-72 rounded-[12px] p-2.5 sm:p-3">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#8a847a]">
-            <span>{getRealmName(char.level)}</span>
-            <span className="font-mono-num text-[#d4a853]">LC {derived.powerScore.toLocaleString()}</span>
-          </div>
+      {/* TOP BAR — Clean 3-column non-overlapping layout */}
+      <div className="grid grid-cols-1 sm:grid-cols-[264px_minmax(0,1fr)_auto] items-start gap-2.5">
+        {/* Top-Left Character Status Column */}
+        <div className="flex flex-col gap-1.5">
+          <div className="sys-panel pointer-events-auto w-60 sm:w-[264px] rounded-[12px] p-2.5 sm:p-3">
+            <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-[#c4bdb2]">
+              <span className="truncate">{getRealmName(char.level)}</span>
+              <span className="font-mono-num shrink-0 text-[#d4a853]">LC {derived.powerScore.toLocaleString()}</span>
+            </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <RankBadge rank={charRank} size="sm" />
-                <span className="font-medium text-sm text-[#efe9de] truncate max-w-[116px]">{char.name}</span>
-                <span className="font-mono-num rounded-[4px] border border-[rgba(239,233,222,0.12)] bg-[#262421] px-1.5 py-0.5 text-[10px] font-medium text-[#aaa398]">
+                <span className="font-semibold text-sm text-[#efe9de] truncate">{char.name}</span>
+                <span className="font-mono-num shrink-0 rounded-[4px] border border-[rgba(239,233,222,0.14)] bg-[#262421] px-1.5 py-0.5 text-[11px] font-medium text-[#efe9de]">
                   Lv.{char.level}
                 </span>
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                {(() => {
-                  const rDef = RACES[char.raceId ?? 'human'];
-                  return (
-                    <span
-                      {...sysTipHandlers(buildRaceTooltip(rDef), 'hud_race')}
-                      className="rounded-[4px] border px-1.5 py-0.5 font-medium cursor-help"
-                      style={{ borderColor: `${rDef.color}44`, color: rDef.color, backgroundColor: '#12110f' }}
-                    >
-                      {rDef.shortName}
-                    </span>
-                  );
-                })()}
-                {char.activeTitleId && TITLE_MAP[char.activeTitleId] && (
-                  <span
-                    {...sysTipHandlers(buildTitleTooltip(TITLE_MAP[char.activeTitleId], true, true), 'hud_title')}
-                    className="rounded-[4px] border border-[#d4a853]/35 bg-[#d4a853]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#d4a853] cursor-help truncate max-w-[110px]"
-                  >
-                    {TITLE_MAP[char.activeTitleId].name}
-                  </span>
-                )}
-              </div>
+              <span className="font-mono-num shrink-0 text-xs font-semibold text-[#d4a853]">
+                {char.gold.toLocaleString()} LT
+              </span>
             </div>
-            <div className="text-right shrink-0">
-              <div className="font-mono-num text-xs font-medium text-[#d4a853]">{char.gold.toLocaleString()} LT</div>
-            </div>
-          </div>
 
-          <div className="mt-2.5 space-y-1.5">
-            <div className="relative h-3 w-full overflow-hidden rounded-[4px] bg-[#12110f] border border-[rgba(239,233,222,0.08)]">
-              <div className="h-full bg-[#e5484d] transition-[width] duration-150" style={{ width: `${hpPct}%` }} />
-              <span className="font-mono-num absolute inset-0 flex items-center justify-center text-[10px] font-medium text-[#efe9de]">
-                {Math.round(char.hp)} / {derived.maxHp}
-              </span>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+              {(() => {
+                const rDef = RACES[char.raceId ?? 'human'];
+                return (
+                  <span
+                    {...sysTipHandlers(buildRaceTooltip(rDef), 'hud_race')}
+                    className="rounded-[4px] border px-1.5 py-0.5 font-medium cursor-help"
+                    style={{ borderColor: `${rDef.color}55`, color: rDef.color, backgroundColor: '#12110f' }}
+                  >
+                    {rDef.shortName}
+                  </span>
+                );
+              })()}
+              {char.activeTitleId && TITLE_MAP[char.activeTitleId] && (
+                <span
+                  {...sysTipHandlers(buildTitleTooltip(TITLE_MAP[char.activeTitleId], true, true), 'hud_title')}
+                  className="rounded-[4px] border border-[#d4a853]/35 bg-[#d4a853]/10 px-1.5 py-0.5 text-[11px] font-medium text-[#d4a853] cursor-help truncate max-w-[130px]"
+                >
+                  {TITLE_MAP[char.activeTitleId].name}
+                </span>
+              )}
             </div>
-            <div className="relative h-2.5 w-full overflow-hidden rounded-[4px] bg-[#12110f] border border-[rgba(239,233,222,0.08)]">
-              <div className="h-full bg-[#5b9bd5] transition-[width] duration-150" style={{ width: `${mpPct}%` }} />
-              <span className="font-mono-num absolute inset-0 flex items-center justify-center text-[9px] font-medium text-[#efe9de]">
-                MP {Math.round(char.mp)}/{derived.maxMp} (+{derived.mpRegen}/s)
-              </span>
-            </div>
-            <div className="relative h-1 w-full overflow-hidden rounded-[4px] bg-[#12110f]">
-              <div className="h-full bg-[#d4a853] transition-[width] duration-150" style={{ width: `${expPct}%` }} />
-            </div>
+
+            <div className="mt-2 space-y-1.5">
+              <div className="relative h-3.5 w-full overflow-hidden rounded-[4px] bg-[#12110f] border border-[rgba(239,233,222,0.1)]">
+                <div className="h-full bg-[#e5484d] transition-[width] duration-150" style={{ width: `${hpPct}%` }} />
+                <span className="font-mono-num absolute inset-0 flex items-center justify-center text-[11px] font-medium text-[#efe9de]">
+                  {Math.round(char.hp)} / {derived.maxHp}
+                </span>
+              </div>
+              <div className="relative h-3 w-full overflow-hidden rounded-[4px] bg-[#12110f] border border-[rgba(239,233,222,0.1)]">
+                <div className="h-full bg-[#5b9bd5] transition-[width] duration-150" style={{ width: `${mpPct}%` }} />
+                <span className="font-mono-num absolute inset-0 flex items-center justify-center text-[10px] font-medium text-[#efe9de]">
+                  MP {Math.round(char.mp)}/{derived.maxMp}
+                </span>
+              </div>
+              <div className="relative h-1 w-full overflow-hidden rounded-[4px] bg-[#12110f]">
+                <div className="h-full bg-[#d4a853] transition-[width] duration-150" style={{ width: `${expPct}%` }} />
+              </div>
 
             {/* Compact Survival Strip */}
             <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5 text-[11px] font-medium font-mono-num">
@@ -486,39 +487,10 @@ export const GameHUD: React.FC<Props> = ({
                 </div>
               );
             })()}
+            </div>
           </div>
 
-          <button
-            onClick={() => setActiveModal('system')}
-            {...sysTipHandlers(buildSystemTooltip(sysDef), 'hud_sys_btn')}
-            className="mt-2 flex w-full items-center justify-between gap-1.5 rounded-[8px] border border-[rgba(239,233,222,0.1)] bg-[#1c1a18] px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer hover:bg-[#262421] transition-colors"
-          >
-            <span className="inline-flex items-center gap-1.5 truncate">
-              <RankBadge rank={sysDef.rank} />
-              <span className="truncate font-mono-num" style={{ color: sysDef.color }}>
-                {sysDef.shortName} v{char.systemState.systemVersion ?? 1}.0
-              </span>
-            </span>
-            {derived.activeDebuffLabels.length > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#e5484d]/15 px-1.5 text-[11px] font-mono-num text-[#f2a3a6]">
-                <AlertTriangle className="h-3 w-3 stroke-[1.5]" />
-                {derived.activeDebuffLabels.length}
-              </span>
-            ) : (
-              <span className="sys-keycap">H</span>
-            )}
-          </button>
-
-          {showFull && derived.activeDebuffLabels.length > 0 && (
-            <div className="mt-1.5 rounded-[8px] border border-[#e5484d]/30 bg-[#e5484d]/10 px-2.5 py-1.5 text-[11px] text-[#f2a3a6] space-y-0.5">
-              <div className="font-medium">Debuff hệ thống (v{char.systemState.systemVersion ?? 1}.0)</div>
-              {derived.activeDebuffLabels.map((lbl, idx) => (
-                <div key={idx}>{lbl}</div>
-              ))}
-            </div>
-          )}
-
-          {/* Compact Tutorial Quest Tracker */}
+          {/* Collapsible Tutorial Quest Strip (kept compact so gameplay stays clear) */}
           {(() => {
             const tut = char.tutorial ?? createInitialTutorialState();
             const claimedCount = tut.claimedIds.length;
@@ -529,35 +501,38 @@ export const GameHUD: React.FC<Props> = ({
             if (!nextQuest) return null;
             const ready = tut.completedIds.includes(nextQuest.id);
             return (
-              <div className="mt-2 rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#1c1a18] p-2.5 text-xs">
+              <div className="sys-panel pointer-events-auto w-60 sm:w-[264px] rounded-[10px] px-2.5 py-2 text-xs">
                 <div className="flex items-center justify-between gap-1 text-[#d4a853] font-medium">
                   <button
                     type="button"
                     onClick={() => setQuestMinimized((v) => !v)}
-                    className="inline-flex items-center gap-1 text-left cursor-pointer hover:text-[#efe9de]"
+                    className="inline-flex min-w-0 items-center gap-1.5 text-left cursor-pointer hover:text-[#efe9de]"
                   >
-                    <span className="font-mono-num">
+                    <span className="font-mono-num shrink-0">
                       Tân thủ ({claimedCount}/{TUTORIAL_QUESTS.length})
                     </span>
+                    {questMinimized && (
+                      <span className="truncate text-[11px] text-[#c4bdb2]">· {nextQuest.title}</span>
+                    )}
                     {questMinimized ? (
-                      <ChevronDown className="h-3.5 w-3.5 stroke-[1.5]" />
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
                     ) : (
-                      <ChevronUp className="h-3.5 w-3.5 stroke-[1.5]" />
+                      <ChevronUp className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
                     )}
                   </button>
                   <button
                     onClick={() => useGameStore.getState().dismissTutorialBanner()}
-                    className="text-[11px] text-[#8a847a] hover:text-[#efe9de] cursor-pointer"
+                    className="shrink-0 text-[11px] text-[#9c958a] hover:text-[#efe9de] cursor-pointer"
                   >
                     Ẩn
                   </button>
                 </div>
                 {!questMinimized && (
                   <>
-                    <div className="mt-1 font-medium text-[#efe9de]">
+                    <div className="mt-1.5 font-medium text-[#efe9de]">
                       Bước {nextQuest.step}: {nextQuest.title}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-[#aaa398] leading-snug">{nextQuest.guideHint}</div>
+                    <div className="mt-0.5 text-[11px] text-[#c4bdb2] leading-snug">{nextQuest.guideHint}</div>
                     <div className="mt-2 flex gap-1.5">
                       {ready ? (
                         <button
@@ -581,13 +556,13 @@ export const GameHUD: React.FC<Props> = ({
                             className="lg-btn-ghost inline-flex flex-1 items-center justify-center gap-1 rounded-[6px] py-1 text-[11px] font-medium text-[#d4a853] cursor-pointer"
                           >
                             <ShoppingBag className="h-3.5 w-3.5 stroke-[1.5]" />
-                            <span>Mua công cụ [M]</span>
+                            <span>Mua tại Chợ [M]</span>
                           </button>
                         )
                       ) : null}
                       <button
                         onClick={() => setActiveModal('guild')}
-                        className="lg-btn-ghost rounded-[6px] px-2.5 py-1 text-[11px] font-medium text-[#aaa398] cursor-pointer"
+                        className="lg-btn-ghost rounded-[6px] px-2.5 py-1 text-[11px] font-medium text-[#c4bdb2] cursor-pointer"
                       >
                         Tất cả
                       </button>
@@ -830,100 +805,70 @@ export const GameHUD: React.FC<Props> = ({
           )}
         </div>
 
-        {/* Top-Right Clean Action Dock */}
-        <div className="pointer-events-auto relative flex flex-wrap items-center justify-end gap-1.5 max-w-xl">
-          {primaryNavButtons.map((btn) => {
-            const active = activeModal === btn.id;
-            const isGated = PROXIMITY_GATED_MODALS.has(btn.id);
-            const prox = isGated
-              ? canAccessWorldService(btn.id as WorldServiceId, nearbyInteraction, adminGodMode)
-              : { allowed: true };
-            return (
-              <button
-                key={btn.id}
-                onClick={() => openModalClean(btn.id)}
-                title={
-                  isGated
-                    ? prox.allowed
-                      ? `${btn.label} · Gần ${prox.sourceLabel} [F]`
-                      : `${btn.label} · ${prox.reason}`
-                    : `${btn.label} [${btn.keyHint}]`
-                }
-                className={`sys-panel relative inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? '!border-[#d4a853]/60 !bg-[#262421] text-[#efe9de]'
-                    : isGated && !prox.allowed
-                      ? 'text-[#7a746c] opacity-75 hover:opacity-100'
-                      : 'text-[#aaa398] hover:text-[#efe9de] hover:bg-[#1c1a18]'
-                }`}
-              >
-                <span className={active ? 'text-[#d4a853]' : isGated && prox.allowed ? 'text-[#4cc38a]' : 'text-[#8a847a]'}>
-                  {btn.icon}
-                </span>
-                <span className="hidden sm:inline">{btn.label}</span>
-                <span className="sys-keycap">{btn.keyHint}</span>
-                {isGated && prox.allowed && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#4cc38a]" title="Đang đứng gần NPC / Chức nghiệp" />
-                )}
-                {btn.badge !== undefined && (
-                  <span className="font-mono-num absolute -right-1 -top-1 rounded-[4px] bg-[#4cc38a] px-1 text-[10px] font-semibold text-[#12110f]">
-                    {btn.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        {/* Top-Right Clean Action Dock (only personal buttons + nearby NPC quick actions) */}
+        <div className="pointer-events-auto relative flex flex-wrap items-center justify-end gap-1.5">
+          {/* Highlighted nearby NPC / Profession Player pill */}
+          {nearbyInteraction.services.mentor && (
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                openMentorModal('skills');
+              }}
+              className="sys-panel inline-flex items-center gap-1.5 rounded-[8px] !border-[#4cc38a]/55 !bg-[#16211c] px-2.5 py-1.5 text-xs font-semibold text-[#a7f3d0] hover:brightness-110 cursor-pointer"
+            >
+              <span>🧙 Sư Phụ</span>
+              <span className="sys-keycap">F</span>
+            </button>
+          )}
 
-          {lifeSkillButtons.map((btn) => {
-            const active = activeModal === btn.id;
-            const isGated = PROXIMITY_GATED_MODALS.has(btn.id);
-            const prox = isGated
-              ? canAccessWorldService(btn.id as WorldServiceId, nearbyInteraction, adminGodMode)
-              : { allowed: true };
-            return (
-              <button
-                key={btn.id}
-                title={
-                  isGated
-                    ? prox.allowed
-                      ? `${btn.label} · Gần ${prox.sourceLabel} [F]`
-                      : `${btn.label} · ${prox.reason}`
-                    : `${btn.label} [${btn.keyHint}]`
-                }
-                onClick={() => openModalClean(btn.id)}
-                className={`sys-panel relative inline-flex items-center gap-1 rounded-[8px] px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                  active
-                    ? '!border-[#d4a853]/60 !bg-[#262421] text-[#efe9de]'
-                    : isGated && !prox.allowed
-                      ? 'text-[#7a746c] opacity-75 hover:opacity-100'
-                      : 'text-[#aaa398] hover:text-[#efe9de] hover:bg-[#1c1a18]'
-                }`}
-              >
-                <span className={active ? 'text-[#d4a853]' : isGated && prox.allowed ? 'text-[#4cc38a]' : 'text-[#8a847a]'}>
-                  {btn.icon}
-                </span>
-                <span className="sys-keycap">{btn.keyHint}</span>
-                {isGated && prox.allowed && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#4cc38a]" />
-                )}
-                {btn.badge !== undefined && (
-                  <span className="font-mono-num absolute -right-1 -top-1 rounded-[4px] bg-[#4cc38a] px-1 text-[10px] font-semibold text-[#12110f]">
-                    {btn.badge}
+          {[...primaryNavButtons, ...lifeSkillButtons]
+            .filter((btn) => {
+              const isAlways = btn.id === 'inventory' || btn.id === 'system' || btn.id === 'pets';
+              if (isAlways) return true;
+              const isGated = PROXIMITY_GATED_MODALS.has(btn.id);
+              const prox = isGated ? canAccessWorldService(btn.id as WorldServiceId, nearbyInteraction, false) : { allowed: true };
+              return activeModal === btn.id || prox.allowed;
+            })
+            .map((btn) => {
+              const active = activeModal === btn.id;
+              const isGated = PROXIMITY_GATED_MODALS.has(btn.id);
+              const prox = isGated ? canAccessWorldService(btn.id as WorldServiceId, nearbyInteraction, adminGodMode) : { allowed: true };
+              return (
+                <button
+                  key={btn.id}
+                  onClick={() => openModalClean(btn.id)}
+                  title={`${btn.label} [${btn.keyHint}]`}
+                  className={`sys-panel relative inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? '!border-[#d4a853]/65 !bg-[#262421] text-[#efe9de]'
+                      : isGated && prox.allowed
+                        ? '!border-[#4cc38a]/50 !bg-[#16211c] text-[#a7f3d0] hover:brightness-110'
+                        : 'text-[#c4bdb2] hover:text-[#efe9de] hover:bg-[#1c1a18]'
+                  }`}
+                >
+                  <span className={active ? 'text-[#d4a853]' : isGated && prox.allowed ? 'text-[#4cc38a]' : 'text-[#9c958a]'}>
+                    {btn.icon}
                   </span>
-                )}
-              </button>
-            );
-          })}
+                  <span className="hidden md:inline">{btn.label}</span>
+                  <span className="sys-keycap">{btn.keyHint}</span>
+                  {btn.badge !== undefined && (
+                    <span className="font-mono-num absolute -right-1 -top-1 rounded-[4px] bg-[#4cc38a] px-1 text-[10px] font-semibold text-[#12110f]">
+                      {btn.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
 
           <button
             onClick={() => setMenuOpen((v) => !v)}
-            title="Menu mở rộng"
+            title="Danh sách tính năng & NPC"
             className={`sys-panel inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-              menuOpen ? '!border-[#d4a853]/60 !bg-[#262421] text-[#efe9de]' : 'text-[#aaa398] hover:text-[#efe9de]'
+              menuOpen ? '!border-[#d4a853]/60 !bg-[#262421] text-[#efe9de]' : 'text-[#c4bdb2] hover:text-[#efe9de]'
             }`}
           >
-            <Menu className="h-4 w-4 stroke-[1.5] text-[#8a847a]" />
-            <span className="hidden md:inline">Khác</span>
+            <Menu className="h-4 w-4 stroke-[1.5] text-[#9c958a]" />
+            <span className="hidden sm:inline">Menu</span>
           </button>
 
           {onToggleRenderMode && (
@@ -955,25 +900,43 @@ export const GameHUD: React.FC<Props> = ({
           )}
 
           {menuOpen && (
-            <div className="sys-panel sys-unfold absolute right-0 top-10 z-40 w-56 rounded-[12px] p-1.5 text-xs space-y-0.5">
-              <button
-                onClick={() => openModalClean('pvp')}
-                className="flex w-full items-center justify-between rounded-[8px] px-2.5 py-2 hover:bg-[#262421] text-[#efe9de] cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Swords className="h-4 w-4 stroke-[1.5] text-[#8a847a]" /> Đấu trường PvP
-                </span>
-                <span className="sys-keycap">V</span>
-              </button>
-              <button
-                onClick={() => openModalClean('faction')}
-                className="flex w-full items-center justify-between rounded-[8px] px-2.5 py-2 hover:bg-[#262421] text-[#efe9de] cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Building2 className="h-4 w-4 stroke-[1.5] text-[#8a847a]" /> Bang & Thành trì
-                </span>
-                <span className="sys-keycap">U</span>
-              </button>
+            <div className="sys-panel sys-unfold absolute right-0 top-10 z-40 w-64 max-h-[75vh] overflow-y-auto rounded-[12px] p-2 text-xs space-y-0.5">
+              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#9c958a]">
+                NPC & Khu vực (Lại gần để mở)
+              </div>
+              {(['market', 'guild', 'craft', 'farm', 'fishing', 'rift', 'pvp', 'faction'] as const)
+                .filter((id) => canAccessModal(char, id, adminGodMode).allowed)
+                .map((id) => {
+                  const labels: Record<string, { name: string; key: string }> = {
+                    market: { name: 'Thương Hội & Chợ', key: 'M' },
+                    guild: { name: 'Công Hội Nhiệm Vụ', key: 'J' },
+                    craft: { name: 'Lò Rèn & Đan Đỉnh', key: 'K' },
+                    farm: { name: 'Linh Điền Trồng Trọt', key: 'G' },
+                    fishing: { name: 'Hồ Câu Cá', key: 'N' },
+                    rift: { name: 'Cổng Thế Giới / Bí Cảnh', key: 'B' },
+                    pvp: { name: 'Đài Luận Võ PvP', key: 'V' },
+                    faction: { name: 'Bang & Thành Trì', key: 'U' },
+                  };
+                  const info = labels[id];
+                  const isGated = PROXIMITY_GATED_MODALS.has(id);
+                  const prox = isGated ? canAccessWorldService(id as WorldServiceId, nearbyInteraction, adminGodMode) : { allowed: true };
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => openModalClean(id)}
+                      className={`flex w-full items-center justify-between rounded-[8px] px-2.5 py-1.5 hover:bg-[#262421] cursor-pointer ${
+                        prox.allowed ? 'text-[#efe9de]' : 'text-[#9c958a]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <span className={`h-1.5 w-1.5 rounded-full ${prox.allowed ? 'bg-[#4cc38a]' : 'bg-[#5c564e]'}`} />
+                        <span>{info.name}</span>
+                      </span>
+                      <span className="sys-keycap">{info.key}</span>
+                    </button>
+                  );
+                })}
+              <div className="my-1 border-t border-[rgba(239,233,222,0.1)]" />
               <button
                 onClick={() => openModalClean('leaderboard')}
                 className="flex w-full items-center justify-between rounded-[8px] px-2.5 py-2 hover:bg-[#262421] text-[#efe9de] cursor-pointer"
@@ -1176,13 +1139,13 @@ export const GameHUD: React.FC<Props> = ({
                   sysTipHandlers(sk ? buildSkillTooltip(sk, char, derived) : null, `hud_sk_${idx}`).onMouseLeave?.();
                   void e;
                 }}
-                className={`relative flex h-12 w-24 flex-col items-center justify-center rounded-[8px] border bg-[#1c1a18] px-2 text-center hover:bg-[#262421] transition-colors cursor-pointer overflow-hidden select-none ${
+                className={`relative flex h-12 w-26 sm:w-28 flex-col items-center justify-center rounded-[8px] border bg-[#1c1a18] px-2 text-center hover:bg-[#262421] transition-colors cursor-pointer overflow-hidden select-none ${
                   isAiming ? 'sys-aim-active' : ''
                 }`}
-                style={{ borderColor: isAiming ? '#d4a853' : 'rgba(239,233,222,0.12)' }}
+                style={{ borderColor: isAiming ? '#d4a853' : 'rgba(239,233,222,0.14)' }}
               >
                 <span className="font-mono-num absolute left-1.5 top-0.5 text-[10px] font-medium text-[#d4a853]">{keyLabel}</span>
-                <span className="text-[11px] font-medium text-[#efe9de] truncate w-full mt-2">
+                <span className="text-xs font-medium text-[#efe9de] truncate w-full mt-2">
                   {sk?.name ?? 'Trống'}
                 </span>
                 <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#12110f]">
@@ -1227,13 +1190,13 @@ export const GameHUD: React.FC<Props> = ({
               if (hudCds.aimingSlot === 'system') onCancelAim();
               hideSystemTooltip('hud_sys_skill');
             }}
-            className={`relative flex h-12 w-24 flex-col items-center justify-center rounded-[8px] border bg-[#1c1a18] px-2 text-center hover:bg-[#262421] transition-colors cursor-pointer select-none ${
+            className={`relative flex h-12 w-26 sm:w-28 flex-col items-center justify-center rounded-[8px] border bg-[#1c1a18] px-2 text-center hover:bg-[#262421] transition-colors cursor-pointer select-none ${
               hudCds.aimingSlot === 'system' ? 'sys-aim-active' : ''
             }`}
             style={{ borderColor: hudCds.aimingSlot === 'system' ? '#d4a853' : `${sysDef.color}55` }}
           >
             <span className="font-mono-num absolute left-1.5 top-0.5 text-[10px] font-medium text-[#d4a853]">Z</span>
-            <span className="text-[11px] font-medium truncate w-full mt-3" style={{ color: sysDef.color }}>
+            <span className="text-xs font-medium truncate w-full mt-2" style={{ color: sysDef.color }}>
               {sysDef.activeSkillName}
             </span>
             {hudCds.systemCd > 0 && (
@@ -1242,6 +1205,8 @@ export const GameHUD: React.FC<Props> = ({
               </div>
             )}
           </button>
+
+          <div className="h-8 w-px bg-[rgba(239,233,222,0.12)] mx-0.5" />
 
           {caps.appraisal.unlocked && (
             <button

@@ -119,49 +119,38 @@ export const InventoryPanel: React.FC = () => {
       title="Nhân Vật, Kho Đồ & Thuần Thục Kỹ Năng"
       subtitle={`Cấp ${char.level} • ${getRealmName(char.level)} • LC ${derived.powerScore.toLocaleString()}`}
     >
-      {/* Top 2 Tabs */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-2">
-          <button
-            onClick={() => setTab('char_bag')}
-            className={`rounded-xl px-4 py-1.5 text-xs font-bold cursor-pointer ${
-              tab === 'char_bag' ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
-            }`}
-          >
-            🎒 Nhân Vật & Kho Đồ {unspent > 0 ? `(+${unspent})` : ''}
-          </button>
-          <button
-            onClick={() => setTab('skills')}
-            className={`rounded-xl px-4 py-1.5 text-xs font-bold cursor-pointer ${
-              tab === 'skills' ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-slate-300'
-            }`}
-          >
-            ⚡ Kỹ Năng & Tiến Hóa (F→SSS){readySkillCount > 0 ? ` ⬆️${readySkillCount}` : ''}
-          </button>
-          <button
-            onClick={() => setTab('skill_tree')}
-            className={`rounded-xl px-4 py-1.5 text-xs font-bold cursor-pointer ${
-              tab === 'skill_tree' ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-300'
-            }`}
-          >
-            🌳 Cây Kỹ Năng ({char.skillPoints ?? 0} SP)
-          </button>
-          <button
-            onClick={() => setTab('titles_professions')}
-            className={`rounded-xl px-4 py-1.5 text-xs font-bold cursor-pointer ${
-              tab === 'titles_professions' ? 'bg-amber-300 text-slate-950' : 'bg-slate-800 text-slate-300'
-            }`}
-          >
-            🏅 Danh Hiệu & Nghề ({(char.unlockedTitleIds ?? []).length}/{TITLES.length})
-          </button>
+      {/* Top Unified Warm Obsidian Tabs */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="lg-segmented flex flex-wrap gap-1 rounded-[10px] p-1">
+          {[
+            { id: 'char_bag', label: `Nhân Vật & Kho ${unspent > 0 ? `(+${unspent})` : ''}` },
+            { id: 'skills', label: `Kỹ Năng${readySkillCount > 0 ? ` (⬆️${readySkillCount})` : ''}` },
+            { id: 'skill_tree', label: `Cây Kỹ Năng (${char.skillPoints ?? 0} SP)` },
+            { id: 'titles_professions', label: `Danh Hiệu & Nghề (${(char.unlockedTitleIds ?? []).length}/${TITLES.length})` },
+          ].map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id as typeof tab)}
+                className={`rounded-[7px] border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  active
+                    ? 'border-[#d4a853]/55 bg-[#262421] text-[#efe9de]'
+                    : 'border-transparent text-[#c4bdb2] hover:text-[#efe9de]'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          <span className="rounded-lg border border-yellow-400/40 bg-yellow-400/10 px-2.5 py-1 font-bold text-yellow-300">
-            💰 {char.gold.toLocaleString()} LT
+        <div className="flex items-center gap-2 text-xs font-mono-num">
+          <span className="rounded-[6px] border border-[#d4a853]/35 bg-[#1c1a18] px-2.5 py-1 font-semibold text-[#d4a853]">
+            {char.gold.toLocaleString()} LT
           </span>
-          <span className="rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2.5 py-1 font-bold text-cyan-300">
-            💠 {stoneCount} Đá Ngộ Đạo
+          <span className="rounded-[6px] border border-[rgba(239,233,222,0.12)] bg-[#1c1a18] px-2.5 py-1 font-medium text-[#7dd3fc]">
+            {stoneCount} Đá Ngộ Đạo
           </span>
         </div>
       </div>

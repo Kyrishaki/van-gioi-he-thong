@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useGameStore, useShowFullDetails, type ModalId } from '../store/useGameStore';
 import { canAccessModal } from '../../../shared/capabilities';
+import { canAccessWorldService, PROXIMITY_GATED_MODALS } from '../../../shared/worldInteraction';
+import type { WorldServiceId } from '../../../shared/types';
 
 interface Props {
   title: string;
@@ -54,6 +56,7 @@ const SYSTEM_TABS: TabDef[] = [
 export const ModalShell: React.FC<Props> = ({ title, subtitle, accent = '#d4a853', children }) => {
   const authUser = useGameStore((s) => s.authUser);
   const adminGodMode = useGameStore((s) => s.adminGodMode);
+  const nearbyInteraction = useGameStore((s) => s.nearbyInteraction);
   const char = useGameStore((s) => s.character);
   const openSkillTreeShortcut = useGameStore((s) => s.openSkillTreeShortcut);
   const toggleHotkeysModal = useGameStore((s) => s.toggleHotkeysModal);
@@ -61,7 +64,14 @@ export const ModalShell: React.FC<Props> = ({ title, subtitle, accent = '#d4a853
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const showFull = useShowFullDetails();
   const unlockedBaseTabs = char
-    ? SYSTEM_TABS.filter((t) => canAccessModal(char, t.id, adminGodMode).allowed)
+    ? SYSTEM_TABS.filter((t) => {
+        if (!canAccessModal(char, t.id, adminGodMode).allowed) return false;
+        if (t.id === activeModal) return true;
+        if (PROXIMITY_GATED_MODALS.has(t.id)) {
+          return canAccessWorldService(t.id as WorldServiceId, nearbyInteraction, adminGodMode).allowed;
+        }
+        return true;
+      })
     : SYSTEM_TABS;
   const visibleTabs: TabDef[] =
     authUser?.role === 'admin'
@@ -156,7 +166,7 @@ export const ModalShell: React.FC<Props> = ({ title, subtitle, accent = '#d4a853
           })}
         </div>
 
-        <div className="relative z-10 flex-1 overflow-y-auto p-5">{children}</div>
+        <div className="relative z-10 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
       </div>
     </div>
   );

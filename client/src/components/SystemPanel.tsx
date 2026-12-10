@@ -276,7 +276,8 @@ export const SystemPanel: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid gap-4 lg:grid-cols-12 items-start">
+          <div className="lg:col-span-7 space-y-4">
           {/* SYSTEM CHEAT ENGINE CONSOLE ("BÀN TAY VÀNG") */}
           <div className="rounded-[12px] border border-[#d4a853]/50 bg-[#1c1914] p-4 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -379,6 +380,28 @@ export const SystemPanel: React.FC = () => {
             </div>
           </div>
 
+          {/* System Mission */}
+          <div className="lg-card rounded-[12px] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex-1 min-w-[200px]">
+              <div className="flex items-center justify-between font-medium">
+                <span className="text-[#efe9de]">Nhiệm vụ hệ thống: {sysDef.missionLabel}</span>
+                <span className="font-mono-num text-[#d4a853]">{missionProg}/{sysDef.missionTarget}</span>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-[4px] bg-[#12110f]">
+                <div className="h-full bg-[#d4a853] transition-[width] duration-150" style={{ width: `${missionPct}%` }} />
+              </div>
+            </div>
+            <button
+              disabled={!missionDone}
+              onClick={store.claimSystemMission}
+              className="lg-btn-primary rounded-[8px] px-4 py-2 font-medium disabled:opacity-35 cursor-pointer"
+            >
+              Nhận (+25 điểm)
+            </button>
+          </div>
+          </div>
+
+          <div className="lg:col-span-5 space-y-4">
           {/* Status, Buffs, Debuffs & System Version Upgrade */}
           <div className="lg-card rounded-[12px] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -399,7 +422,7 @@ export const SystemPanel: React.FC = () => {
                 <button
                   disabled={ver >= 5}
                   onClick={store.upgradeSystemVersion}
-                  className="lg-btn-primary font-mono-num rounded-[8px] px-3.5 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                  className="lg-btn-primary font-mono-num rounded-[8px] px-3 py-1.5 text-xs font-medium disabled:opacity-40 cursor-pointer"
                 >
                   {ver >= 5
                     ? 'Đã hóa giải 100% debuff'
@@ -416,7 +439,7 @@ export const SystemPanel: React.FC = () => {
                 </span>
               ))}
               {sysDef.debuffs.length === 0 ? (
-                <span className="rounded-[4px] border border-[rgba(239,233,222,0.1)] bg-[#262421] px-2.5 py-1 text-xs font-medium text-[#aaa398]">
+                <span className="rounded-[4px] border border-[rgba(239,233,222,0.1)] bg-[#262421] px-2.5 py-1 text-xs font-medium text-[#c4bdb2]">
                   Hệ thống cao cấp: 0 debuff
                 </span>
               ) : (
@@ -425,7 +448,7 @@ export const SystemPanel: React.FC = () => {
                     key={i}
                     className={`inline-flex items-center gap-1 rounded-[4px] border px-2.5 py-1 text-xs font-medium font-mono-num ${
                       debuffScale === 0
-                        ? 'border-[rgba(239,233,222,0.08)] bg-[#161513] text-[#8a847a] line-through'
+                        ? 'border-[rgba(239,233,222,0.08)] bg-[#161513] text-[#9c958a] line-through'
                         : 'border-[#e5484d]/35 bg-[#e5484d]/10 text-[#f2a3a6]'
                     }`}
                   >
@@ -436,40 +459,23 @@ export const SystemPanel: React.FC = () => {
               )}
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
-              <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] p-3 text-[#aaa398]">
-                <div className="font-medium text-[#efe9de] mb-1">Nội tại</div>
+            <div className="space-y-2.5 text-xs">
+              <div className="rounded-[8px] border border-[rgba(239,233,222,0.1)] bg-[#161513] p-3 text-[#c4bdb2]">
+                <div className="font-semibold text-[#efe9de] mb-1">Nội tại hệ thống</div>
                 <p className="leading-relaxed">{sysDef.passiveDesc}</p>
               </div>
-              <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] p-3 text-[#aaa398]">
-                <div className="font-medium text-[#d4a853] mb-1 font-mono-num">
-                  [Q] {sysDef.activeSkillName} ({getEffectiveSystemActiveCooldown(sysDef.activeCooldown, derived.cooldownReduction)}s ·{' '}
+              <div className="rounded-[8px] border border-[rgba(239,233,222,0.1)] bg-[#161513] p-3 text-[#c4bdb2]">
+                <div className="font-semibold text-[#d4a853] mb-1 font-mono-num">
+                  [Z] {sysDef.activeSkillName} ({getEffectiveSystemActiveCooldown(sysDef.activeCooldown, derived.cooldownReduction)}s ·{' '}
                   {getEffectiveSkillMpCost(sysDef.activeMpCost, derived.mpCostMult * SYSTEM_ACTIVE_MP_MULT)} MP)
                 </div>
                 <p className="leading-relaxed">{sysDef.activeSkillDesc}</p>
               </div>
             </div>
           </div>
-
-          {/* System Mission */}
-          <div className="lg-card rounded-[12px] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex-1 min-w-[200px]">
-              <div className="flex items-center justify-between font-medium">
-                <span className="text-[#efe9de]">Nhiệm vụ hệ thống: {sysDef.missionLabel}</span>
-                <span className="font-mono-num text-[#d4a853]">{missionProg}/{sysDef.missionTarget}</span>
-              </div>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-[4px] bg-[#12110f]">
-                <div className="h-full bg-[#d4a853] transition-[width] duration-150" style={{ width: `${missionPct}%` }} />
-              </div>
-            </div>
-            <button
-              disabled={!missionDone}
-              onClick={store.claimSystemMission}
-              className="lg-btn-primary rounded-[8px] px-4 py-2 font-medium disabled:opacity-35 cursor-pointer"
-            >
-              Nhận (+25 điểm)
-            </button>
           </div>
+
+          <div className="lg:col-span-12 space-y-4">
 
           {/* System-specific widgets */}
           {char.systemId === 'debt_curse' && (
@@ -790,6 +796,7 @@ export const SystemPanel: React.FC = () => {
               </button>
             </div>
           )}
+          </div>
         </div>
       )}
     </ModalShell>

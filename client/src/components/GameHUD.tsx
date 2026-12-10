@@ -50,7 +50,8 @@ import {
 } from '../../../shared/alchemy';
 import { getCharacterRank, RANK_META, toRankTier } from '../../../shared/ranks';
 import { canAccessModal, getCharacterCapabilities } from '../../../shared/capabilities';
-import type { RankTier } from '../../../shared/types';
+import { canAccessWorldService, PROXIMITY_GATED_MODALS } from '../../../shared/worldInteraction';
+import type { RankTier, WorldServiceId } from '../../../shared/types';
 import { RACES } from '../../../shared/races';
 import { TITLE_MAP } from '../../../shared/titles';
 import { createInitialTutorialState, TUTORIAL_QUESTS } from '../../../shared/progression';
@@ -162,6 +163,7 @@ export const GameHUD: React.FC<Props> = ({
   const cheatCfg = getSystemCheatConfig(char.systemId);
   const toggleSleepMode = useGameStore((s) => s.toggleSleepMode);
   const triggerSystemCheatAction = useGameStore((s) => s.triggerSystemCheatAction);
+  const nearbyInteraction = useGameStore((s) => s.nearbyInteraction);
   const zoneDef = ZONES[char.currentZone];
   const charRank = getCharacterRank(derived.powerScore, char.level);
   const unspent = char.unspentStatPoints ?? 0;
@@ -832,19 +834,37 @@ export const GameHUD: React.FC<Props> = ({
         <div className="pointer-events-auto relative flex flex-wrap items-center justify-end gap-1.5 max-w-xl">
           {primaryNavButtons.map((btn) => {
             const active = activeModal === btn.id;
+            const isGated = PROXIMITY_GATED_MODALS.has(btn.id);
+            const prox = isGated
+              ? canAccessWorldService(btn.id as WorldServiceId, nearbyInteraction, adminGodMode)
+              : { allowed: true };
             return (
               <button
                 key={btn.id}
                 onClick={() => openModalClean(btn.id)}
+                title={
+                  isGated
+                    ? prox.allowed
+                      ? `${btn.label} · Gần ${prox.sourceLabel} [F]`
+                      : `${btn.label} · ${prox.reason}`
+                    : `${btn.label} [${btn.keyHint}]`
+                }
                 className={`sys-panel relative inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                   active
                     ? '!border-[#d4a853]/60 !bg-[#262421] text-[#efe9de]'
-                    : 'text-[#aaa398] hover:text-[#efe9de] hover:bg-[#1c1a18]'
+                    : isGated && !prox.allowed
+                      ? 'text-[#7a746c] opacity-75 hover:opacity-100'
+                      : 'text-[#aaa398] hover:text-[#efe9de] hover:bg-[#1c1a18]'
                 }`}
               >
-                <span className={active ? 'text-[#d4a853]' : 'text-[#8a847a]'}>{btn.icon}</span>
+                <span className={active ? 'text-[#d4a853]' : isGated && prox.allowed ? 'text-[#4cc38a]' : 'text-[#8a847a]'}>
+                  {btn.icon}
+                </span>
                 <span className="hidden sm:inline">{btn.label}</span>
                 <span className="sys-keycap">{btn.keyHint}</span>
+                {isGated && prox.allowed && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#4cc38a]" title="Đang đứng gần NPC / Chức nghiệp" />
+                )}
                 {btn.badge !== undefined && (
                   <span className="font-mono-num absolute -right-1 -top-1 rounded-[4px] bg-[#4cc38a] px-1 text-[10px] font-semibold text-[#12110f]">
                     {btn.badge}
@@ -856,19 +876,36 @@ export const GameHUD: React.FC<Props> = ({
 
           {lifeSkillButtons.map((btn) => {
             const active = activeModal === btn.id;
+            const isGated = PROXIMITY_GATED_MODALS.has(btn.id);
+            const prox = isGated
+              ? canAccessWorldService(btn.id as WorldServiceId, nearbyInteraction, adminGodMode)
+              : { allowed: true };
             return (
               <button
                 key={btn.id}
-                title={`${btn.label} [${btn.keyHint}]`}
+                title={
+                  isGated
+                    ? prox.allowed
+                      ? `${btn.label} · Gần ${prox.sourceLabel} [F]`
+                      : `${btn.label} · ${prox.reason}`
+                    : `${btn.label} [${btn.keyHint}]`
+                }
                 onClick={() => openModalClean(btn.id)}
                 className={`sys-panel relative inline-flex items-center gap-1 rounded-[8px] px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                   active
                     ? '!border-[#d4a853]/60 !bg-[#262421] text-[#efe9de]'
-                    : 'text-[#aaa398] hover:text-[#efe9de] hover:bg-[#1c1a18]'
+                    : isGated && !prox.allowed
+                      ? 'text-[#7a746c] opacity-75 hover:opacity-100'
+                      : 'text-[#aaa398] hover:text-[#efe9de] hover:bg-[#1c1a18]'
                 }`}
               >
-                <span className={active ? 'text-[#d4a853]' : 'text-[#8a847a]'}>{btn.icon}</span>
+                <span className={active ? 'text-[#d4a853]' : isGated && prox.allowed ? 'text-[#4cc38a]' : 'text-[#8a847a]'}>
+                  {btn.icon}
+                </span>
                 <span className="sys-keycap">{btn.keyHint}</span>
+                {isGated && prox.allowed && (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#4cc38a]" />
+                )}
                 {btn.badge !== undefined && (
                   <span className="font-mono-num absolute -right-1 -top-1 rounded-[4px] bg-[#4cc38a] px-1 text-[10px] font-semibold text-[#12110f]">
                     {btn.badge}

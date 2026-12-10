@@ -31,6 +31,7 @@ export interface HubStation {
     | 'pvp'
     | 'guild'
     | 'faction'
+    | 'mentor'
     | 'dummy'
     | 'portal_open_world'
     | 'portal_forest'
@@ -599,12 +600,22 @@ export const HUB_STATIONS: HubStation[] = [
   {
     id: 'faction',
     label: 'Bang Hội & Thành Trì',
-    subLabel: 'Lập Bang, Chợ & Thành [U]',
+    subLabel: 'Lập Bang, Chợ & Thành [F]',
     x: 1880,
     y: 940,
     radius: 70,
     color: '#a855f7',
     icon: '🏰',
+  },
+  {
+    id: 'mentor',
+    label: 'Sư Phụ Võ Đạo & Chuyển Chức',
+    subLabel: 'Học Chiêu, Cây Kỹ Năng & Nghề [F]',
+    x: 1500,
+    y: 740,
+    radius: 74,
+    color: '#38bdf8',
+    icon: '🧙',
   },
   {
     id: 'dummy',

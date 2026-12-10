@@ -1,4 +1,5 @@
 import { HUB_STATIONS } from '../../../shared/zones';
+import { PROFESSION_MAP } from '../../../shared/professions';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
 import { drawMinimap, type RenderSnapshot } from './Renderer';
 
@@ -249,7 +250,9 @@ export function renderOverlay2D(
     if (Math.hypot(peer.x - snap.playerX, peer.y - snap.playerY) > 1100) continue;
     const p = project(peer.x, 48, peer.y);
     if (!inScreen(p)) continue;
-    drawNameplateBar(ctx, p.x, p.y, `${peer.name} (Lv.${peer.level})`, null, peer.cloakColor || '#38bdf8', '#bae6fd');
+    const firstProf = peer.unlockedProfessions?.[0];
+    const profBadge = firstProf ? `${PROFESSION_MAP[firstProf]?.icon ?? ''} ` : '';
+    drawNameplateBar(ctx, p.x, p.y, `${profBadge}${peer.name} (Lv.${peer.level})`, null, peer.cloakColor || '#38bdf8', '#bae6fd');
   }
 
   if (snap.shadowOpponent) {

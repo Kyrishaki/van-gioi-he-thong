@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { WebSocket, WebSocketServer } from 'ws';
 import type {
   OnlinePlayerPresence,
+  ProfessionId,
   SharedWorldBoss,
   SystemId,
   WorldRelicEvent,
@@ -55,6 +56,7 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
       y: c.y,
       cloakColor: c.cloakColor,
       inPvp: Boolean(c.roomId),
+      unlockedProfessions: c.unlockedProfessions,
     }));
     broadcastAll({ type: 'hub:players', players });
   }
@@ -84,7 +86,11 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
           send(ws, { type: 'error', message: 'Không tìm thấy nhân vật để kết nối.' });
           return;
         }
-        const st = JSON.parse(String(row.state_json)) as { avatar?: { cloakColor?: string }; currentZone?: string };
+        const st = JSON.parse(String(row.state_json)) as {
+          avatar?: { cloakColor?: string };
+          currentZone?: string;
+          unlockedProfessions?: ProfessionId[];
+        };
         const client: ActiveClient = {
           ws,
           charId: String(row.id),
@@ -98,6 +104,7 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
           x: 850,
           y: 600,
           roomId: null,
+          unlockedProfessions: Array.isArray(st.unlockedProfessions) ? st.unlockedProfessions : [],
         };
         const prev = clientsByCharId.get(client.charId);
         if (prev && prev.ws !== ws) {
@@ -118,6 +125,9 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
           client.zone = msg.zone;
           client.x = msg.x;
           client.y = msg.y;
+          if (Array.isArray(msg.professions)) {
+            client.unlockedProfessions = msg.professions;
+          }
           break;
 
         case 'chat:send': {

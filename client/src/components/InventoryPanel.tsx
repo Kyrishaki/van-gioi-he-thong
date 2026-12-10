@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpCircle, PackageOpen, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUpCircle, CheckCircle2, Lock, PackageOpen, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import type { EquipSlot, ItemCategory } from '../../../shared/types';
 import { getRealmName, STAT_KEYS, STAT_META } from '../../../shared/stats';
+import { canAccessWorldService } from '../../../shared/worldInteraction';
 import { getEffectiveSkillCooldown, getEffectiveSkillMpCost } from '../../../shared/alchemy';
 import { getCharacterRank, getNextRank, RANK_META, toRankTier } from '../../../shared/ranks';
 import { SKILL_MAP, SKILLS } from '../../../shared/skills';
@@ -47,9 +48,37 @@ export const InventoryPanel: React.FC = () => {
   const char = useGameStore((s) => s.character);
   const derived = useGameStore((s) => s.derived);
   const chestReveal = useGameStore((s) => s.chestReveal);
+  const nearbyInteraction = useGameStore((s) => s.nearbyInteraction);
+  const adminGodMode = useGameStore((s) => s.adminGodMode);
   const inventoryDefaultTab = useGameStore((s) => s.inventoryDefaultTab);
   const store = useGameStore();
   const showFull = useShowFullDetails();
+  const mentorProx = canAccessWorldService('mentor', nearbyInteraction, adminGodMode);
+  const renderMentorBanner = (actionText: string) => (
+    <div
+      className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-medium ${
+        mentorProx.allowed
+          ? 'border-[#4cc38a]/40 bg-[#4cc38a]/10 text-[#a7f3d0]'
+          : 'border-[#d4a853]/40 bg-[#d4a853]/10 text-[#fde68a]'
+      }`}
+    >
+      {mentorProx.allowed ? (
+        <>
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4cc38a]" />
+          <span>
+            Đang tương tác với <b>{mentorProx.sourceLabel}</b> — Có thể {actionText}.
+          </span>
+        </>
+      ) : (
+        <>
+          <Lock className="h-4 w-4 shrink-0 text-[#d4a853]" />
+          <span>
+            Chỉ xem từ xa — Hãy lại gần <b>NPC 🧙 Sư Phụ Võ Đạo [F]</b> trong Thành Trì hoặc <b>Người Chơi chức nghiệp / Cao Thủ</b> để {actionText}!
+          </span>
+        </>
+      )}
+    </div>
+  );
 
   const [tab, setTab] = useState<'char_bag' | 'skills' | 'skill_tree' | 'titles_professions'>(inventoryDefaultTab);
 
@@ -541,9 +570,10 @@ export const InventoryPanel: React.FC = () => {
 
       {tab === 'skills' && (
         <div className="space-y-4">
-          {/* Active Q E R F slots */}
+          {renderMentorBanner('Học Chiêu Mới, Tu Luyện Ngộ Đạo & Tiến Hóa Kỹ Năng')}
+          {/* Active Q E R T slots */}
           <div className="grid gap-2 sm:grid-cols-4">
-            {(['Q', 'E', 'R', 'F'] as const).map((k, idx) => {
+            {(['Q', 'E', 'R', 'T'] as const).map((k, idx) => {
               const sk = SKILL_MAP[char.equippedSkills[idx]];
               const prog = sk ? char.skillMastery?.[sk.id] : null;
               const rank = prog?.rank ?? (sk ? toRankTier(sk.rarity) : 'F');
@@ -678,14 +708,10 @@ export const InventoryPanel: React.FC = () => {
                       </>
                     ) : (
                       <button
-                        onClick={() => {
-                          if (store.spendGold(140, `Lĩnh ngộ ${sk.name}`)) {
-                            store.unlockSkill(sk.id);
-                          }
-                        }}
+                        onClick={() => store.learnSkillFromMentor(sk.id, 140)}
                         className="w-full rounded-lg border border-amber-400/40 bg-amber-400/10 py-1.5 text-[11px] font-bold text-amber-300 cursor-pointer"
                       >
-                        Mở Khóa (140 LT)
+                        {mentorProx.allowed ? 'Học Chiêu (140 LT)' : '🔒 Cần Sư Phụ [F] (140 LT)'}
                       </button>
                     )}
                   </div>
@@ -703,6 +729,7 @@ export const InventoryPanel: React.FC = () => {
         const recBranches = new Set(getRecommendedBranchesForCharacter(char.raceId, char.systemId));
         return (
           <div className="space-y-4">
+            {renderMentorBanner('Lĩnh Ngộ hoặc Tẩy Tủy Cây Kỹ Năng')}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 text-xs">
               <div>
                 <div className="font-extrabold text-emerald-300">
@@ -827,6 +854,7 @@ export const InventoryPanel: React.FC = () => {
 
         return (
           <div className="space-y-4 text-xs">
+            {renderMentorBanner('Nhậm Chức Nghề Nghiệp Mới (tại Sư Phụ hoặc gặp Người Chơi có nghề đó)')}
             {/* Bio & Gender Profile */}
             {bio && (
               <div className="lg-card rounded-2xl p-3.5 space-y-1.5">

@@ -12,6 +12,8 @@ import { RACES } from '../../../shared/races';
 import { createCapturedPet, MONSTERS, MONSTER_MAP } from '../../../shared/monsters';
 import { evaluateFishingLocation } from '../../../shared/fishing';
 import { canAccessModal, getCharacterCapabilities } from '../../../shared/capabilities';
+import { PROFESSION_MAP } from '../../../shared/professions';
+import { evaluateNearbyServices } from '../../../shared/worldInteraction';
 import { createInitialTutorialState, TUTORIAL_QUESTS } from '../../../shared/progression';
 import { SKILL_MAP, SKILLS } from '../../../shared/skills';
 import { createStaticItem, generateRandomEquipment, rollRarity } from '../../../shared/items';
@@ -162,6 +164,7 @@ export class GameEngine {
 
   private lastPvpSessionId: string | null = null;
   private nearbyPrompt: string | null = null;
+  private lastNearbySig = '';
 
   // Cooldown overlay & open-world telemetry
   public onHudTick?: (info: {
@@ -1879,7 +1882,13 @@ export class GameEngine {
     this.lastHubSync += dt;
     if (this.lastHubSync >= 0.25 && !store.activePvp) {
       this.lastHubSync = 0;
-      wsClient.send({ type: 'hub:move', zone: this.currentZone, x: this.playerX, y: this.playerY });
+      wsClient.send({
+        type: 'hub:move',
+        zone: this.currentZone,
+        x: this.playerX,
+        y: this.playerY,
+        professions: char.unlockedProfessions ?? [],
+      });
     }
 
     // Nearby prompt check
@@ -2067,19 +2076,69 @@ export class GameEngine {
     return false;
   }
 
+  private findNearbyInteractPeer() {
+    const store = useGameStore.getState();
+    const selfId = store.character?.id;
+    if (!selfId) return null;
+    for (const peer of store.onlinePlayers) {
+      if (peer.charId === selfId || peer.zone !== this.currentZone) continue;
+      if (Math.hypot(this.playerX - peer.x, this.playerY - peer.y) > 120) continue;
+      const profs = peer.unlockedProfessions ?? [];
+      if (profs.length > 0 || peer.level >= 10) {
+        return { peer, primaryProf: profs[0] };
+      }
+    }
+    return null;
+  }
+
   private updateNearbyPrompt() {
     this.nearbyPrompt = null;
     const store = useGameStore.getState();
     const char = store.character;
+
+    if (char) {
+      const activeStations =
+        this.currentZone === 'hub'
+          ? HUB_STATIONS.map((s) => ({ id: s.id, label: s.label, x: s.x, y: s.y, radius: s.radius }))
+          : this.layout.settlements
+            ? this.layout.settlements.flatMap((stl) => stl.stations.map((s) => ({ id: s.id, label: s.label, x: s.x, y: s.y, radius: s.radius })))
+            : (this.layout.starterZone?.stations ?? []).map((s) => ({ id: s.id, label: s.label, x: s.x, y: s.y, radius: s.radius }));
+
+      const evaluated = evaluateNearbyServices({
+        playerX: this.playerX,
+        playerY: this.playerY,
+        zone: this.currentZone,
+        selfCharId: char.id,
+        stations: activeStations,
+        playerCities: store.worldCities
+          .filter((c) => !c.isAutonomous)
+          .map((c) => ({ name: c.name, zone: c.zone, x: c.x, y: c.y, walls: c.buildings?.walls })),
+        onlinePlayers: store.onlinePlayers,
+      });
+
+      const sig = `${Object.keys(evaluated.services).sort().join(',')}|${evaluated.nearbyProfessions.sort().join(',')}`;
+      if (sig !== this.lastNearbySig) {
+        this.lastNearbySig = sig;
+        store.setNearbyInteraction(evaluated);
+      }
+    }
+
     const canFish = char ? getCharacterCapabilities(char, { bypassAll: store.adminGodMode }).fishing.unlocked : false;
     if (this.currentZone === 'hub') {
       for (const st of HUB_STATIONS) {
         if (st.id === 'dummy') continue;
         if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 32) {
           const unlocked = char ? canAccessModal(char, st.id, store.adminGodMode).allowed : true;
-          this.nearbyPrompt = unlocked ? `[F] Tương tác: ${st.label}` : `🔒 ${st.label} (Chưa mở khóa — mua tại [M])`;
+          this.nearbyPrompt = unlocked ? `[F] ${st.icon} ${st.label.replace(/\s*\[[A-Z]+\]/g, '')}` : `🔒 ${st.label} (Chưa mở khóa — mua tại Chợ)`;
           return;
         }
+      }
+      const nearPeer = this.findNearbyInteractPeer();
+      if (nearPeer) {
+        const pDef = nearPeer.primaryProf ? PROFESSION_MAP[nearPeer.primaryProf] : null;
+        this.nearbyPrompt = pDef
+          ? `[F] ${pDef.icon} Tương tác ${pDef.name} · ${nearPeer.peer.name}`
+          : `[F] 🧙 Thỉnh giáo Cao Thủ ${nearPeer.peer.name} (Lv.${nearPeer.peer.level})`;
       }
     } else if (this.currentZone !== 'pvp_arena') {
       const ev = store.worldEvent;
@@ -2172,7 +2231,15 @@ export class GameEngine {
           (nw !== null && nw.distPx <= 95)
         ) {
           this.nearbyPrompt = '[N] / [F] 🎣 Thả Cần Câu Cá';
+          return;
         }
+      }
+      const nearPeer = this.findNearbyInteractPeer();
+      if (nearPeer) {
+        const pDef = nearPeer.primaryProf ? PROFESSION_MAP[nearPeer.primaryProf] : null;
+        this.nearbyPrompt = pDef
+          ? `[F] ${pDef.icon} Tương tác ${pDef.name} · ${nearPeer.peer.name}`
+          : `[F] 🧙 Thỉnh giáo Cao Thủ ${nearPeer.peer.name} (Lv.${nearPeer.peer.level})`;
       }
     }
   }
@@ -2187,9 +2254,20 @@ export class GameEngine {
           else if (st.id === 'portal_forest') store.travelToZone('forest');
           else if (st.id === 'portal_volcano') store.travelToZone('volcano');
           else if (st.id === 'portal_glacier') store.travelToZone('glacier');
+          else if (st.id === 'mentor') store.openMentorModal('skills');
           else store.setActiveModal(st.id);
           return true;
         }
+      }
+      const nearPeer = this.findNearbyInteractPeer();
+      if (nearPeer) {
+        const p = nearPeer.primaryProf;
+        if (p === 'blacksmith' || p === 'alchemist') store.setActiveModal('craft');
+        else if (p === 'merchant') store.setActiveModal('market');
+        else if (p === 'botanist') store.setActiveModal('farm');
+        else if (p === 'tamer' || p === 'angler') store.openMentorModal('titles_professions');
+        else store.openMentorModal('skills');
+        return true;
       }
       return false;
     }
@@ -2297,6 +2375,7 @@ export class GameEngine {
         for (const st of stl.stations) {
           if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
             if (st.id === 'hub') store.travelToZone('hub');
+            else if (st.id === 'mentor') store.openMentorModal('skills');
             else store.setActiveModal(st.id);
             return true;
           }
@@ -2306,6 +2385,7 @@ export class GameEngine {
       for (const st of this.layout.starterZone.stations) {
         if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
           if (st.id === 'hub') store.travelToZone('hub');
+          else if (st.id === 'mentor') store.openMentorModal('skills');
           else store.setActiveModal(st.id);
           return true;
         }
@@ -2360,6 +2440,16 @@ export class GameEngine {
         store.setActiveModal('fishing');
         return true;
       }
+    }
+    const nearPeer = this.findNearbyInteractPeer();
+    if (nearPeer) {
+      const p = nearPeer.primaryProf;
+      if (p === 'blacksmith' || p === 'alchemist') store.setActiveModal('craft');
+      else if (p === 'merchant') store.setActiveModal('market');
+      else if (p === 'botanist') store.setActiveModal('farm');
+      else if (p === 'tamer' || p === 'angler') store.openMentorModal('titles_professions');
+      else store.openMentorModal('skills');
+      return true;
     }
     return false;
   }

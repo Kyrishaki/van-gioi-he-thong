@@ -21,6 +21,14 @@ import {
 import { computeOfflineSleepReward, getSystemCheatConfig } from '../../shared/systemCheats';
 import { createStaticItem, generateRandomEquipment, openTreasureChest, SEEDS, STATIC_ITEMS } from '../../shared/items';
 import { canAccessModal, getCharacterCapabilities } from '../../shared/capabilities';
+import { canAccessWorldService, evaluateNearbyServices } from '../../shared/worldInteraction';
+import {
+  computeDistanceThreat,
+  HUB_STATIONS,
+  OPEN_WORLD_ZONE_IDS,
+  pickRandomStarterPosition,
+  ZONES,
+} from '../../shared/zones';
 import {
   evaluateFishingLocation,
   FISH_SPECIES,
@@ -31,12 +39,6 @@ import {
 } from '../../shared/fishing';
 import { RANK_ORDER } from '../../shared/ranks';
 import { DUNGEONS } from '../../shared/dungeons';
-import {
-  computeDistanceThreat,
-  OPEN_WORLD_ZONE_IDS,
-  pickRandomStarterPosition,
-  ZONES,
-} from '../../shared/zones';
 import { REALM_ORDER, REALMS, WORLD_MAP_ITEMS } from '../../shared/realms';
 import {
   ALCHEMY_RECIPES,
@@ -1260,6 +1262,62 @@ async function runSmokeTest() {
     assert.ok(anglerStartChar.inventory.some((i) => i.templateId === 'tool_fishing_rod'), 'Angler system starts with fishing rod');
     assert.equal(getCharacterCapabilities(anglerStartChar).fishing.unlocked, true);
     assert.equal(canAccessModal(neutralChar, 'fishing', true).allowed, true, 'Admin God Mode bypass unlocks all modals');
+
+    // Verify In-World NPC & Matching-Profession Player Proximity Gate
+    const hubStations = HUB_STATIONS.map((s) => ({ id: s.id, label: s.label, x: s.x, y: s.y, radius: s.radius }));
+    const farState = evaluateNearbyServices({
+      playerX: 4000,
+      playerY: 4000,
+      zone: 'open_world',
+      selfCharId: 'me_1',
+      stations: [],
+      onlinePlayers: [],
+    });
+    assert.equal(canAccessWorldService('craft', farState, false).allowed, false, 'Cannot craft far from NPC/Blacksmith');
+    assert.equal(canAccessWorldService('guild', farState, false).allowed, false, 'Cannot take quests far from Guild NPC');
+    assert.equal(canAccessWorldService('mentor', farState, false).allowed, false, 'Cannot learn skills far from Mentor NPC');
+
+    const nearMentorState = evaluateNearbyServices({
+      playerX: 1500,
+      playerY: 740,
+      zone: 'hub',
+      selfCharId: 'me_1',
+      stations: hubStations,
+      onlinePlayers: [],
+    });
+    const mentorAccess = canAccessWorldService('mentor', nearMentorState, false);
+    assert.equal(mentorAccess.allowed, true, 'Near Hub Mentor NPC unlocks learning skills & professions');
+    assert.equal(nearMentorState.services.mentor?.sourceKind, 'npc');
+
+    const nearSmithPlayerState = evaluateNearbyServices({
+      playerX: 3000,
+      playerY: 3000,
+      zone: 'open_world',
+      selfCharId: 'me_1',
+      stations: [],
+      onlinePlayers: [
+        {
+          charId: 'smith_peer',
+          name: 'Lò Rèn Trương',
+          level: 8,
+          systemId: 'forge_god',
+          powerScore: 500,
+          zone: 'open_world',
+          x: 3040,
+          y: 3020,
+          cloakColor: '#fb923c',
+          inPvp: false,
+          unlockedProfessions: ['blacksmith'],
+        },
+      ],
+    });
+    assert.equal(canAccessWorldService('craft', nearSmithPlayerState, false).allowed, true, 'Nearby Blacksmith player unlocks crafting');
+    assert.equal(
+      canAccessWorldService('mentor', nearSmithPlayerState, false, 'blacksmith').allowed,
+      true,
+      'Nearby Blacksmith player unlocks mentoring Blacksmith profession'
+    );
+    assert.equal(canAccessWorldService('guild', nearSmithPlayerState, false).allowed, false, 'Nearby Blacksmith player does not unlock Guild NPC');
 
     console.log('[SMOKE] ALL CHECKS PASSED SUCCESSFULLY!');
   } finally {

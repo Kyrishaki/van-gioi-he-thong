@@ -52,7 +52,7 @@ export interface WorldPortal {
 }
 
 export interface StarterStation {
-  id: 'market' | 'craft' | 'farm' | 'fishing' | 'rift' | 'hub' | 'guild' | 'faction';
+  id: 'market' | 'craft' | 'farm' | 'fishing' | 'rift' | 'hub' | 'guild' | 'faction' | 'mentor';
   label: string;
   icon: string;
   color: string;
@@ -395,6 +395,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       { id: 'rift', label: 'Thế Giới [F]', icon: '🌍', color: '#c084fc' },
       { id: 'guild', label: 'Công Hội [F]', icon: '📜', color: '#34d399' },
       { id: 'faction', label: 'Bang & Thành [F]', icon: '🏰', color: '#a855f7' },
+      { id: 'mentor', label: 'Sư Phụ Học Chiêu & Nghề [F]', icon: '🧙', color: '#38bdf8' },
       { id: 'hub', label: 'Về Thành Chính [F]', icon: '🏛️', color: '#60a5fa' },
     ];
 
@@ -455,6 +456,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
           ? [
               { id: 'market', label: 'Chợ & Bản Đồ [F]', icon: '🏪', color: '#facc15', x: tx - 185, y: ty - 55, radius: 44 },
               { id: 'craft', label: 'Lò Dược & Rèn [F]', icon: '⚗️', color: '#fb923c', x: tx + 185, y: ty - 55, radius: 44 },
+              { id: 'mentor', label: 'Sư Phụ Võ Đạo [F]', icon: '🧙', color: '#38bdf8', x: tx, y: ty - 170, radius: 44 },
               { id: 'rift', label: 'Dịch Chuyển [F]', icon: '🌍', color: '#c084fc', x: tx, y: ty + 175, radius: 44 },
             ]
           : [

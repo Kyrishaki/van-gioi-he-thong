@@ -1038,6 +1038,31 @@ export interface OnlinePlayerPresence {
   y: number;
   cloakColor: string;
   inPvp: boolean;
+  unlockedProfessions?: ProfessionId[];
+}
+
+export type WorldServiceId =
+  | 'craft'
+  | 'market'
+  | 'guild'
+  | 'farm'
+  | 'mentor'
+  | 'pvp'
+  | 'faction'
+  | 'rift'
+  | 'tamer_service'
+  | 'angler_service';
+
+export interface NearbyServiceSource {
+  service: WorldServiceId;
+  sourceKind: 'npc' | 'player';
+  sourceName: string;
+  professionId?: ProfessionId;
+}
+
+export interface NearbyInteractionState {
+  services: Partial<Record<WorldServiceId, NearbyServiceSource>>;
+  nearbyProfessions: ProfessionId[];
 }
 
 export interface PvpOpponentPreview {
@@ -1055,7 +1080,7 @@ export interface PvpOpponentPreview {
 
 export type WsClientMsg =
   | { type: 'auth'; charId: string }
-  | { type: 'hub:move'; zone: ZoneId; x: number; y: number }
+  | { type: 'hub:move'; zone: ZoneId; x: number; y: number; professions?: ProfessionId[] }
   | { type: 'chat:send'; text: string }
   | { type: 'pvp:queue' }
   | { type: 'pvp:cancel_queue' }

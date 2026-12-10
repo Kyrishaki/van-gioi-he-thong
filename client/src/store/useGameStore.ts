@@ -7,6 +7,7 @@ import type {
   DerivedStats,
   EquipSlot,
   ItemInstance,
+  NearbyInteractionState,
   OfflineSleepReport,
   OnlinePlayerPresence,
   PetInstance,
@@ -25,6 +26,7 @@ import type {
   SystemId,
   WeaponStyle,
   WorldRelicEvent,
+  WorldServiceId,
   WorldTombstone,
   ZoneId,
 } from '../../../shared/types';
@@ -74,6 +76,7 @@ import {
 import { SKILL_MAP, SKILLS } from '../../../shared/skills';
 import { createStaticItem, generateRandomEquipment, LIFE_ARTIFACT_IDS, openBlindBox, openTreasureChest, RECIPES, rollRarity, SEED_MAP } from '../../../shared/items';
 import { canAccessModal } from '../../../shared/capabilities';
+import { canAccessWorldService, PROXIMITY_GATED_MODALS } from '../../../shared/worldInteraction';
 import { evolvePet } from '../../../shared/monsters';
 import { getNextRank, RANK_META, rollRankTier, toRankTier } from '../../../shared/ranks';
 import { DUNGEON_MAP } from '../../../shared/dungeons';
@@ -193,6 +196,7 @@ interface GameStoreState {
   showHotkeysModal: boolean;
   inventoryDefaultTab: 'char_bag' | 'skills' | 'skill_tree' | 'titles_professions';
   offlineSleepReport: OfflineSleepReport | null;
+  nearbyInteraction: NearbyInteractionState;
 
   setAuthUser: (user: AuthUser | null) => void;
   setAuthChecked: (checked: boolean) => void;
@@ -220,8 +224,11 @@ interface GameStoreState {
   allocateStat: (stat: StatKey, amount: 1 | 5) => void;
   resetAllocatedStats: () => void;
   gainSkillMastery: (skillId: string, amount: number) => void;
+  learnSkillFromMentor: (skillId: string, costGold: number) => void;
   trainSkillWithStone: (skillId: string) => void;
   evolveSkill: (skillId: string) => void;
+  setNearbyInteraction: (state: NearbyInteractionState) => void;
+  openMentorModal: (tab?: 'skills' | 'skill_tree' | 'titles_professions') => void;
   openChest: (uid: string, openAll?: boolean) => void;
   clearChestReveal: () => void;
   sellJunkItems: () => void;
@@ -480,6 +487,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   showHotkeysModal: false,
   inventoryDefaultTab: 'char_bag',
   offlineSleepReport: null,
+  nearbyInteraction: { services: {}, nearbyProfessions: [] },
 
   setAuthUser: (user) => set({ authUser: user }),
   setAuthChecked: (checked) => set({ authChecked: checked }),
@@ -523,11 +531,20 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
   },
 
+  setNearbyInteraction: (nearbyInteraction) => set({ nearbyInteraction }),
+
+  openMentorModal: (tab = 'skills') =>
+    set({
+      inventoryDefaultTab: tab,
+      activeModal: 'inventory',
+    }),
+
   setActiveModal: (modal) => {
     if (modal !== null) {
       const char = get().character;
+      const isGod = get().adminGodMode;
       if (char) {
-        const access = canAccessModal(char, modal, get().adminGodMode);
+        const access = canAccessModal(char, modal, isGod);
         if (!access.allowed) {
           get().pushToast(
             '🔒 Chưa Mở Khóa Tính Năng',
@@ -535,6 +552,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             'warn'
           );
           return;
+        }
+        if (PROXIMITY_GATED_MODALS.has(modal)) {
+          const prox = canAccessWorldService(modal as WorldServiceId, get().nearbyInteraction, isGod);
+          if (!prox.allowed) {
+            get().pushToast(
+              '🔒 Cần Tương Tác NPC Hoặc Người Chơi Chức Nghiệp!',
+              prox.reason ?? 'Hãy di chuyển lại gần NPC tương ứng trong Thành Trì và nhấn [F].',
+              'warn'
+            );
+            return;
+          }
         }
       }
     }
@@ -995,9 +1023,29 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
   },
 
+  learnSkillFromMentor: (skillId, costGold) => {
+    const cur = get().character;
+    const def = SKILL_MAP[skillId];
+    if (!cur || !def || cur.unlockedSkills.includes(skillId)) return;
+    const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
+    if (!prox.allowed) {
+      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để học chiêu mới.', 'warn');
+      return;
+    }
+    if (!get().spendGold(costGold, `Học chiêu ${def.name}`)) return;
+    get().unlockSkill(skillId);
+    sfx.playLevelUp();
+    get().pushToast('📖 Đã Học Chiêu Mới!', `Thông qua [${prox.sourceLabel}] lĩnh ngộ [${def.name}]!`, 'system');
+  },
+
   trainSkillWithStone: (skillId) => {
     const cur = get().character;
     if (!cur) return;
+    const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
+    if (!prox.allowed) {
+      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để tu luyện kỹ năng.', 'warn');
+      return;
+    }
     const prog = cur.skillMastery?.[skillId];
     if (!prog || prog.rank === 'SSS' || prog.mastery >= prog.maxMastery) return;
     if (!get().consumeTemplateFromInventory('mat_ngo_dao', 1)) {
@@ -1012,6 +1060,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cur = get().character;
     const def = SKILL_MAP[skillId];
     if (!cur || !def) return;
+    const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
+    if (!prox.allowed) {
+      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để tiến hóa kỹ năng.', 'warn');
+      return;
+    }
     const prog = cur.skillMastery?.[skillId];
     if (!prog || prog.rank === 'SSS') return;
     const nextRank = getNextRank(prog.rank);
@@ -1200,6 +1253,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   evolvePetByUid: (uid) => {
     const cur = get().character;
     if (!cur) return;
+    const prox = canAccessWorldService('tamer_service', get().nearbyInteraction, get().adminGodMode);
+    if (!prox.allowed) {
+      get().pushToast('🔒 Cần Gặp Ngự Thú Sư / NPC!', prox.reason ?? 'Tìm NPC Công Hội / Sư Phụ hoặc Người Chơi Ngự Thú Sư.', 'warn');
+      return;
+    }
     const pet = cur.pets.find((p) => p.uid === uid);
     if (!pet) return;
     if (pet.rarity === 'mythic') {
@@ -1748,6 +1806,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   upgradeFishingRod: () => {
     const cur = get().character;
     if (!cur) return;
+    const prox = canAccessWorldService('angler_service', get().nearbyInteraction, get().adminGodMode);
+    if (!prox.allowed) {
+      get().pushToast('🔒 Cần Gặp Thợ Rèn / Ngư Ông!', prox.reason ?? 'Tìm NPC Lò Rèn / Thương Hội hoặc Người Chơi Ngư Ông.', 'warn');
+      return;
+    }
     const curRank: RankTier = cur.fishing?.rodRank ?? 'F';
     const nextRod = getNextFishingRod(curRank);
     if (!nextRod) {
@@ -2234,7 +2297,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       riftFloor: nextFloor,
       bestRiftFloor: zone === 'rift' ? Math.max(c.bestRiftFloor, nextFloor) : c.bestRiftFloor,
     }));
-    wsClient.send({ type: 'hub:move', zone, x: 500, y: 500 });
+    wsClient.send({ type: 'hub:move', zone, x: 500, y: 500, professions: cur.unlockedProfessions ?? [] });
     sfx.playDash();
     get().pushToast(
       ZONES[zone].name,
@@ -3346,6 +3409,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cur = get().character;
     const node = SKILL_TREE_NODE_MAP[nodeId];
     if (!cur || !node) return;
+    const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
+    if (!prox.allowed) {
+      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ Võ Đạo [F] để lĩnh ngộ Cây Kỹ Năng.', 'warn');
+      return;
+    }
     const owned = new Set(cur.skillTreeNodes ?? []);
     if (owned.has(nodeId)) return;
     const reqMet = node.requires.every((r) => owned.has(r));
@@ -3377,6 +3445,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   resetSkillTree: () => {
     const cur = get().character;
     if (!cur || !(cur.skillTreeNodes?.length)) return;
+    const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
+    if (!prox.allowed) {
+      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ Võ Đạo [F] để tẩy tủy Cây Kỹ Năng.', 'warn');
+      return;
+    }
     const refund = cur.skillTreeNodes.reduce((sum, nid) => sum + (SKILL_TREE_NODE_MAP[nid]?.costSp ?? 1), 0);
     get().updateCharacter((c) => ({
       ...c,
@@ -3963,7 +4036,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().pushToast('Đã Mở Nghề', `Bạn đã nắm giữ nghề [${def.name}] rồi.`, 'system');
       return;
     }
-    const isAdminBypass = get().authUser?.role === 'admin' && get().adminBypassGates;
+    const isAdminBypass = (get().authUser?.role === 'admin' && get().adminBypassGates) || get().adminGodMode;
+    const prox = canAccessWorldService('mentor', get().nearbyInteraction, isAdminBypass, profId);
+    if (!prox.allowed) {
+      get().pushToast('🔒 Cần Gặp Sư Phụ Hoặc Đồng Nghiệp!', prox.reason ?? 'Tìm NPC Sư Phụ [F] hoặc Người Chơi có nghề tương ứng!', 'warn');
+      return;
+    }
     const chk = checkProfessionRequirement(cur, profId);
     if (!chk.ok && !isAdminBypass) {
       const miss = chk.missing.map((m) => `${STAT_META[m.stat].short} ${m.current}/${m.required}`).join(', ');
@@ -3983,6 +4061,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         activeTitleId: c.activeTitleId ?? def.titleGrantId ?? null,
       };
     });
+    const latestAfterProf = get().character;
+    if (latestAfterProf) {
+      wsClient.send({
+        type: 'hub:move',
+        zone: latestAfterProf.currentZone,
+        x: 500,
+        y: 500,
+        professions: latestAfterProf.unlockedProfessions ?? [],
+      });
+    }
     get().completeTutorialStep('tut_stats_equip');
     sfx.playLevelUp();
     get().pushToast(

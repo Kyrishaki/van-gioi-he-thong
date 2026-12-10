@@ -1,0 +1,3843 @@
+import { create } from 'zustand';
+import type {
+  AuthUser,
+  CaravanMissionState,
+  CharacterState,
+  CharacterStats,
+  DerivedStats,
+  EquipSlot,
+  ItemInstance,
+  OnlinePlayerPresence,
+  PetInstance,
+  PlayerCityInfo,
+  ProfessionId,
+  PvpOpponentPreview,
+  QuestObjectiveType,
+  RaceId,
+  RankTier,
+  RealmId,
+  RiftModifier,
+  SharedWorldBoss,
+  StatKey,
+  StoryChapter,
+  SystemDef,
+  SystemId,
+  WeaponStyle,
+  WorldRelicEvent,
+  WorldTombstone,
+  ZoneId,
+} from '../../../shared/types';
+import {
+  computeAdventurerRank,
+  createInitialAdventurerState,
+  getPeriodKeys,
+  GUILD_QUEST_MAP,
+} from '../../../shared/quests';
+import {
+  ALCHEMY_RECIPE_MAP,
+  createInitialProfessionState,
+  grantAlchemyExp,
+  rollAlchemyQuality,
+} from '../../../shared/alchemy';
+import { WORLD_MAP_BY_ID, WORLD_MAP_ITEMS } from '../../../shared/realms';
+import { checkZoneAccess, PASS_ITEMS, RACES } from '../../../shared/races';
+import { checkProfessionRequirement, PROFESSION_MAP } from '../../../shared/professions';
+import { TITLE_MAP } from '../../../shared/titles';
+import {
+  createInitialHiddenQuestState,
+  createInitialTutorialState,
+  HIDDEN_QUEST_MAP,
+  TUTORIAL_QUEST_MAP,
+} from '../../../shared/progression';
+import { SKILL_TREE_NODE_MAP, SKILL_TREE_NODES } from '../../../shared/skillTree';
+import { advanceStoryProgress } from '../../../shared/story';
+import {
+  DEFAULT_LAND_FISHING_LOCATION,
+  evaluateFishingLocation,
+  getNextFishingRod,
+  getRodForRank,
+  getSystemOfficialPrice,
+  rollFishingCatch,
+  type WaterProximityInfo,
+} from '../../../shared/fishing';
+import { computeDerivedStats, createEmptyStats, RARITY_ORDER, rollAllStatsWithCoins, rollStatWithCoins, STAT_KEYS, STAT_META } from '../../../shared/stats';
+import {
+  generateChatGroupEntry,
+  generateGodChoice,
+  rollHundredCritMultiplier,
+  rollMutationChoices,
+  runLifeSimulation,
+  SYSTEM_MAP,
+} from '../../../shared/systems';
+import { SKILL_MAP, SKILLS } from '../../../shared/skills';
+import { createStaticItem, generateRandomEquipment, LIFE_ARTIFACT_IDS, openBlindBox, openTreasureChest, RECIPES, rollRarity, SEED_MAP } from '../../../shared/items';
+import { canAccessModal } from '../../../shared/capabilities';
+import { evolvePet } from '../../../shared/monsters';
+import { getNextRank, RANK_META, rollRankTier, toRankTier } from '../../../shared/ranks';
+import { DUNGEON_MAP } from '../../../shared/dungeons';
+import { rollRiftModifiers, OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
+import { api, setStoredAuthToken, type BlackMarketOffer, type BlackMarketResponse, type NpcMarketResponse } from '../api/http';
+import { wsClient } from '../api/wsClient';
+import { sfx } from '../audio/sfx';
+
+export type ModalId =
+  | null
+  | 'system'
+  | 'inventory'
+  | 'pets'
+  | 'farm'
+  | 'fishing'
+  | 'craft'
+  | 'market'
+  | 'pvp'
+  | 'rift'
+  | 'guild'
+  | 'faction'
+  | 'leaderboard'
+  | 'admin';
+
+export interface ToastMsg {
+  id: string;
+  title: string;
+  body: string;
+  tone: 'system' | 'loot' | 'warn' | 'pvp';
+}
+
+export interface ChatMessage {
+  id: string;
+  sender: string;
+  systemId: string;
+  text: string;
+  ts: number;
+}
+
+export interface LivePvpSession {
+  mode: 'live' | 'shadow';
+  roomId?: string;
+  side?: 'left' | 'right';
+  opponentName: string;
+  opponentSystemId: string;
+  opponentLevel: number;
+  opponentMaxHp: number;
+  opponentHp: number;
+  opponentPowerScore: number;
+  opponentCloakColor: string;
+  opponentRating: number;
+  shadowState?: CharacterState;
+  remoteX?: number;
+  remoteY?: number;
+  remoteAim?: number;
+}
+
+export interface ActiveDungeonState {
+  runId: number;
+  rank: RankTier;
+  name: string;
+  wave: number;
+  totalWaves: number;
+  cleared: boolean;
+  chestClaimed: boolean;
+  modifierName: string;
+  enemyHpMult: number;
+  enemyAtkMult: number;
+  goldMult: number;
+}
+
+export interface ChestRevealState {
+  chestName: string;
+  rank: RankTier;
+  gold: number;
+  items: ItemInstance[];
+  skillName?: string;
+  permStatText?: string;
+}
+
+interface GameStoreState {
+  authUser: AuthUser | null;
+  authChecked: boolean;
+  character: CharacterState | null;
+  derived: DerivedStats | null;
+  activeModal: ModalId;
+  toasts: ToastMsg[];
+  onlinePlayers: OnlinePlayerPresence[];
+  worldChat: ChatMessage[];
+  npcMarket: NpcMarketResponse | null;
+  blackMarket: BlackMarketResponse | null;
+  unclaimedMailCount: number;
+  pvpQueued: boolean;
+  incomingInvite: { fromCharId: string; fromName: string; powerScore: number } | null;
+  activePvp: LivePvpSession | null;
+  pvpResultBanner: { won: boolean; text: string } | null;
+  riftModifiers: RiftModifier[];
+  worldSeed: number;
+  activeDungeon: ActiveDungeonState | null;
+  chestReveal: ChestRevealState | null;
+  autosavePaused: boolean;
+  muted: boolean;
+  shiftHeld: boolean;
+  detailsPinned: boolean;
+  adminGodMode: boolean;
+  adminBypassGates: boolean;
+  pendingTeleportCoords: { x: number; y: number } | null;
+  worldEvent: WorldRelicEvent | null;
+  globalBanner: { title: string; message: string; tone: 'event' | 'death' | 'city'; expiresAt: number } | null;
+  worldBoss: SharedWorldBoss | null;
+  worldCities: PlayerCityInfo[];
+  worldTombstones: WorldTombstone[];
+  caravan: CaravanMissionState | null;
+  relicCarrierUntil: number;
+  legacyBonusPct: number;
+  fishingLocation: WaterProximityInfo;
+  showHotkeysModal: boolean;
+  inventoryDefaultTab: 'char_bag' | 'skills' | 'skill_tree' | 'titles_professions';
+
+  setAuthUser: (user: AuthUser | null) => void;
+  setAuthChecked: (checked: boolean) => void;
+  logoutAccount: () => Promise<void>;
+  setCharacter: (char: CharacterState, mailCount?: number) => void;
+  logoutCharacter: () => void;
+  setActiveModal: (modal: ModalId) => void;
+  pushToast: (title: string, body: string, tone?: ToastMsg['tone']) => void;
+  dismissToast: (id: string) => void;
+  toggleMute: () => void;
+  setShiftHeld: (held: boolean) => void;
+  toggleDetailsPinned: () => void;
+  setDetailsPinned: (pinned: boolean) => void;
+
+  // Mutators
+  updateCharacter: (updater: (c: CharacterState) => CharacterState) => void;
+  grantGold: (baseAmount: number, reason?: string) => number;
+  spendGold: (amount: number, reason?: string) => boolean;
+  addItemToInventory: (item: ItemInstance) => void;
+  removeItemFromInventory: (uid: string, qty?: number) => boolean;
+  countTemplateInInventory: (templateId: string) => number;
+  consumeTemplateFromInventory: (templateId: string, count: number) => boolean;
+
+  // Character Stat Points & Skill Mastery/Evolution
+  allocateStat: (stat: StatKey, amount: 1 | 5) => void;
+  resetAllocatedStats: () => void;
+  gainSkillMastery: (skillId: string, amount: number) => void;
+  trainSkillWithStone: (skillId: string) => void;
+  evolveSkill: (skillId: string) => void;
+  openChest: (uid: string, openAll?: boolean) => void;
+  clearChestReveal: () => void;
+  sellJunkItems: () => void;
+
+  equipItem: (uid: string) => void;
+  unequipSlot: (slot: EquipSlot) => void;
+  useItem: (uid: string) => void;
+  equipSkillToSlot: (skillId: string, slotIdx: 0 | 1 | 2 | 3) => void;
+  unlockSkill: (skillId: string) => void;
+
+  // Map / Zone / Dungeon
+  travelToZone: (zone: ZoneId, floor?: number) => void;
+  rerollOpenWorldSpawn: () => void;
+  enterDungeon: (rank: RankTier) => void;
+  advanceDungeonWave: () => void;
+  claimDungeonBossChest: () => void;
+
+  // Pets
+  togglePetActive: (uid: string) => void;
+  feedPet: (uid: string) => void;
+  evolvePetByUid: (uid: string) => void;
+  renamePet: (uid: string, name: string) => void;
+
+  // Farm
+  tickFarmPlots: () => void;
+  plantSeed: (plotIndex: number, seedId: string) => void;
+  plantAllEmptyPlots: (seedId: string) => void;
+  waterPlot: (plotIndex: number) => void;
+  waterAllPlots: () => void;
+  fertilizePlot: (plotIndex: number) => void;
+  harvestPlot: (plotIndex: number) => void;
+  harvestAllPlots: () => void;
+  unlockFarmPlot: (plotIndex: number) => void;
+
+  // Craft & Custom Weapon Forge & Alchemy
+  craftRecipe: (recipeId: string, catalystUid?: string) => void;
+  brewAlchemyRecipe: (recipeId: string) => {
+    itemName: string;
+    qty: number;
+    qualityLabel: string;
+    qualityColor: string;
+    alchemyLevel: number;
+    leveledUp: boolean;
+  } | null;
+  forgeCustomWeapon: (style: WeaponStyle, tier: 'standard' | 'masterwork', catalystUid?: string) => ItemInstance | null;
+  enhanceEquipment: (uid: string) => void;
+  fuseEquipment: (uid1: string, uid2: string) => void;
+
+  // World Maps & Storyline
+  buyWorldMap: (mapItemId: string) => void;
+  progressStory: (type: StoryChapter['objectiveType'], amount?: number, realm?: RealmId) => void;
+  claimStoryChoice: (chapterIndex: number, choiceId: string) => void;
+
+  // Fishing
+  completeFishingCatch: (
+    spotId: string,
+    baitId: string | null,
+    manualBonus: boolean
+  ) => {
+    fishItem: ItemInstance;
+    fishName: string;
+    rank: RankTier;
+    weightKg: number;
+    officialPrice: number;
+    bonusText?: string;
+  } | null;
+  upgradeFishingRod: () => void;
+  setFishingLocation: (info: WaterProximityInfo) => void;
+
+  // System Fixed-Price Sale & Black Market
+  sellToSystemFixed: (uid: string, qty?: number) => void;
+  sellAllByCategoryToSystem: (category: 'fish' | 'crop') => void;
+  sellToBlackMarket: (
+    uid: string,
+    qty: number,
+    mult: number,
+    riskChance: number
+  ) => {
+    caught: boolean;
+    goldEarned: number;
+    roll: number;
+    needed: number;
+    fine: number;
+    itemName: string;
+  } | null;
+  buyBlackMarketOffer: (offer: BlackMarketOffer) => void;
+
+  // System Actions (43 Systems, Missions & Version Upgrade)
+  progressSystemMission: (type: SystemDef['missionType'], amount?: number) => void;
+  claimSystemMission: () => void;
+  upgradeSystemVersion: () => void;
+  borrowHellDebt: () => void;
+  repayHellDebt: () => void;
+  claimLivestreamDonate: () => void;
+  claimWorldCreatorYield: () => void;
+  useStudyInsight: () => void;
+  scavengeScrap: () => void;
+  performSignIn: () => void;
+  devourItem: (uid: string) => void;
+  devourMonsterSouls: () => void;
+  spinSystemGacha: (times: 1 | 10) => void;
+  breakthroughIdle: () => void;
+  triggerLifeSim: () => void;
+  claimLifeSimReward: (rewardId: string) => void;
+  chooseGodOption: (optionId: string) => void;
+  triggerNewGodChoice: () => void;
+  rollFateDice: () => void;
+  rerollStatCoinSystem: (stat: StatKey) => void;
+  raiseUndeadFromSouls: () => void;
+  claimChatGroupEnvelope: (entryId: string) => void;
+  refreshChatGroup: () => void;
+  pickMutationOption: (mutId: string) => void;
+  setActiveFormation: (mode: 'heal' | 'thunder' | 'void') => void;
+  buySecretShopItem: (idx: number) => void;
+  buyVillainSkill: (skillId: string, cost: number) => void;
+  upgradeTurretSystem: () => void;
+
+  // Online / Market / PvP
+  setNpcMarket: (m: NpcMarketResponse) => void;
+  setBlackMarket: (bm: BlackMarketResponse) => void;
+  setOnlinePlayers: (p: OnlinePlayerPresence[]) => void;
+  addChatMessage: (m: ChatMessage) => void;
+  setUnclaimedMailCount: (n: number) => void;
+  setPvpQueued: (q: boolean) => void;
+  setIncomingInvite: (inv: { fromCharId: string; fromName: string; powerScore: number } | null) => void;
+  startShadowPvp: (opp: PvpOpponentPreview) => void;
+  startLivePvp: (session: LivePvpSession) => void;
+  updateActivePvpRemote: (patch: Partial<LivePvpSession>) => void;
+  endPvpSession: (won: boolean, text: string, newGold?: number, newRating?: number) => void;
+  clearPvpResultBanner: () => void;
+  setAutosavePaused: (p: boolean) => void;
+  saveNow: () => Promise<void>;
+
+  // Skill Tree
+  unlockSkillTreeNode: (nodeId: string) => void;
+  resetSkillTree: () => void;
+
+  // Admin Console (role === 'admin')
+  toggleAdminGodMode: () => void;
+  toggleAdminBypassGates: () => void;
+  clearPendingTeleport: () => void;
+  adminSetStats: (patch: {
+    level?: number;
+    gold?: number;
+    skillPoints?: number;
+    unspentStatPoints?: number;
+    baseStats?: Partial<CharacterStats>;
+    raceId?: RaceId;
+    systemId?: SystemId;
+  }) => void;
+  adminUnlockAllSkillsAndTree: () => void;
+  adminUnlockAllMaps: () => void;
+  adminGiveAllPasses: () => void;
+  adminSpawnItem: (templateId: string, qty: number) => void;
+  adminSpawnMythicGear: () => void;
+  adminTeleport: (zone: ZoneId, x?: number, y?: number) => void;
+  adminFullRestore: () => void;
+
+  // World Events, Adventurer Guild & 1-Life Permadeath
+  setWorldEvent: (evt: WorldRelicEvent | null) => void;
+  showGlobalBanner: (title: string, message: string, tone?: 'event' | 'death' | 'city') => void;
+  clearGlobalBanner: () => void;
+  registerAdventurerGuild: () => void;
+  acceptGuildQuest: (questId: string) => void;
+  progressGuildQuests: (type: QuestObjectiveType, amount?: number, zone?: ZoneId) => void;
+  claimGuildQuest: (questId: string) => void;
+  adminAddAdvPoints: (pts: number) => void;
+  adminGiveLifeArtifacts: () => void;
+  tryNearDeathOrRevive: (kind: 'ward' | 'revive') => {
+    triggered: boolean;
+    itemName: string;
+    healHp: number;
+    invulnSec: number;
+  };
+  markCharacterDead: (cause: string, x?: number, y?: number) => void;
+  adminReviveCurrentCharacter: () => Promise<void>;
+
+  // World Boss, Cities on Map, Tombstones, Caravan, Relic Bounty & Shortcuts
+  setWorldBoss: (boss: SharedWorldBoss | null) => void;
+  setWorldCities: (cities: PlayerCityInfo[]) => void;
+  setWorldTombstones: (tombs: WorldTombstone[]) => void;
+  setLegacyBonusPct: (pct: number) => void;
+  toggleHotkeysModal: () => void;
+  openSkillTreeShortcut: () => void;
+  recallToHub: () => void;
+  startCaravanMission: (
+    tier: CaravanMissionState['tier'],
+    targetZone: ZoneId,
+    targetName: string,
+    targetX: number,
+    targetY: number
+  ) => void;
+  damageCaravanCart: (dmg: number) => void;
+  completeCaravanMission: () => void;
+  setRelicCarrier: (durationMs: number) => void;
+  completeRelicSafeReturn: () => void;
+  openProfessionsTab: () => void;
+  unlockProfession: (profId: ProfessionId) => void;
+  equipTitle: (titleId: string | null) => void;
+  completeTutorialStep: (stepId: string) => void;
+  claimTutorialReward: (stepId: string) => void;
+  dismissTutorialBanner: () => void;
+  triggerHiddenQuest: (hqId: string) => void;
+  claimHiddenQuestReward: (hqId: string) => void;
+}
+
+let saveTimer: number | null = null;
+
+function scheduleSave(get: () => GameStoreState) {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    get().saveNow();
+  }, 1500);
+}
+
+export const useGameStore = create<GameStoreState>((set, get) => ({
+  authUser: null,
+  authChecked: false,
+  character: null,
+  derived: null,
+  activeModal: null,
+  toasts: [],
+  onlinePlayers: [],
+  worldChat: [],
+  npcMarket: null,
+  blackMarket: null,
+  unclaimedMailCount: 0,
+  pvpQueued: false,
+  incomingInvite: null,
+  activePvp: null,
+  pvpResultBanner: null,
+  riftModifiers: rollRiftModifiers(1),
+  worldSeed: 1,
+  activeDungeon: null,
+  chestReveal: null,
+  autosavePaused: false,
+  muted: false,
+  shiftHeld: false,
+  detailsPinned: false,
+  adminGodMode: false,
+  adminBypassGates: false,
+  pendingTeleportCoords: null,
+  worldEvent: null,
+  globalBanner: null,
+  worldBoss: null,
+  worldCities: [],
+  worldTombstones: [],
+  caravan: null,
+  relicCarrierUntil: 0,
+  legacyBonusPct: 0,
+  fishingLocation: DEFAULT_LAND_FISHING_LOCATION,
+  showHotkeysModal: false,
+  inventoryDefaultTab: 'char_bag',
+
+  setAuthUser: (user) => set({ authUser: user }),
+  setAuthChecked: (checked) => set({ authChecked: checked }),
+  logoutAccount: async () => {
+    try {
+      await api.logout();
+    } catch {
+      // ignore
+    }
+    setStoredAuthToken(null);
+    get().logoutCharacter();
+    set({ authUser: null });
+  },
+
+  setCharacter: (char, mailCount = 0) => {
+    const derived = computeDerivedStats(char);
+    set({
+      character: char,
+      derived,
+      unclaimedMailCount: mailCount,
+      activeModal: null,
+      activePvp: null,
+    });
+    wsClient.connect(char.id);
+    api.getNpcMarket().then((m) => set({ npcMarket: m })).catch(() => {});
+    api.getBlackMarket().then((bm) => set({ blackMarket: bm })).catch(() => {});
+  },
+
+  logoutCharacter: () => {
+    get().saveNow();
+    wsClient.disconnect();
+    set({
+      character: null,
+      derived: null,
+      activeModal: null,
+      activePvp: null,
+      pvpQueued: false,
+      incomingInvite: null,
+    });
+  },
+
+  setActiveModal: (modal) => {
+    if (modal !== null) {
+      const char = get().character;
+      if (char) {
+        const access = canAccessModal(char, modal, get().adminGodMode);
+        if (!access.allowed) {
+          get().pushToast(
+            '🔒 Chưa Mở Khóa Tính Năng',
+            access.reason ?? 'Nhân vật chưa có thiên phú, nghề hoặc công cụ phù hợp.',
+            'warn'
+          );
+          return;
+        }
+      }
+    }
+    set((s) => ({
+      activeModal: modal,
+      inventoryDefaultTab: modal === 'inventory' ? 'char_bag' : s.inventoryDefaultTab,
+    }));
+    if (modal === 'pets') get().completeTutorialStep('tut_pet_capture');
+    if (modal === 'guild') get().completeTutorialStep('tut_guild_skilltree');
+    if (modal === 'faction' || modal === 'leaderboard') get().completeTutorialStep('tut_faction_world');
+  },
+
+  pushToast: (title, body, tone = 'system') => {
+    const id = `tst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    set((s) => ({
+      toasts: [...s.toasts.slice(-4), { id, title, body, tone }],
+    }));
+    window.setTimeout(() => {
+      get().dismissToast(id);
+    }, 4600);
+  },
+
+  dismissToast: (id) =>
+    set((s) => ({
+      toasts: s.toasts.filter((t) => t.id !== id),
+    })),
+
+  toggleMute: () =>
+    set((s) => {
+      const next = !s.muted;
+      sfx.muted = next;
+      return { muted: next };
+    }),
+
+  setShiftHeld: (held) => set({ shiftHeld: held }),
+  toggleDetailsPinned: () => set((s) => ({ detailsPinned: !s.detailsPinned })),
+  setDetailsPinned: (pinned) => set({ detailsPinned: pinned }),
+
+  updateCharacter: (updater) => {
+    const cur = get().character;
+    if (!cur) return;
+    const next = updater({ ...cur });
+    const derived = computeDerivedStats(next);
+    next.powerScore = derived.powerScore;
+    next.hp = Math.min(next.hp, derived.maxHp);
+    next.mp = Math.min(next.mp, derived.maxMp);
+    next.stamina = Math.min(next.stamina, derived.maxStamina);
+    set({ character: next, derived });
+    scheduleSave(get);
+  },
+
+  grantGold: (baseAmount, reason) => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || baseAmount <= 0) return 0;
+    const mult = rollHundredCritMultiplier(cur.systemId);
+    const goldGainMult = derived?.goldGainMult ?? 1;
+    const total = Math.max(1, Math.round(baseAmount * goldGainMult * mult));
+    get().updateCharacter((c) => {
+      const next = { ...c, gold: c.gold + total };
+      if (mult > 1) {
+        next.systemState = {
+          ...c.systemState,
+          hundredCritProcs: (c.systemState.hundredCritProcs ?? 0) + 1,
+        };
+      }
+      return next;
+    });
+    if (mult > 1) {
+      sfx.playSystemDing();
+      get().pushToast(
+        `Đinh! Bách Bội Bạo Kích x${mult}!`,
+        `${reason ? `${reason}: ` : ''}+${total.toLocaleString()} Linh Thạch`,
+        'system'
+      );
+    }
+    if ((get().character?.gold ?? 0) >= 3000) {
+      get().triggerHiddenQuest('hq_wealthy_tycoon');
+    }
+    return total;
+  },
+
+  spendGold: (amount, reason) => {
+    const cur = get().character;
+    if (!cur || cur.gold < amount) {
+      get().pushToast('Không đủ Linh Thạch', `Cần ${amount} Linh Thạch${reason ? ` cho ${reason}` : ''}.`, 'warn');
+      return false;
+    }
+
+    let rebate = 0;
+    if (cur.systemId === 'tycoon' && amount > 0) {
+      const ratio = 1.1 + Math.random() * 1.1; // 110% - 220% cashback!
+      rebate = Math.round(amount * ratio);
+    }
+
+    get().updateCharacter((c) => ({
+      ...c,
+      gold: c.gold - amount + rebate,
+      systemState: {
+        ...c.systemState,
+        totalGoldSpent: (c.systemState.totalGoldSpent ?? 0) + amount,
+        totalRebateEarned: (c.systemState.totalRebateEarned ?? 0) + rebate,
+      },
+    }));
+    get().progressSystemMission('gold_spent', amount);
+
+    if (rebate > 0) {
+      sfx.playSystemDing();
+      get().pushToast(
+        'Đinh! Thần Hào Phản Lợi!',
+        `Tiêu ${amount} Linh Thạch, Hệ Thống hoàn trả lại +${rebate} Linh Thạch!`,
+        'system'
+      );
+    }
+    return true;
+  },
+
+  addItemToInventory: (item) => {
+    get().updateCharacter((c) => {
+      const inv = [...c.inventory];
+      if (item.category !== 'equipment') {
+        const idx = inv.findIndex((i) => i.templateId === item.templateId);
+        if (idx >= 0) {
+          inv[idx] = { ...inv[idx], quantity: inv[idx].quantity + item.quantity };
+          return { ...c, inventory: inv };
+        }
+      }
+      inv.unshift(item);
+      return { ...c, inventory: inv };
+    });
+  },
+
+  removeItemFromInventory: (uid, qty = 1) => {
+    const cur = get().character;
+    if (!cur) return false;
+    const idx = cur.inventory.findIndex((i) => i.uid === uid);
+    if (idx < 0 || cur.inventory[idx].quantity < qty) return false;
+    get().updateCharacter((c) => {
+      const inv = [...c.inventory];
+      if (inv[idx].quantity <= qty) {
+        inv.splice(idx, 1);
+      } else {
+        inv[idx] = { ...inv[idx], quantity: inv[idx].quantity - qty };
+      }
+      return { ...c, inventory: inv };
+    });
+    return true;
+  },
+
+  countTemplateInInventory: (templateId) => {
+    const cur = get().character;
+    if (!cur) return 0;
+    return cur.inventory
+      .filter((i) => i.templateId === templateId)
+      .reduce((s, i) => s + i.quantity, 0);
+  },
+
+  consumeTemplateFromInventory: (templateId, count) => {
+    if (get().countTemplateInInventory(templateId) < count) return false;
+    let remaining = count;
+    get().updateCharacter((c) => {
+      const inv: ItemInstance[] = [];
+      for (const item of c.inventory) {
+        if (item.templateId === templateId && remaining > 0) {
+          if (item.quantity <= remaining) {
+            remaining -= item.quantity;
+            continue;
+          } else {
+            inv.push({ ...item, quantity: item.quantity - remaining });
+            remaining = 0;
+            continue;
+          }
+        }
+        inv.push(item);
+      }
+      return { ...c, inventory: inv };
+    });
+    return true;
+  },
+
+  equipItem: (uid) => {
+    const cur = get().character;
+    if (!cur) return;
+    const item = cur.inventory.find((i) => i.uid === uid);
+    if (!item || !item.slot) return;
+    const slot = item.slot;
+    sfx.playForge();
+    get().updateCharacter((c) => {
+      const prevEquipped = c.equipment[slot];
+      const nextInv = c.inventory.filter((i) => i.uid !== uid);
+      if (prevEquipped) nextInv.unshift(prevEquipped);
+      return {
+        ...c,
+        equipment: { ...c.equipment, [slot]: item },
+        inventory: nextInv,
+      };
+    });
+  },
+
+  unequipSlot: (slot) => {
+    const cur = get().character;
+    if (!cur || !cur.equipment[slot]) return;
+    get().updateCharacter((c) => {
+      const eq = { ...c.equipment };
+      const removed = eq[slot];
+      delete eq[slot];
+      return {
+        ...c,
+        equipment: eq,
+        inventory: removed ? [removed, ...c.inventory] : c.inventory,
+      };
+    });
+  },
+
+  useItem: (uid) => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || !derived) return;
+    const item = cur.inventory.find((i) => i.uid === uid);
+    if (!item) return;
+
+    if (item.category === 'equipment') {
+      get().equipItem(uid);
+      return;
+    }
+
+    if (item.category === 'chest') {
+      get().openChest(uid, false);
+      return;
+    }
+
+    if (item.category === 'ticket') {
+      get().removeItemFromInventory(uid, 1);
+      get().updateCharacter((c) => ({
+        ...c,
+        systemState: { ...c.systemState, gachaTickets: (c.systemState.gachaTickets ?? 0) + 1 },
+      }));
+      sfx.playSystemDing();
+      get().pushToast('Đã nạp Vé Quay', '+1 Vé Quay Vạn Giới vào Hệ Thống.', 'loot');
+      return;
+    }
+
+    if (item.category === 'map') {
+      const eff = item.effect;
+      if (eff?.treasureMap) {
+        const z = cur.currentZone;
+        const zoneDef = ZONES[z];
+        const tx = Math.round(350 + Math.random() * (Math.max(900, zoneDef.width) - 700));
+        const ty = Math.round(320 + Math.random() * (Math.max(800, zoneDef.height) - 640));
+        get().removeItemFromInventory(uid, 1);
+        get().updateCharacter((c) => ({
+          ...c,
+          activeTreasureMarker: { zone: z, x: tx, y: ty, label: 'Kho Báu Cổ Đại' },
+        }));
+        sfx.playSystemDing();
+        get().pushToast('🧭 Đã Giải Mã Tàng Bảo Đồ!', `Mở bản đồ [B] hoặc xem minimap để tìm dấu ❌ Kho Báu tại ${zoneDef.name}!`, 'system');
+        return;
+      }
+      if (eff?.unlockMapZone) {
+        get().removeItemFromInventory(uid, 1);
+        const zonesToAdd = eff.unlockMapZone === 'all' ? OPEN_WORLD_ZONE_IDS : [eff.unlockMapZone];
+        get().updateCharacter((c) => ({
+          ...c,
+          unlockedMaps: Array.from(new Set([...(c.unlockedMaps ?? []), ...zonesToAdd])),
+        }));
+        get().progressStory('buy_map', 1);
+        get().completeTutorialStep('tut_market_map');
+        if ((get().character?.unlockedMaps?.length ?? 0) >= 3) {
+          get().triggerHiddenQuest('hq_cartographer');
+        }
+        sfx.playSystemDing();
+        get().pushToast('🗺️ Đã Tích Hợp Bản Đồ!', `${item.name} đã đồng bộ vào Hệ Thống & Minimap!`, 'system');
+        return;
+      }
+    }
+
+    if (item.category === 'consumable' || item.category === 'dish' || item.category === 'pill') {
+      const eff = item.effect;
+      if (!eff) return;
+      const gourmetMult = cur.systemId === 'gourmet' && item.category === 'dish' ? 2 : 1;
+      const now = Date.now();
+      get().removeItemFromInventory(uid, 1);
+      get().updateCharacter((c) => {
+        const perm = { ...c.permBonusStats };
+        if (eff.permStat) {
+          for (const [k, v] of Object.entries(eff.permStat)) {
+            perm[k as StatKey] = (perm[k as StatKey] ?? 0) + (v ?? 0);
+          }
+        }
+        const nextBuffs = [...(c.buffs ?? []).filter((b) => b.expiresAt > now)];
+        if (eff.buffAtk || eff.buffDef || eff.buffSpeed || eff.mpRegenBonus || eff.immuneAilmentsSec) {
+          nextBuffs.push({
+            id: `buff_${item.templateId}_${now}`,
+            name: item.name,
+            atkBonus: (eff.buffAtk ?? 0) * gourmetMult,
+            defBonus: (eff.buffDef ?? 0) * gourmetMult,
+            speedBonus: (eff.buffSpeed ?? 0) * gourmetMult,
+            mpRegenBonus: eff.mpRegenBonus ?? 0,
+            ailmentImmuneUntil: eff.immuneAilmentsSec ? now + eff.immuneAilmentsSec * 1000 : undefined,
+            expiresAt: now + Math.max(eff.buffDuration ?? 60000, (eff.immuneAilmentsSec ?? 0) * 1000),
+          });
+        }
+
+        const prevSurv = c.survival ?? {
+          hunger: 100,
+          thirst: 100,
+          bodyTemp: 37,
+          ailments: [],
+          worldTimeMinutes: 480,
+        };
+        const nextSurv = {
+          ...prevSurv,
+          hunger: Math.min(100, prevSurv.hunger + (eff.restoreHunger ?? 0)),
+          thirst: Math.min(100, prevSurv.thirst + (eff.restoreThirst ?? 0)),
+          ailments: eff.cureAilments ? [] : prevSurv.ailments,
+        };
+
+        let nextLevel = c.level;
+        let nextExp = c.exp + (eff.expGrant ?? 0);
+        let nextExpReq = c.expToNext;
+        let gainedPts = 0;
+        while (nextExp >= nextExpReq) {
+          nextExp -= nextExpReq;
+          nextLevel += 1;
+          gainedPts += 5;
+          nextExpReq = Math.round(nextExpReq * 1.25 + 40);
+        }
+
+        return {
+          ...c,
+          level: nextLevel,
+          exp: nextExp,
+          expToNext: nextExpReq,
+          unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedPts,
+          skillPoints: (c.skillPoints ?? 0) + Math.floor(gainedPts / 5),
+          hp: Math.min(derived.maxHp, c.hp + (eff.healHp ?? 0) * gourmetMult),
+          mp: Math.min(derived.maxMp, c.mp + (eff.healMp ?? 0) * gourmetMult),
+          stamina: Math.min(derived.maxStamina, c.stamina + (eff.restoreStamina ?? 0)),
+          survival: nextSurv,
+          permBonusStats: perm,
+          buffs: nextBuffs,
+        };
+      });
+      sfx.playHarvest();
+      get().pushToast('Sử dụng Dược / Đan', `${item.name} đã phát huy dược lực!`, 'loot');
+    }
+  },
+
+  equipSkillToSlot: (skillId, slotIdx) => {
+    get().updateCharacter((c) => {
+      if (!c.unlockedSkills.includes(skillId)) return c;
+      const nextEq = [...c.equippedSkills] as [string, string, string, string];
+      const existingIdx = nextEq.indexOf(skillId);
+      if (existingIdx >= 0) {
+        nextEq[existingIdx] = nextEq[slotIdx];
+      }
+      nextEq[slotIdx] = skillId;
+      return { ...c, equippedSkills: nextEq };
+    });
+    sfx.playCardReveal();
+  },
+
+  unlockSkill: (skillId) => {
+    get().updateCharacter((c) => {
+      if (c.unlockedSkills.includes(skillId)) return c;
+      const def = SKILL_MAP[skillId];
+      const rank = def ? toRankTier(def.rarity) : 'F';
+      return {
+        ...c,
+        unlockedSkills: [...c.unlockedSkills, skillId],
+        skillMastery: {
+          ...(c.skillMastery ?? {}),
+          [skillId]: {
+            skillId,
+            rank,
+            mastery: 0,
+            maxMastery: RANK_META[rank].masteryReq,
+            uses: 0,
+          },
+        },
+      };
+    });
+  },
+
+  allocateStat: (stat, amount) => {
+    const cur = get().character;
+    if (!cur || (cur.unspentStatPoints ?? 0) <= 0) return;
+    const spend = Math.min(amount, cur.unspentStatPoints);
+    sfx.playCardReveal();
+    get().updateCharacter((c) => ({
+      ...c,
+      unspentStatPoints: c.unspentStatPoints - spend,
+      allocatedStats: {
+        ...(c.allocatedStats ?? createEmptyStats(0)),
+        [stat]: (c.allocatedStats?.[stat] ?? 0) + spend,
+      },
+    }));
+    get().completeTutorialStep('tut_stats_equip');
+  },
+
+  resetAllocatedStats: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const allocated = cur.allocatedStats ?? createEmptyStats(0);
+    const totalSpent = Object.values(allocated).reduce((s, v) => s + (v ?? 0), 0);
+    if (totalSpent <= 0) return;
+    if (!get().spendGold(100, 'Tẩy Điểm Thuộc Tính')) return;
+    sfx.playSystemDing();
+    get().updateCharacter((c) => ({
+      ...c,
+      allocatedStats: createEmptyStats(0),
+      unspentStatPoints: (c.unspentStatPoints ?? 0) + totalSpent,
+    }));
+    get().pushToast('Tẩy Điểm Thành Công', `Đã hoàn trả +${totalSpent} điểm thuộc tính tự do!`, 'system');
+  },
+
+  gainSkillMastery: (skillId, amount) => {
+    const cur = get().character;
+    if (!cur) return;
+    const def = SKILL_MAP[skillId];
+    const existing = cur.skillMastery?.[skillId] ?? {
+      skillId,
+      rank: def ? toRankTier(def.rarity) : 'F',
+      mastery: 0,
+      maxMastery: RANK_META[def ? toRankTier(def.rarity) : 'F'].masteryReq,
+      uses: 0,
+    };
+    if (existing.rank === 'SSS') {
+      get().updateCharacter((c) => ({
+        ...c,
+        skillMastery: {
+          ...(c.skillMastery ?? {}),
+          [skillId]: { ...existing, uses: existing.uses + 1 },
+        },
+      }));
+      return;
+    }
+
+    const nextMastery = Math.min(existing.maxMastery, existing.mastery + amount);
+    const justMaxed = existing.mastery < existing.maxMastery && nextMastery >= existing.maxMastery;
+
+    get().updateCharacter((c) => ({
+      ...c,
+      skillMastery: {
+        ...(c.skillMastery ?? {}),
+        [skillId]: {
+          ...existing,
+          mastery: nextMastery,
+          uses: existing.uses + 1,
+        },
+      },
+    }));
+
+    if (justMaxed && def) {
+      sfx.playSystemDing();
+      get().pushToast(
+        `Thuần Thục Đạt 100%!`,
+        `[${def.name}] sẵn sàng Tiến Hóa lên bậc ${getNextRank(existing.rank)}! Mở [I] → Kỹ Năng.`,
+        'system'
+      );
+    }
+  },
+
+  trainSkillWithStone: (skillId) => {
+    const cur = get().character;
+    if (!cur) return;
+    const prog = cur.skillMastery?.[skillId];
+    if (!prog || prog.rank === 'SSS' || prog.mastery >= prog.maxMastery) return;
+    if (!get().consumeTemplateFromInventory('mat_ngo_dao', 1)) {
+      get().pushToast('Thiếu Đá Ngộ Đạo', 'Nhận Đá Ngộ Đạo từ Rương Báu hoặc Dungeon!', 'warn');
+      return;
+    }
+    sfx.playCast();
+    get().gainSkillMastery(skillId, 45);
+  },
+
+  evolveSkill: (skillId) => {
+    const cur = get().character;
+    const def = SKILL_MAP[skillId];
+    if (!cur || !def) return;
+    const prog = cur.skillMastery?.[skillId];
+    if (!prog || prog.rank === 'SSS') return;
+    const nextRank = getNextRank(prog.rank);
+    if (!nextRank) return;
+
+    if (prog.mastery < prog.maxMastery) {
+      get().pushToast('Chưa đủ Thuần Thục', `Cần ${prog.maxMastery} thuần thục để tiến hóa!`, 'warn');
+      return;
+    }
+
+    const meta = RANK_META[prog.rank];
+    if (meta.evolveStones > 0 && get().countTemplateInInventory('mat_ngo_dao') < meta.evolveStones) {
+      get().pushToast('Thiếu Đá Ngộ Đạo', `Cần ${meta.evolveStones} Đá Ngộ Đạo để lên cấp ${nextRank}.`, 'warn');
+      return;
+    }
+    if (!get().spendGold(meta.evolveGold, `Tiến hóa ${def.name} → ${nextRank}`)) return;
+    if (meta.evolveStones > 0) {
+      get().consumeTemplateFromInventory('mat_ngo_dao', meta.evolveStones);
+    }
+
+    sfx.playLevelUp();
+    get().updateCharacter((c) => ({
+      ...c,
+      skillMastery: {
+        ...(c.skillMastery ?? {}),
+        [skillId]: {
+          skillId,
+          rank: nextRank,
+          mastery: 0,
+          maxMastery: RANK_META[nextRank].masteryReq,
+          uses: prog.uses,
+        },
+      },
+    }));
+    get().pushToast(
+      `TIẾN HÓA KỸ NĂNG → CẤP ${nextRank}!`,
+      `[${def.name}] mạnh hơn (${Math.round(RANK_META[nextRank].skillDmgMult * 100)}% DMG, CD x${RANK_META[nextRank].skillCdMult})!`,
+      'system'
+    );
+  },
+
+  openChest: (uid, openAll = false) => {
+    const cur = get().character;
+    if (!cur) return;
+    const item = cur.inventory.find((i) => i.uid === uid && i.category === 'chest');
+    if (!item) return;
+
+    const chestRank = item.effect?.chestRank ?? item.rank ?? toRankTier(item.rarity);
+    const count = openAll ? item.quantity : 1;
+    get().removeItemFromInventory(uid, count);
+
+    let totalGold = 0;
+    const allItems: ItemInstance[] = [];
+    let unlockedSkillName: string | undefined;
+    const permAccum: Partial<Record<StatKey, number>> = {};
+
+    for (let i = 0; i < count; i++) {
+      const latestChar = get().character ?? cur;
+      const res = openTreasureChest(
+        chestRank,
+        latestChar.level,
+        latestChar.baseStats.luk + (latestChar.allocatedStats?.luk ?? 0),
+        latestChar.unlockedSkills
+      );
+      totalGold += res.gold;
+      for (const loot of res.items) {
+        get().addItemToInventory(loot);
+        allItems.push(loot);
+      }
+      if (res.skillId && !get().character?.unlockedSkills.includes(res.skillId)) {
+        get().unlockSkill(res.skillId);
+        unlockedSkillName = SKILL_MAP[res.skillId]?.name ?? res.skillId;
+      }
+      if (res.permStat) {
+        for (const [k, v] of Object.entries(res.permStat)) {
+          permAccum[k as StatKey] = (permAccum[k as StatKey] ?? 0) + (v ?? 0);
+        }
+      }
+    }
+
+    const grantedGold = get().grantGold(totalGold, `Mở ${item.name}`);
+    const permParts = Object.entries(permAccum).map(([k, v]) => `+${v} ${STAT_META[k as StatKey].short}`);
+
+    if (permParts.length > 0) {
+      get().updateCharacter((c) => {
+        const perm = { ...c.permBonusStats };
+        for (const [k, v] of Object.entries(permAccum)) {
+          perm[k as StatKey] = (perm[k as StatKey] ?? 0) + (v ?? 0);
+        }
+        return { ...c, permBonusStats: perm };
+      });
+    }
+
+    sfx.playLevelUp();
+    set({
+      chestReveal: {
+        chestName: count > 1 ? `${item.name} x${count}` : item.name,
+        rank: chestRank,
+        gold: grantedGold,
+        items: allItems,
+        skillName: unlockedSkillName,
+        permStatText: permParts.length > 0 ? permParts.join(', ') : undefined,
+      },
+    });
+  },
+
+  clearChestReveal: () => set({ chestReveal: null }),
+
+  sellJunkItems: () => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || !derived) return;
+    const junk = cur.inventory.filter((i) => {
+      if (i.category !== 'equipment') return false;
+      const r = i.rank ?? toRankTier(i.rarity);
+      return r === 'F' || r === 'D';
+    });
+    if (junk.length === 0) {
+      get().pushToast('Túi Sạch Sẽ', 'Không có trang bị cấp F/D dư thừa để bán.', 'warn');
+      return;
+    }
+    let totalGold = 0;
+    const junkIds = new Set(junk.map((j) => j.uid));
+    for (const j of junk) {
+      totalGold += Math.max(2, Math.round(j.basePrice * 0.5 * derived.tradeSellMult));
+    }
+    get().updateCharacter((c) => ({
+      ...c,
+      inventory: c.inventory.filter((i) => !junkIds.has(i.uid)),
+    }));
+    const finalGold = get().grantGold(totalGold, 'Bán rác F/D');
+    sfx.playTrade();
+    get().pushToast('Bán Rác Thành Công', `Đã bán ${junk.length} trang bị F/D (+${finalGold} LT).`, 'loot');
+  },
+
+  togglePetActive: (uid) => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || !derived) return;
+    const pet = cur.pets.find((p) => p.uid === uid);
+    if (!pet) return;
+    const activeCount = cur.pets.filter((p) => p.active).length;
+    if (!pet.active && activeCount >= derived.maxActivePets) {
+      get().pushToast(
+        'Đầy ô xuất chiến',
+        `Hiện chỉ xuất chiến tối đa ${derived.maxActivePets} Linh Thú cùng lúc!`,
+        'warn'
+      );
+      return;
+    }
+    get().updateCharacter((c) => ({
+      ...c,
+      pets: c.pets.map((p) => (p.uid === uid ? { ...p, active: !p.active } : p)),
+    }));
+  },
+
+  feedPet: (uid) => {
+    const cur = get().character;
+    if (!cur) return;
+    if (!get().consumeTemplateFromInventory('mat_yeu_thu_nhuc', 1)) {
+      if (!get().spendGold(30, 'Mua thức ăn Linh Thú')) return;
+    }
+    sfx.playHarvest();
+    get().updateCharacter((c) => ({
+      ...c,
+      pets: c.pets.map((p) => {
+        if (p.uid !== uid) return p;
+        const nextExp = p.exp + 45;
+        const leveled = nextExp >= p.level * 60;
+        const nextLevel = leveled ? p.level + 1 : p.level;
+        const nextMaxHp = leveled ? Math.round(p.maxHp * 1.12) : p.maxHp;
+        return {
+          ...p,
+          level: nextLevel,
+          exp: leveled ? nextExp - p.level * 60 : nextExp,
+          maxHp: nextMaxHp,
+          hp: nextMaxHp,
+          atk: leveled ? Math.round(p.atk * 1.12) : p.atk,
+          def: leveled ? Math.round(p.def * 1.1) : p.def,
+          loyalty: Math.min(100, p.loyalty + 8),
+        };
+      }),
+    }));
+  },
+
+  evolvePetByUid: (uid) => {
+    const cur = get().character;
+    if (!cur) return;
+    const pet = cur.pets.find((p) => p.uid === uid);
+    if (!pet) return;
+    if (pet.rarity === 'mythic') {
+      get().pushToast('Đã đạt cực hạn', `${pet.name} đã đạt phẩm chất Hồng Mông!`, 'warn');
+      return;
+    }
+    const costGold = cur.systemId === 'beast_tamer' ? 120 : 220;
+    const costCores = cur.systemId === 'beast_tamer' ? 2 : 3;
+    if (get().countTemplateInInventory('mat_quai_hach') < costCores) {
+      get().pushToast('Thiếu Yêu Đan Tinh Hạch', `Cần ${costCores} Yêu Đan Tinh Hạch để tiến hóa.`, 'warn');
+      return;
+    }
+    if (!get().spendGold(costGold, 'Tiến hóa Linh Thú')) return;
+    get().consumeTemplateFromInventory('mat_quai_hach', costCores);
+    sfx.playLevelUp();
+    get().updateCharacter((c) => ({
+      ...c,
+      pets: c.pets.map((p) => (p.uid === uid ? evolvePet(p) : p)),
+      systemState: {
+        ...c.systemState,
+        beastMutations: (c.systemState.beastMutations ?? 0) + 1,
+      },
+    }));
+    get().pushToast('Tiến Hóa Thành Công!', `${pet.name} đã đột phá huyết mạch lên bậc mới!`, 'system');
+  },
+
+  renamePet: (uid, name) => {
+    const cleaned = name.trim().slice(0, 20);
+    if (!cleaned) return;
+    get().updateCharacter((c) => ({
+      ...c,
+      pets: c.pets.map((p) => (p.uid === uid ? { ...p, name: cleaned } : p)),
+    }));
+  },
+
+  tickFarmPlots: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const now = Date.now();
+    let changed = false;
+    const nextPlots = cur.farm.plots.map((pl) => {
+      if (pl.seedId && !pl.ready && now >= pl.plantedAt + pl.growDurationMs) {
+        changed = true;
+        return { ...pl, ready: true };
+      }
+      return pl;
+    });
+    if (changed) {
+      get().updateCharacter((c) => ({
+        ...c,
+        farm: { ...c.farm, plots: nextPlots },
+      }));
+    }
+  },
+
+  plantSeed: (plotIndex, seedId) => {
+    const cur = get().character;
+    const derived = get().derived;
+    const seed = SEED_MAP[seedId];
+    if (!cur || !derived || !seed) return;
+    const isAdminBypass = get().authUser?.role === 'admin' && get().adminBypassGates;
+    if (['rare', 'epic', 'legendary', 'mythic'].includes(seed.rarity) && !isAdminBypass) {
+      const hasProf = cur.unlockedProfessions?.includes('botanist');
+      const chk = checkProfessionRequirement(cur, 'botanist');
+      if (!hasProf && !chk.ok) {
+        const missStr = chk.missing.map((m) => `${STAT_META[m.stat].short} ${m.current}/${m.required}`).join(', ');
+        get().pushToast(
+          '🌿 Hạt Giống Hiếm Cần Nghề Linh Nông!',
+          `Yêu cầu chỉ số gốc: ${missStr}. Mở [I] → Danh Hiệu & Nghề để kiểm tra!`,
+          'warn'
+        );
+        return;
+      }
+    }
+    const plot = cur.farm.plots[plotIndex];
+    if (!plot || !plot.unlocked || plot.seedId) return;
+    if (!get().consumeTemplateFromInventory(seedId, 1)) {
+      get().pushToast('Hết hạt giống', `Bạn không có ${seed.name}. Mua thêm tại Thương Hội!`, 'warn');
+      return;
+    }
+
+    const weatherBoost = cur.farm.weather === 'Linh Khí Bạo Phát' ? 0.65 : cur.farm.weather === 'Linh Vũ' ? 0.8 : 1;
+    const growMs = Math.max(4000, Math.round((seed.growSec * 1000 * weatherBoost) / derived.farmSpeedMult));
+    const mutated = Math.random() < 0.12 + derived.mutationBonus;
+
+    sfx.playHarvest();
+    get().updateCharacter((c) => ({
+      ...c,
+      farm: {
+        ...c.farm,
+        plots: c.farm.plots.map((p) =>
+          p.index === plotIndex
+            ? {
+                ...p,
+                seedId,
+                plantedAt: Date.now(),
+                growDurationMs: growMs,
+                watered: cur.farm.weather === 'Linh Vũ',
+                fertilized: false,
+                mutated,
+                ready: false,
+              }
+            : p
+        ),
+      },
+    }));
+    get().completeTutorialStep('tut_farm_fish');
+  },
+
+  waterPlot: (plotIndex) => {
+    const cur = get().character;
+    if (!cur) return;
+    const plot = cur.farm.plots[plotIndex];
+    if (!plot || !plot.seedId || plot.watered || plot.ready) return;
+    sfx.playCast();
+    get().updateCharacter((c) => ({
+      ...c,
+      farm: {
+        ...c.farm,
+        plots: c.farm.plots.map((p) =>
+          p.index === plotIndex
+            ? { ...p, watered: true, growDurationMs: Math.max(3000, Math.round(p.growDurationMs * 0.72)) }
+            : p
+        ),
+      },
+    }));
+  },
+
+  fertilizePlot: (plotIndex) => {
+    const cur = get().character;
+    if (!cur) return;
+    const plot = cur.farm.plots[plotIndex];
+    if (!plot || !plot.seedId || plot.fertilized) return;
+    if (!get().spendGold(12, 'Bón Linh Phấn')) return;
+    sfx.playHarvest();
+    get().updateCharacter((c) => ({
+      ...c,
+      farm: {
+        ...c.farm,
+        plots: c.farm.plots.map((p) =>
+          p.index === plotIndex
+            ? {
+                ...p,
+                fertilized: true,
+                mutated: p.mutated || Math.random() < 0.45,
+                growDurationMs: Math.max(2500, Math.round(p.growDurationMs * 0.8)),
+              }
+            : p
+        ),
+      },
+    }));
+  },
+
+  harvestPlot: (plotIndex) => {
+    const cur = get().character;
+    if (!cur) return;
+    const plot = cur.farm.plots[plotIndex];
+    if (!plot || !plot.seedId) return;
+    const isDone = plot.ready || Date.now() >= plot.plantedAt + plot.growDurationMs;
+    if (!isDone) return;
+
+    const seed = SEED_MAP[plot.seedId];
+    if (!seed) return;
+
+    const critMult = rollHundredCritMultiplier(cur.systemId);
+    const baseQty = (plot.mutated ? 3 : 1) + (cur.systemId === 'farm_god' ? 1 : 0);
+    const totalQty = baseQty * Math.min(20, critMult);
+
+    const cropItem = createStaticItem(seed.cropId, totalQty);
+    get().addItemToInventory(cropItem);
+
+    let woodQty = 0;
+    if (seed.isTree && seed.woodDrop) {
+      woodQty = seed.woodDrop * (plot.mutated ? 2 : 1);
+      get().addItemToInventory(createStaticItem('mat_linh_moc', woodQty));
+    }
+
+    // Bonus seed or ticket chance
+    if (Math.random() < 0.45) {
+      get().addItemToInventory(createStaticItem(seed.id, 1));
+    }
+    if (plot.mutated && Math.random() < 0.35) {
+      get().updateCharacter((c) => ({
+        ...c,
+        systemState: { ...c.systemState, gachaTickets: (c.systemState.gachaTickets ?? 0) + 1 },
+      }));
+    }
+
+    get().updateCharacter((c) => ({
+      ...c,
+      exp: c.exp + (seed.isTree ? 34 : 22),
+      systemState: {
+        ...c.systemState,
+        farmHarvestBonus: (c.systemState.farmHarvestBonus ?? 0) + 1,
+      },
+      farm: {
+        ...c.farm,
+        plots: c.farm.plots.map((p) =>
+          p.index === plotIndex
+            ? { ...p, seedId: null, plantedAt: 0, growDurationMs: 0, watered: false, fertilized: false, mutated: false, ready: false }
+            : p
+        ),
+      },
+    }));
+
+    sfx.playHarvest();
+    get().progressSystemMission('harvest', 1);
+    get().progressGuildQuests('harvest_crop', 1);
+    get().pushToast(
+      critMult > 1 ? `Bách Bội Thu Hoạch x${critMult}!` : plot.mutated ? 'Thu Hoạch Đột Biến!' : 'Thu Hoạch Thành Công',
+      `Nhận ${totalQty}x ${seed.cropName}${woodQty > 0 ? ` + ${woodQty}x Gỗ Linh Mộc` : ''}${plot.mutated ? ' (Cực Phẩm Đột Biến!)' : ''}`,
+      'loot'
+    );
+  },
+
+  plantAllEmptyPlots: (seedId) => {
+    const cur = get().character;
+    if (!cur) return;
+    let planted = 0;
+    for (const pl of cur.farm.plots) {
+      if (pl.unlocked && !pl.seedId && get().countTemplateInInventory(seedId) > 0) {
+        get().plantSeed(pl.index, seedId);
+        planted++;
+      }
+    }
+    if (planted === 0) {
+      get().pushToast('Không thể gieo thêm', 'Cần ô đất trống mở khóa và đủ hạt giống trong túi.', 'warn');
+    }
+  },
+
+  waterAllPlots: () => {
+    const cur = get().character;
+    if (!cur) return;
+    for (const pl of cur.farm.plots) {
+      if (pl.seedId && !pl.watered && !pl.ready) {
+        get().waterPlot(pl.index);
+      }
+    }
+  },
+
+  harvestAllPlots: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const now = Date.now();
+    for (const pl of cur.farm.plots) {
+      if (pl.seedId && (pl.ready || now >= pl.plantedAt + pl.growDurationMs)) {
+        get().harvestPlot(pl.index);
+      }
+    }
+  },
+
+  unlockFarmPlot: (plotIndex) => {
+    const cur = get().character;
+    if (!cur) return;
+    const plot = cur.farm.plots[plotIndex];
+    if (!plot || plot.unlocked) return;
+    if (!get().spendGold(120, 'Mở rộng ô Linh Điền')) return;
+    sfx.playForge();
+    get().updateCharacter((c) => ({
+      ...c,
+      farm: {
+        ...c.farm,
+        plots: c.farm.plots.map((p) => (p.index === plotIndex ? { ...p, unlocked: true } : p)),
+      },
+    }));
+  },
+
+  craftRecipe: (recipeId, catalystUid) => {
+    const cur = get().character;
+    const derived = get().derived;
+    const recipe = RECIPES.find((r) => r.id === recipeId);
+    if (!cur || !derived || !recipe) return;
+
+    for (const ing of recipe.ingredients) {
+      if (get().countTemplateInInventory(ing.templateId) < ing.count) {
+        get().pushToast('Thiếu nguyên liệu', `Cần ${ing.count}x ${ing.name}`, 'warn');
+        return;
+      }
+    }
+
+    let catalystTemplateId: string | undefined;
+    if (catalystUid) {
+      const catItem = cur.inventory.find((i) => i.uid === catalystUid);
+      if (catItem) catalystTemplateId = catItem.templateId;
+    }
+
+    if (!get().spendGold(recipe.goldCost, recipe.name)) return;
+    for (const ing of recipe.ingredients) {
+      get().consumeTemplateFromInventory(ing.templateId, ing.count);
+    }
+    if (catalystUid) {
+      get().removeItemFromInventory(catalystUid, 1);
+    }
+
+    const tierBoost =
+      (cur.systemId === 'forge_god' ? 2 : 0) +
+      (cur.talents.includes('tay_vang_ren_do') || cur.talents.includes('co_quan_dai_su') ? 1 : 0);
+
+    const critMult = rollHundredCritMultiplier(cur.systemId);
+
+    if (recipe.outputCategory === 'equipment') {
+      const rarity = rollRarity(cur.baseStats.luk + cur.permBonusStats.luk, tierBoost);
+      const gear = generateRandomEquipment({
+        level: cur.level,
+        slot: recipe.outputSlot,
+        rarity,
+        luk: cur.baseStats.luk,
+        catalystTemplateId,
+      });
+      get().addItemToInventory(gear);
+      get().progressSystemMission('craft', 1);
+      sfx.playForge();
+      get().pushToast('Rèn Đồ Thành Công!', `Chế tạo được [${gear.name}]!`, 'loot');
+      return;
+    }
+
+    const qtyBase = recipe.outputTemplateId === 'pot_hp_small' || recipe.outputTemplateId === 'pot_mp_small' ? 3 : 1;
+    const finalQty = qtyBase * Math.min(15, critMult);
+    const crafted = createStaticItem(recipe.outputTemplateId, finalQty);
+    get().addItemToInventory(crafted);
+    get().progressSystemMission('craft', 1);
+    get().progressGuildQuests('craft_item', 1);
+
+    // Thực Thần Hệ Thống first-time dish bonus!
+    if (recipe.station === 'cooking' && cur.systemId === 'gourmet' && !cur.systemState.cookedRecipes.includes(recipe.id)) {
+      get().updateCharacter((c) => ({
+        ...c,
+        permBonusStats: { ...c.permBonusStats, vit: (c.permBonusStats.vit ?? 0) + 3, atk: (c.permBonusStats.atk ?? 0) + 2 },
+        systemState: { ...c.systemState, cookedRecipes: [...c.systemState.cookedRecipes, recipe.id] },
+      }));
+      get().pushToast('Đinh! Thực Thần Lần Đầu Nấu!', `Mở khóa món ${recipe.name}: +3 VIT, +2 ATK, +6% MaxHP!`, 'system');
+    } else {
+      get().pushToast(
+        critMult > 1 ? `Bách Bội Chế Tạo x${critMult}!` : 'Chế Tạo Thành Công!',
+        `Nhận ${finalQty}x ${crafted.name}`,
+        'loot'
+      );
+    }
+    sfx.playForge();
+  },
+
+  forgeCustomWeapon: (style, tier, catalystUid) => {
+    const cur = get().character;
+    if (!cur) return null;
+    const isAdminBypass = get().authUser?.role === 'admin' && get().adminBypassGates;
+    if (tier === 'masterwork' && !isAdminBypass) {
+      const hasProf = cur.unlockedProfessions?.includes('blacksmith');
+      const chk = checkProfessionRequirement(cur, 'blacksmith');
+      if (!hasProf && !chk.ok) {
+        const missStr = chk.missing.map((m) => `${STAT_META[m.stat].short} ${m.current}/${m.required}`).join(', ');
+        get().pushToast(
+          '⚒️ Đúc Thần Binh Cần Nghề Thợ Rèn!',
+          `Cần chỉ số gốc: ${missStr}. Mở [I] → Danh Hiệu & Nghề để nhậm chức!`,
+          'warn'
+        );
+        return null;
+      }
+    }
+
+    const reqWood = tier === 'masterwork' ? 3 : 2;
+    const reqIron = tier === 'masterwork' ? 4 : 2;
+    const reqCore = tier === 'masterwork' ? 3 : 1;
+    const goldCost = tier === 'masterwork' ? 180 : 65;
+
+    if (
+      get().countTemplateInInventory('mat_linh_moc') < reqWood ||
+      get().countTemplateInInventory('mat_huyen_thiet') < reqIron ||
+      get().countTemplateInInventory('mat_quai_hach') < reqCore
+    ) {
+      get().pushToast(
+        'Thiếu nguyên liệu rèn',
+        `Cần ${reqWood} Gỗ Linh Mộc, ${reqIron} Huyền Thiết & ${reqCore} Yêu Đan Tinh Hạch.`,
+        'warn'
+      );
+      return null;
+    }
+
+    let catalystTemplateId: string | undefined;
+    if (catalystUid) {
+      catalystTemplateId = cur.inventory.find((i) => i.uid === catalystUid)?.templateId;
+    }
+
+    if (!get().spendGold(goldCost, tier === 'masterwork' ? 'Đúc Thần Binh' : 'Rèn Vũ Khí')) return null;
+    get().consumeTemplateFromInventory('mat_linh_moc', reqWood);
+    get().consumeTemplateFromInventory('mat_huyen_thiet', reqIron);
+    get().consumeTemplateFromInventory('mat_quai_hach', reqCore);
+    if (catalystUid) get().removeItemFromInventory(catalystUid, 1);
+
+    const lukTotal = cur.baseStats.luk + (cur.allocatedStats?.luk ?? 0) + (cur.permBonusStats?.luk ?? 0);
+    const tierBoost =
+      (tier === 'masterwork' ? 1 : 0) +
+      (cur.systemId === 'forge_god' ? 1 : 0) +
+      (cur.talents.includes('tay_vang_ren_do') || cur.talents.includes('co_quan_dai_su') ? 1 : 0);
+    const minRank: RankTier = tier === 'masterwork' ? 'B' : 'D';
+    const rank = rollRankTier(lukTotal + 8, tierBoost, minRank);
+
+    const forged = generateRandomEquipment({
+      level: Math.max(cur.level, tier === 'masterwork' ? cur.level + 2 : cur.level),
+      slot: 'weapon',
+      weaponStyle: style,
+      rank,
+      luk: lukTotal,
+      catalystTemplateId,
+    });
+
+    get().addItemToInventory(forged);
+    get().progressSystemMission('craft', 1);
+    get().progressGuildQuests('craft_item', 1);
+    sfx.playLevelUp();
+    get().pushToast(`Đúc Vũ Khí [${rank}] Thành Công!`, `Nhận [${forged.name}]!`, 'loot');
+    return forged;
+  },
+
+  setFishingLocation: (info) => set({ fishingLocation: info }),
+
+  completeFishingCatch: (spotId, baitId, manualBonus) => {
+    const cur = get().character;
+    if (!cur) return null;
+
+    const loc = get().fishingLocation;
+    if (!loc.canFish) {
+      get().pushToast(
+        '🚫 Phải Đứng Ở Hồ Hoặc Biển!',
+        loc.reason ?? 'Bạn đang đứng trên đất liền — hãy di chuyển tới bờ Hồ hoặc Biển Sâu để câu cá.',
+        'warn'
+      );
+      return null;
+    }
+    if (!loc.allowedSpotIds.includes(spotId)) {
+      get().pushToast(
+        '🚫 Sai Vùng Nước!',
+        'Bãi câu bạn chọn không khớp với vùng hồ/biển đang đứng.',
+        'warn'
+      );
+      return null;
+    }
+
+    let usedBait: string | null = baitId;
+    if (usedBait && !get().consumeTemplateFromInventory(usedBait, 1)) {
+      usedBait = null;
+    }
+
+    const rodRank: RankTier = cur.fishing?.rodRank ?? 'F';
+    const lukTotal = cur.baseStats.luk + (cur.allocatedStats?.luk ?? 0) + (cur.permBonusStats?.luk ?? 0);
+    const caught = rollFishingCatch({
+      spotId,
+      rodRank,
+      baitId: usedBait,
+      luk: lukTotal,
+      manualBonus,
+    });
+
+    get().addItemToInventory(caught.fishItem);
+    const bonuses: string[] = [];
+    if (caught.bonusMaterialId) {
+      const mat = createStaticItem(caught.bonusMaterialId, 1);
+      get().addItemToInventory(mat);
+      bonuses.push(mat.name);
+    }
+    if (caught.bonusChestRank) {
+      const ch = createStaticItem(`chest_${caught.bonusChestRank}`, 1);
+      get().addItemToInventory(ch);
+      bonuses.push(ch.name);
+    }
+
+    get().updateCharacter((c) => {
+      const prev = c.fishing ?? { rodRank: 'F' as RankTier, totalCatches: 0, caughtSpecies: [] };
+      const isNewRecord = !prev.biggestFishKg || caught.weightKg > prev.biggestFishKg;
+      const caughtSpecies = prev.caughtSpecies.includes(caught.species.id)
+        ? prev.caughtSpecies
+        : [...prev.caughtSpecies, caught.species.id];
+      return {
+        ...c,
+        exp: c.exp + 24 + caught.species.rank.length * 8,
+        fishing: {
+          rodRank: prev.rodRank,
+          totalCatches: prev.totalCatches + 1,
+          biggestFishName: isNewRecord ? caught.species.name : prev.biggestFishName,
+          biggestFishKg: isNewRecord ? caught.weightKg : prev.biggestFishKg,
+          caughtSpecies,
+        },
+      };
+    });
+
+    sfx.playCaptureSuccess();
+    get().progressGuildQuests('catch_fish', 1);
+    get().completeTutorialStep('tut_farm_fish');
+    const officialPrice = getSystemOfficialPrice(caught.fishItem);
+    const bonusText = bonuses.length > 0 ? `+ ${bonuses.join(', ')}` : undefined;
+    get().pushToast(
+      `Câu Trúng [${caught.species.rank}] ${caught.fishItem.name}!`,
+      `Giá niêm yết: ${officialPrice} LT${bonusText ? ` • ${bonusText}` : ''}`,
+      'loot'
+    );
+
+    return {
+      fishItem: caught.fishItem,
+      fishName: caught.fishItem.name,
+      rank: caught.species.rank,
+      weightKg: caught.weightKg,
+      officialPrice,
+      bonusText,
+    };
+  },
+
+  upgradeFishingRod: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const curRank: RankTier = cur.fishing?.rodRank ?? 'F';
+    const nextRod = getNextFishingRod(curRank);
+    if (!nextRod) {
+      get().pushToast('Cần Câu Cực Hạn', 'Bạn đã sở hữu Cần Câu Khương Tử Nha SSS!', 'system');
+      return;
+    }
+    for (const reqMat of nextRod.upgradeMaterials) {
+      if (get().countTemplateInInventory(reqMat.templateId) < reqMat.count) {
+        get().pushToast('Thiếu nguyên liệu nâng cấp cần', `Cần ${reqMat.count}x ${reqMat.name}`, 'warn');
+        return;
+      }
+    }
+    if (!get().spendGold(nextRod.upgradeGold, `Nâng cấp ${nextRod.name}`)) return;
+    for (const reqMat of nextRod.upgradeMaterials) {
+      get().consumeTemplateFromInventory(reqMat.templateId, reqMat.count);
+    }
+
+    const rodInfo = getRodForRank(nextRod.rank);
+    get().updateCharacter((c) => ({
+      ...c,
+      fishing: {
+        ...(c.fishing ?? { totalCatches: 0, caughtSpecies: [] }),
+        rodRank: rodInfo.rank,
+      },
+    }));
+    sfx.playLevelUp();
+    get().pushToast(`Nâng Cần Câu → [${rodInfo.rank}]!`, `${rodInfo.name} (+${rodInfo.luckBonus} May Mắn)`, 'system');
+  },
+
+  brewAlchemyRecipe: (recipeId) => {
+    const cur = get().character;
+    if (!cur) return null;
+    const rec = ALCHEMY_RECIPE_MAP[recipeId];
+    if (!rec) return null;
+    const isAdminBypass = get().authUser?.role === 'admin' && get().adminBypassGates;
+    if (rec.minAlchemyLevel >= 2 && !isAdminBypass) {
+      const hasProf = cur.unlockedProfessions?.includes('alchemist');
+      const chk = checkProfessionRequirement(cur, 'alchemist');
+      if (!hasProf && !chk.ok) {
+        const missStr = chk.missing.map((m) => `${STAT_META[m.stat].short} ${m.current}/${m.required}`).join(', ');
+        get().pushToast(
+          '⚗️ Đan Phương Cao Cần Nghề Dược Sư!',
+          `Yêu cầu chỉ số gốc: ${missStr}. Mở [I] → Danh Hiệu & Nghề để nhậm chức!`,
+          'warn'
+        );
+        return null;
+      }
+    }
+
+    const curProf = cur.profession ?? createInitialProfessionState();
+    if (curProf.alchemyLevel < rec.minAlchemyLevel) {
+      get().pushToast('Chưa đủ cấp nghề Dược Sư', `Cần Dược Sư Lv.${rec.minAlchemyLevel}!`, 'warn');
+      return null;
+    }
+    for (const ing of rec.ingredients) {
+      if (get().countTemplateInInventory(ing.templateId) < ing.count) {
+        get().pushToast('Thiếu nguyên liệu luyện dược', `Cần ${ing.count}x ${ing.name}`, 'warn');
+        return null;
+      }
+    }
+    if (!get().spendGold(rec.goldCost, `Điều chế ${rec.name}`)) return null;
+    for (const ing of rec.ingredients) {
+      get().consumeTemplateFromInventory(ing.templateId, ing.count);
+    }
+
+    const intTotal = cur.baseStats.int + (cur.allocatedStats?.int ?? 0) + (cur.permBonusStats?.int ?? 0);
+    const lukTotal = cur.baseStats.luk + (cur.allocatedStats?.luk ?? 0) + (cur.permBonusStats?.luk ?? 0);
+    const quality = rollAlchemyQuality(curProf.alchemyLevel, intTotal, lukTotal);
+    const totalQty = rec.baseQty + quality.bonusQty;
+
+    const crafted = createStaticItem(rec.outputTemplateId, totalQty);
+    if (quality.mult !== 1) {
+      crafted.name = `${crafted.name} [${quality.label}]`;
+      crafted.effect = {
+        ...(crafted.effect ?? {}),
+        healHp: crafted.effect?.healHp ? Math.round(crafted.effect.healHp * quality.mult) : undefined,
+        healMp: crafted.effect?.healMp ? Math.round(crafted.effect.healMp * quality.mult) : undefined,
+        restoreHunger: crafted.effect?.restoreHunger ? Math.min(100, Math.round(crafted.effect.restoreHunger * quality.mult)) : undefined,
+        restoreThirst: crafted.effect?.restoreThirst ? Math.min(100, Math.round(crafted.effect.restoreThirst * quality.mult)) : undefined,
+        qualityLabel: quality.label,
+      };
+    }
+    get().addItemToInventory(crafted);
+
+    const profRes = grantAlchemyExp(curProf, rec.expGain, rec.branch === 'pill');
+    get().updateCharacter((c) => ({
+      ...c,
+      profession: profRes.next,
+    }));
+    get().progressSystemMission('craft', 1);
+    get().progressStory('brew_alchemy', 1);
+    get().progressGuildQuests('brew_alchemy', 1);
+    get().completeTutorialStep('tut_survival_alchemy');
+    if (profRes.next.totalBrewed >= 5) {
+      get().triggerHiddenQuest('hq_alchemy_maniac');
+    }
+
+    sfx.playHarvest();
+    if (profRes.leveledUp) {
+      sfx.playLevelUp();
+      get().pushToast(
+        `THĂNG CẤP NGHỀ DƯỢC SƯ Lv.${profRes.next.alchemyLevel}!`,
+        `Đạt bậc [${profRes.next.alchemyRank}] • Phẩm chất luyện đan cao hơn!`,
+        'system'
+      );
+    } else {
+      get().pushToast(
+        `Luyện Thành ${totalQty}x ${rec.name}!`,
+        `Phẩm chất: ${quality.label} (+${rec.expGain} EXP Dược Sư)`,
+        'loot'
+      );
+    }
+
+    return {
+      itemName: crafted.name,
+      qty: totalQty,
+      qualityLabel: quality.label,
+      qualityColor: quality.color,
+      alchemyLevel: profRes.next.alchemyLevel,
+      leveledUp: profRes.leveledUp,
+    };
+  },
+
+  buyWorldMap: (mapItemId) => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || !derived) return;
+    const def = WORLD_MAP_BY_ID[mapItemId];
+    if (!def) return;
+
+    if (def.zone !== 'treasure' && def.zone !== 'all' && cur.unlockedMaps?.includes(def.zone)) {
+      get().pushToast('Đã Tích Hợp', `${def.name} đã có trong Hệ Thống rồi!`, 'system');
+      return;
+    }
+
+    const finalPrice = Math.max(20, Math.round(def.price * derived.tradeBuyMult));
+    if (!get().spendGold(finalPrice, `Mua ${def.name}`)) return;
+
+    if (def.zone === 'treasure') {
+      const z = cur.currentZone;
+      const zoneDef = ZONES[z];
+      const tx = Math.round(350 + Math.random() * (Math.max(900, zoneDef.width) - 700));
+      const ty = Math.round(320 + Math.random() * (Math.max(800, zoneDef.height) - 640));
+      get().updateCharacter((c) => ({
+        ...c,
+        activeTreasureMarker: { zone: z, x: tx, y: ty, label: 'Kho Báu Cổ Đại' },
+      }));
+      sfx.playSystemDing();
+      get().pushToast('🧭 Đã Kích Hoạt Tàng Bảo Đồ!', `Dấu ❌ Kho Báu đã hiện tại ${zoneDef.name}!`, 'system');
+      return;
+    }
+
+    const zonesToAdd = def.zone === 'all' ? OPEN_WORLD_ZONE_IDS : [def.zone];
+    get().updateCharacter((c) => ({
+      ...c,
+      unlockedMaps: Array.from(new Set([...(c.unlockedMaps ?? []), ...zonesToAdd])),
+    }));
+    get().progressStory('buy_map', 1);
+    get().completeTutorialStep('tut_market_map');
+    if ((get().character?.unlockedMaps?.length ?? 0) >= 3) {
+      get().triggerHiddenQuest('hq_cartographer');
+    }
+    sfx.playSystemDing();
+    get().pushToast('🗺️ Đã Tích Hợp Bản Đồ!', `${def.name} đã mở khóa toàn bộ đường mòn & thành trì trên Minimap!`, 'system');
+  },
+
+  progressStory: (type, amount = 1, realm) => {
+    const cur = get().character;
+    if (!cur?.story) return;
+    const res = advanceStoryProgress(cur.story, type, amount, realm);
+    if (res.next === cur.story) return;
+    get().updateCharacter((c) => ({ ...c, story: res.next }));
+    if (res.chapterJustCompletedTitle) {
+      sfx.playSystemDing();
+      get().pushToast(
+        `📖 Hoàn Thành ${res.chapterJustCompletedTitle}!`,
+        `Mở [H] → Cốt Truyện Riêng để chọn nhánh phần thưởng!`,
+        'system'
+      );
+    }
+  },
+
+  claimStoryChoice: (chapterIndex, choiceId) => {
+    const cur = get().character;
+    if (!cur?.story) return;
+    const ch = cur.story.chapters[chapterIndex];
+    if (!ch || !ch.completed || ch.chosenOptionId) return;
+    const choice = ch.choices.find((opt) => opt.id === choiceId);
+    if (!choice) return;
+
+    if (choice.rewardGold) {
+      get().grantGold(choice.rewardGold, ch.title);
+    }
+    if (choice.rewardItemId) {
+      get().addItemToInventory(createStaticItem(choice.rewardItemId, 1));
+    }
+
+    get().updateCharacter((c) => {
+      if (!c.story) return c;
+      const perm = { ...c.permBonusStats };
+      if (choice.rewardPermStat) {
+        for (const [k, v] of Object.entries(choice.rewardPermStat)) {
+          perm[k as StatKey] = (perm[k as StatKey] ?? 0) + (v ?? 0);
+        }
+      }
+      const nextMaps =
+        choice.rewardMapZone && !c.unlockedMaps?.includes(choice.rewardMapZone)
+          ? [...(c.unlockedMaps ?? []), choice.rewardMapZone]
+          : c.unlockedMaps ?? [];
+      const chapters = c.story.chapters.map((item, idx) =>
+        idx === chapterIndex ? { ...item, chosenOptionId: choice.id } : item
+      );
+      const nextIdx = Math.min(chapters.length - 1, chapterIndex + 1);
+      return {
+        ...c,
+        permBonusStats: perm,
+        unlockedMaps: nextMaps,
+        story: {
+          ...c.story,
+          title: choice.titleGrant ?? c.story.title,
+          currentChapter: chapterIndex < chapters.length - 1 ? nextIdx : c.story.currentChapter,
+          chapters,
+          journal: [...c.story.journal, `★ [${ch.title}] Chọn "${choice.label}" → ${choice.rewardSummary}`],
+        },
+      };
+    });
+    sfx.playLevelUp();
+    get().pushToast('📖 Cốt Truyện Tiến Triển!', `${choice.label}: ${choice.rewardSummary}`, 'system');
+  },
+
+  sellToSystemFixed: (uid, qty = 1) => {
+    const cur = get().character;
+    if (!cur) return;
+    const item = cur.inventory.find((i) => i.uid === uid);
+    if (!item) return;
+    const sellQty = Math.min(item.quantity, Math.max(1, qty));
+    const unitPrice = getSystemOfficialPrice(item);
+    const totalPrice = unitPrice * sellQty;
+    if (get().removeItemFromInventory(uid, sellQty)) {
+      const gained = get().grantGold(totalPrice, `Bán Niêm Yết ${item.name}`);
+      get().completeTutorialStep('tut_market_map');
+      sfx.playTrade();
+      get().pushToast('Bán Hệ Thống (Giá Niêm Yết)', `+${gained.toLocaleString()} LT cho ${sellQty}x ${item.name}`, 'loot');
+    }
+  },
+
+  sellAllByCategoryToSystem: (category) => {
+    const cur = get().character;
+    if (!cur) return;
+    const matches = cur.inventory.filter((i) => i.category === category);
+    if (matches.length === 0) {
+      get().pushToast('Không có hàng', category === 'fish' ? 'Túi chưa có cá để bán.' : 'Túi chưa có nông sản/quả.', 'warn');
+      return;
+    }
+    let totalGold = 0;
+    let totalCount = 0;
+    for (const it of matches) {
+      totalGold += getSystemOfficialPrice(it) * it.quantity;
+      totalCount += it.quantity;
+    }
+    get().updateCharacter((c) => ({
+      ...c,
+      inventory: c.inventory.filter((i) => i.category !== category),
+    }));
+    const gained = get().grantGold(totalGold, 'Bán Sỉ Hệ Thống');
+    sfx.playTrade();
+    get().pushToast(
+      `Bán Hết ${category === 'fish' ? 'Cá' : 'Nông Sản'} (Giá Niêm Yết)!`,
+      `Đã bán ${totalCount} món → +${gained.toLocaleString()} LT (0% thuế)`,
+      'loot'
+    );
+  },
+
+  sellToBlackMarket: (uid, qty, mult, riskChance) => {
+    const cur = get().character;
+    if (!cur) return null;
+    const isAdminBypass = get().authUser?.role === 'admin' && get().adminBypassGates;
+    const chaTotalCheck = cur.baseStats.cha + (cur.allocatedStats?.cha ?? 0) + (cur.permBonusStats?.cha ?? 0);
+    const hasMerchant = cur.unlockedProfessions?.includes('merchant') || checkProfessionRequirement(cur, 'merchant').ok;
+    if (!isAdminBypass && !hasMerchant && chaTotalCheck < 14) {
+      get().pushToast(
+        '💰 Chợ Đen Cần Nghề Thương Gia hoặc Mị Lực!',
+        'Cần ít nhất 14 CHA hoặc mở khóa nghề Thương Gia Chợ Đen tại [I] → Danh Hiệu & Nghề!',
+        'warn'
+      );
+      return null;
+    }
+    const item = cur.inventory.find((i) => i.uid === uid);
+    if (!item) return null;
+    const sellQty = Math.min(item.quantity, Math.max(1, qty));
+    const unitOfficial = getSystemOfficialPrice(item);
+    const gross = Math.max(5, Math.round(unitOfficial * mult * sellQty));
+
+    if (!get().removeItemFromInventory(uid, sellQty)) return null;
+
+    // D20 Patrol Check! If patrol triggers, roll D20 + LUK/CHA bonus
+    const patrolTriggered = Math.random() < riskChance;
+    const luk = cur.baseStats.luk + (cur.allocatedStats?.luk ?? 0) + (cur.permBonusStats?.luk ?? 0);
+    const cha = cur.baseStats.cha + (cur.allocatedStats?.cha ?? 0) + (cur.permBonusStats?.cha ?? 0);
+    const bonus = Math.floor((luk + cha) / 14);
+    const roll = 1 + Math.floor(Math.random() * 20) + bonus;
+    const needed = 12;
+
+    let caught = false;
+    let fine = 0;
+    if (patrolTriggered && roll < needed) {
+      caught = true;
+      fine = Math.round(gross * 0.35);
+    }
+
+    const net = Math.max(1, gross - fine);
+    const goldEarned = get().grantGold(net, 'Bán Chợ Đen');
+    sfx.playTrade();
+
+    if (caught) {
+      get().pushToast(
+        `🕵️ Tuần Tra Chợ Đen! (D20=${roll} < ${needed})`,
+        `Đóng phí hối lộ -${fine} LT, thực nhận +${goldEarned.toLocaleString()} LT!`,
+        'warn'
+      );
+    } else if (patrolTriggered) {
+      get().pushToast(
+        `🎲 Lách Luật Chợ Đen Thành Công! (D20=${roll})`,
+        `Bán ${sellQty}x ${item.name} giá x${mult} → +${goldEarned.toLocaleString()} LT!`,
+        'system'
+      );
+    } else {
+      get().pushToast(
+        `🕵️ Giao Dịch Chợ Đen x${mult}!`,
+        `Bán ${sellQty}x ${item.name} → +${goldEarned.toLocaleString()} LT!`,
+        'loot'
+      );
+    }
+    if (!caught) {
+      get().triggerHiddenQuest('hq_black_market_smuggler');
+    }
+
+    return {
+      caught,
+      goldEarned,
+      roll,
+      needed,
+      fine,
+      itemName: item.name,
+    };
+  },
+
+  buyBlackMarketOffer: (offer) => {
+    const cur = get().character;
+    if (!cur) return;
+    if (!get().spendGold(offer.price, `Mua lậu ${offer.name}`)) return;
+
+    if (offer.kind === 'weapon' && offer.item) {
+      const cloned: ItemInstance = {
+        ...offer.item,
+        uid: `bm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      };
+      get().addItemToInventory(cloned);
+    } else if (offer.templateId) {
+      get().addItemToInventory(createStaticItem(offer.templateId, 1));
+    }
+    sfx.playSystemDing();
+    get().pushToast('🕵️ Mua Hàng Lậu Thành Công!', `Đã nhận [${offer.name}] (-${offer.price} LT)`, 'loot');
+  },
+
+  enhanceEquipment: (uid) => {
+    const cur = get().character;
+    if (!cur) return;
+    const item = cur.inventory.find((i) => i.uid === uid) || Object.values(cur.equipment).find((i) => i?.uid === uid);
+    if (!item || item.category !== 'equipment') return;
+    const curEnh = item.enhanceLevel ?? 0;
+    if (curEnh >= 15) {
+      get().pushToast('Cực Hạn +15', 'Trang bị đã đạt cường hóa tối đa +15!', 'warn');
+      return;
+    }
+
+    const needEssence = 1 + Math.floor(curEnh / 3);
+    const needGold = 45 + curEnh * 35;
+    const hasEssence = cur.systemState.enhanceEssence ?? 0;
+    if (hasEssence < needEssence) {
+      get().pushToast('Thiếu Tinh Hoa Cường Hóa', `Cần ${needEssence} Tinh Hoa (rớt từ quái hoặc rã đồ).`, 'warn');
+      return;
+    }
+    if (!get().spendGold(needGold, `Cường hóa +${curEnh + 1}`)) return;
+
+    const successRate = Math.max(0.45, 1 - curEnh * 0.04 + (cur.systemId === 'enhance' ? 0.25 : 0));
+    const success = Math.random() < successRate;
+
+    get().updateCharacter((c) => {
+      const nextEq = { ...c.equipment };
+      if (item.slot && nextEq[item.slot]?.uid === uid && success) {
+        nextEq[item.slot] = { ...nextEq[item.slot]!, enhanceLevel: curEnh + 1 };
+      }
+      const nextInv = c.inventory.map((it) =>
+        it.uid === uid && success ? { ...it, enhanceLevel: curEnh + 1 } : it
+      );
+      return {
+        ...c,
+        equipment: nextEq,
+        inventory: nextInv,
+        systemState: {
+          ...c.systemState,
+          enhanceEssence: Math.max(0, (c.systemState.enhanceEssence ?? 0) - needEssence),
+        },
+      };
+    });
+
+    if (success) {
+      sfx.playLevelUp();
+      get().pushToast('Cường Hóa Thành Công!', `${item.name} đã lên +${curEnh + 1}!`, 'system');
+    } else {
+      sfx.playHit();
+      get().pushToast('Cường Hóa Xịt!', 'Không mất trang bị, chỉ tốn nguyên liệu.', 'warn');
+    }
+  },
+
+  fuseEquipment: (uid1, uid2) => {
+    const cur = get().character;
+    if (!cur || uid1 === uid2) return;
+    const i1 = cur.inventory.find((i) => i.uid === uid1);
+    const i2 = cur.inventory.find((i) => i.uid === uid2);
+    if (!i1 || !i2 || i1.category !== 'equipment' || i2.category !== 'equipment') return;
+    if (!get().spendGold(90, 'Dung hợp trang bị')) return;
+
+    get().removeItemFromInventory(uid1, 1);
+    get().removeItemFromInventory(uid2, 1);
+
+    const r1 = RARITY_ORDER.indexOf(i1.rarity);
+    const r2 = RARITY_ORDER.indexOf(i2.rarity);
+    const nextIdx = Math.min(RARITY_ORDER.length - 1, Math.max(r1, r2) + 1);
+    const merged = generateRandomEquipment({
+      level: cur.level + 1,
+      slot: i1.slot,
+      rarity: RARITY_ORDER[nextIdx],
+      luk: cur.baseStats.luk + 10,
+    });
+    merged.affixes = [...(merged.affixes ?? []), ...(i1.affixes ?? []).slice(0, 1)];
+    get().addItemToInventory(merged);
+    sfx.playLevelUp();
+    get().pushToast('Dung Hợp Thần Binh!', `Hợp nhất thành [${merged.name}]!`, 'system');
+  },
+
+  travelToZone: (zone, floor) => {
+    const cur = get().character;
+    if (!cur) return;
+    const isAdminBypass = Boolean(get().adminBypassGates && get().authUser?.role === 'admin');
+    const access = checkZoneAccess(cur, zone, isAdminBypass);
+    if (!access.allowed) {
+      sfx.playHit();
+      get().pushToast(access.gate?.gateTitle ?? 'Cổng Vùng Bị Phong Ấn!', access.reason, 'warn');
+      return;
+    }
+    const nextFloor = floor ?? (zone === 'rift' ? Math.max(1, cur.riftFloor) : 1);
+    const mods = zone === 'rift' ? rollRiftModifiers(nextFloor) : [];
+    set({
+      riftModifiers: mods,
+      worldSeed: get().worldSeed + 1,
+      activeDungeon: zone === 'dungeon' ? get().activeDungeon : null,
+      activeModal: null,
+    });
+    get().updateCharacter((c) => ({
+      ...c,
+      currentZone: zone,
+      riftFloor: nextFloor,
+      bestRiftFloor: zone === 'rift' ? Math.max(c.bestRiftFloor, nextFloor) : c.bestRiftFloor,
+    }));
+    wsClient.send({ type: 'hub:move', zone, x: 500, y: 500 });
+    sfx.playDash();
+    get().pushToast(
+      ZONES[zone].name,
+      zone === 'rift' ? `Tầng ${nextFloor} — ${mods.map((m) => m.name).join(' + ')}` : ZONES[zone].subtitle,
+      'system'
+    );
+  },
+
+  rerollOpenWorldSpawn: () => {
+    const cur = get().character;
+    if (!cur) return;
+    if (!ZONES[cur.currentZone]?.isOpenWorld) {
+      get().travelToZone('open_world');
+      return;
+    }
+    set({
+      worldSeed: get().worldSeed + 1,
+      activeModal: null,
+    });
+    sfx.playDash();
+    get().pushToast('🎲 Khu Tân Thủ Mới', 'Đã tái tạo vị trí Khu Tân Thủ ngẫu nhiên trên bản đồ!', 'system');
+  },
+
+  enterDungeon: (rank) => {
+    const cur = get().character;
+    const dDef = DUNGEON_MAP[rank];
+    if (!cur || !dDef) return;
+    if (cur.level < dDef.minLevel) {
+      get().pushToast('Chưa đủ cấp độ', `Dungeon Cấp ${rank} yêu cầu Cấp ${dDef.minLevel}!`, 'warn');
+      return;
+    }
+
+    const mods = [
+      { name: 'Thường', hp: 1, atk: 1, gold: 1 },
+      { name: 'Huyết Chiến (+20% ATK, x1.4 Vàng)', hp: 1, atk: 1.2, gold: 1.4 },
+      { name: 'Kho Báu (x1.7 Vàng)', hp: 1.1, atk: 1, gold: 1.7 },
+      { name: 'Bất Diệt (+30% HP, x1.5 Vàng)', hp: 1.3, atk: 1, gold: 1.5 },
+    ];
+    const mod = mods[Math.floor(Math.random() * mods.length)];
+
+    set({
+      activeModal: null,
+      activeDungeon: {
+        runId: Date.now(),
+        rank,
+        name: dDef.name,
+        wave: 1,
+        totalWaves: dDef.waves,
+        cleared: false,
+        chestClaimed: false,
+        modifierName: mod.name,
+        enemyHpMult: dDef.enemyHpMult * mod.hp,
+        enemyAtkMult: dDef.enemyAtkMult * mod.atk,
+        goldMult: mod.gold,
+      },
+    });
+    get().updateCharacter((c) => ({ ...c, currentZone: 'dungeon' }));
+    sfx.playSystemDing();
+    get().pushToast(`DUNGEON CẤP ${rank}: ${dDef.name}`, `Biến số: ${mod.name} • Ải 1/${dDef.waves}`, 'system');
+  },
+
+  advanceDungeonWave: () => {
+    const d = get().activeDungeon;
+    if (!d || d.wave >= d.totalWaves) return;
+    set({ activeDungeon: { ...d, wave: d.wave + 1 } });
+  },
+
+  claimDungeonBossChest: () => {
+    const cur = get().character;
+    const d = get().activeDungeon;
+    if (!cur || !d || d.chestClaimed) return;
+    const dDef = DUNGEON_MAP[d.rank];
+    if (!dDef) return;
+
+    const goldAmt = Math.round(dDef.rewardGold * d.goldMult);
+    const finalGold = get().grantGold(goldAmt, `Hoàn thành Dungeon ${d.rank}`);
+
+    const mainChest = createStaticItem(`chest_${dDef.chestRank}`, 1);
+    const stoneDrop = createStaticItem('mat_ngo_dao', d.rank === 'SSS' ? 3 : d.rank === 'S' || d.rank === 'A' ? 2 : 1);
+    get().addItemToInventory(mainChest);
+    get().addItemToInventory(stoneDrop);
+
+    let bonusChestName = '';
+    if (Math.random() < 0.45) {
+      const bonus = createStaticItem(`chest_${dDef.bonusChestRank}`, 1);
+      get().addItemToInventory(bonus);
+      bonusChestName = ` + [${bonus.name}]`;
+    }
+
+    get().updateCharacter((c) => {
+      let exp = c.exp + dDef.rewardExp;
+      let level = c.level;
+      let expToNext = c.expToNext;
+      let gainedLevels = 0;
+      while (exp >= expToNext) {
+        exp -= expToNext;
+        level++;
+        gainedLevels++;
+        expToNext = Math.round(expToNext * 1.25 + 40);
+      }
+      return {
+        ...c,
+        level,
+        exp,
+        expToNext,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5 + (dDef.statPointBonus ?? 0),
+        skillPoints: (c.skillPoints ?? 0) + gainedLevels,
+        dungeonClears: {
+          ...(c.dungeonClears ?? {}),
+          [d.rank]: (c.dungeonClears?.[d.rank] ?? 0) + 1,
+        },
+      };
+    });
+
+    set({ activeDungeon: { ...d, cleared: true, chestClaimed: true } });
+    get().progressSystemMission('dungeon', 1);
+    get().progressGuildQuests('clear_dungeon', 1);
+    sfx.playLevelUp();
+    get().pushToast(
+      `CHINH PHỤC DUNGEON ${d.rank}!`,
+      `+${finalGold} LT, +[${mainChest.name}]${bonusChestName}, +${stoneDrop.quantity} Đá Ngộ Đạo${dDef.statPointBonus ? `, +${dDef.statPointBonus} Điểm Tự Do!` : '!'}`,
+      'system'
+    );
+  },
+
+  // === 24 SYSTEMS ACTIONS ===
+  performSignIn: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const now = Date.now();
+    const zoneKey = cur.currentZone === 'rift' ? `rift_${cur.riftFloor}` : cur.currentZone;
+    const isNewZone = !cur.systemState.signedZones.includes(zoneKey);
+    const cdLeft = Math.max(0, 45_000 - (now - cur.systemState.lastSignInAt));
+    if (!isNewZone && cdLeft > 0) {
+      get().pushToast('Chưa tới giờ Điểm Danh', `Chờ ${Math.ceil(cdLeft / 1000)}s hoặc sang Map/Tầng Bí Cảnh mới!`, 'warn');
+      return;
+    }
+
+    const keys: StatKey[] = ['atk', 'def', 'int', 'agi', 'vit', 'luk', 'spi', 'cha'];
+    const stat = keys[Math.floor(Math.random() * keys.length)];
+    const val = isNewZone ? 4 : 2;
+    const gold = isNewZone ? 160 : 85;
+    const gear = isNewZone
+      ? generateRandomEquipment({ level: cur.level, rarity: rollRarity(cur.baseStats.luk, 1) })
+      : null;
+
+    if (gear) get().addItemToInventory(gear);
+    get().updateCharacter((c) => ({
+      ...c,
+      gold: c.gold + gold,
+      permBonusStats: { ...c.permBonusStats, [stat]: (c.permBonusStats[stat] ?? 0) + val },
+      systemState: {
+        ...c.systemState,
+        lastSignInAt: now,
+        signInCount: (c.systemState.signInCount ?? 0) + 1,
+        signedZones: isNewZone ? [...c.systemState.signedZones, zoneKey] : c.systemState.signedZones,
+        gachaTickets: (c.systemState.gachaTickets ?? 0) + (isNewZone ? 1 : 0),
+      },
+    }));
+    sfx.playSystemDing();
+    get().pushToast(
+      isNewZone ? `Đinh! Điểm Danh Khu Mới [${zoneKey}]!` : 'Đinh! Điểm Danh Thành Công!',
+      `+${val} ${stat.toUpperCase()} vĩnh viễn, +${gold} Linh Thạch${gear ? `, +[${gear.name}]` : ''}`,
+      'system'
+    );
+  },
+
+  devourItem: (uid) => {
+    const cur = get().character;
+    if (!cur) return;
+    const item = cur.inventory.find((i) => i.uid === uid);
+    if (!item) return;
+    get().removeItemFromInventory(uid, 1);
+    const rIdx = RARITY_ORDER.indexOf(item.rarity);
+    const gain = 1 + Math.floor(rIdx / 2);
+    const keys: StatKey[] = ['atk', 'def', 'int', 'vit', 'spi'];
+    const st = keys[Math.floor(Math.random() * keys.length)];
+    get().updateCharacter((c) => ({
+      ...c,
+      permBonusStats: { ...c.permBonusStats, [st]: (c.permBonusStats[st] ?? 0) + gain },
+      systemState: {
+        ...c.systemState,
+        devourCount: (c.systemState.devourCount ?? 0) + 1,
+        enhanceEssence: (c.systemState.enhanceEssence ?? 0) + (item.category === 'equipment' ? 1 : 0),
+      },
+    }));
+    sfx.playCast();
+    get().pushToast('Đinh! Thôn Phệ Vật Phẩm!', `Nuốt [${item.name}] → +${gain} ${st.toUpperCase()} vĩnh viễn!`, 'system');
+  },
+
+  devourMonsterSouls: () => {
+    const cur = get().character;
+    if (!cur || (cur.systemState.devourEssence ?? 0) < 3) {
+      get().pushToast('Chưa đủ Tinh Hồn', 'Hạ quái để thu thập ít nhất 3 Tinh Hồn Thôn Phệ!', 'warn');
+      return;
+    }
+    const spend = cur.systemState.devourEssence;
+    const gain = Math.max(1, Math.floor(spend / 3));
+    const keys: StatKey[] = ['atk', 'def', 'int', 'agi', 'vit', 'spi'];
+    const st = keys[Math.floor(Math.random() * keys.length)];
+    get().updateCharacter((c) => ({
+      ...c,
+      permBonusStats: { ...c.permBonusStats, [st]: (c.permBonusStats[st] ?? 0) + gain },
+      systemState: {
+        ...c.systemState,
+        devourEssence: 0,
+        devourCount: (c.systemState.devourCount ?? 0) + spend,
+      },
+    }));
+    sfx.playLevelUp();
+    get().pushToast('Đinh! Luyện Hóa Tinh Hồn!', `Thôn phệ ${spend} Tinh Hồn → +${gain} ${st.toUpperCase()} vĩnh viễn!`, 'system');
+  },
+
+  spinSystemGacha: (times) => {
+    const cur = get().character;
+    if (!cur) return;
+    if ((cur.systemState.gachaTickets ?? 0) < times) {
+      get().pushToast('Thiếu Vé Quay', `Cần ${times} Vé Quay Vạn Giới!`, 'warn');
+      return;
+    }
+
+    const summary: string[] = [];
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        gachaTickets: c.systemState.gachaTickets - times,
+        gachaSpins: (c.systemState.gachaSpins ?? 0) + times,
+      },
+    }));
+
+    for (let i = 0; i < times; i++) {
+      const r = Math.random();
+      if (r < 0.28) {
+        const gear = generateRandomEquipment({ level: cur.level + 1, rarity: rollRarity(cur.baseStats.luk + 15, 1) });
+        get().addItemToInventory(gear);
+        summary.push(gear.name);
+      } else if (r < 0.5) {
+        const locked = SKILLS.filter((s) => !get().character?.unlockedSkills.includes(s.id));
+        if (locked.length > 0) {
+          const sk = locked[Math.floor(Math.random() * locked.length)];
+          get().unlockSkill(sk.id);
+          summary.push(`Bí Kíp: ${sk.name}`);
+        } else {
+          const gold = 180;
+          get().grantGold(gold, 'Gacha bù');
+          summary.push(`+${gold} Linh Thạch`);
+        }
+      } else if (r < 0.72) {
+        const elixir = createStaticItem(Math.random() < 0.25 ? 'pot_tay_tuy' : 'pot_dai_hoan', 1);
+        get().addItemToInventory(elixir);
+        summary.push(elixir.name);
+      } else {
+        const gold = 120 + Math.floor(Math.random() * 240);
+        get().grantGold(gold, 'Gacha');
+        summary.push(`+${gold} Linh Thạch`);
+      }
+    }
+    sfx.playLevelUp();
+    get().pushToast(`Đinh! Gacha ${times} Lần!`, summary.slice(0, 3).join(' • ') + (summary.length > 3 ? ` (+${summary.length - 3} món)` : ''), 'system');
+  },
+
+  breakthroughIdle: () => {
+    const cur = get().character;
+    if (!cur || (cur.systemState.idlePoints ?? 0) < 30) {
+      get().pushToast('Chưa đủ Điểm Treo Máy', 'Cần tối thiểu 30 Điểm Tu Vi Treo Máy.', 'warn');
+      return;
+    }
+    const pts = cur.systemState.idlePoints;
+    const expGain = pts * 3;
+    const statGain = Math.max(1, Math.floor(pts / 30));
+    get().updateCharacter((c) => {
+      let exp = c.exp + expGain;
+      let level = c.level;
+      let expToNext = c.expToNext;
+      let gainedLevels = 0;
+      while (exp >= expToNext) {
+        exp -= expToNext;
+        level++;
+        gainedLevels++;
+        expToNext = Math.round(expToNext * 1.25 + 40);
+      }
+      return {
+        ...c,
+        level,
+        exp,
+        expToNext,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5,
+        skillPoints: (c.skillPoints ?? 0) + gainedLevels,
+        permBonusStats: {
+          ...c.permBonusStats,
+          atk: (c.permBonusStats.atk ?? 0) + statGain,
+          int: (c.permBonusStats.int ?? 0) + statGain,
+          vit: (c.permBonusStats.vit ?? 0) + statGain,
+        },
+        systemState: { ...c.systemState, idlePoints: 0 },
+      };
+    });
+    sfx.playLevelUp();
+    get().pushToast('Nhất Kiện Đột Phá!', `+${expGain} EXP & +${statGain} ATK/INT/VIT vĩnh viễn!`, 'system');
+  },
+
+  triggerLifeSim: () => {
+    const cur = get().character;
+    if (!cur) return;
+    if (!get().spendGold(80, 'Mô Phỏng Nhân Sinh 10 Năm')) return;
+    const sim = runLifeSimulation();
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        lifeSimCount: (c.systemState.lifeSimCount ?? 0) + 1,
+        pendingLifeSim: sim,
+      },
+    }));
+    sfx.playSystemDing();
+  },
+
+  claimLifeSimReward: (rewardId) => {
+    const cur = get().character;
+    const sim = cur?.systemState.pendingLifeSim;
+    if (!cur || !sim) return;
+    const chosen = sim.rewards.find((r) => r.id === rewardId);
+    if (!chosen) return;
+
+    if (chosen.gold) get().grantGold(chosen.gold, 'Di sản Mô Phỏng');
+    if (chosen.itemRarity) {
+      const gear = generateRandomEquipment({ level: cur.level + 1, rarity: chosen.itemRarity, luk: cur.baseStats.luk });
+      get().addItemToInventory(gear);
+    }
+
+    get().updateCharacter((c) => {
+      const perm = { ...c.permBonusStats };
+      if (chosen.statGain) {
+        for (const [k, v] of Object.entries(chosen.statGain)) {
+          perm[k as StatKey] = (perm[k as StatKey] ?? 0) + (v ?? 0);
+        }
+      }
+      return {
+        ...c,
+        exp: c.exp + (chosen.exp ?? 0),
+        permBonusStats: perm,
+        systemState: { ...c.systemState, pendingLifeSim: null },
+      };
+    });
+    sfx.playCardReveal();
+    get().pushToast('Đã kế thừa từ Mô Phỏng!', chosen.title, 'system');
+  },
+
+  chooseGodOption: (optionId) => {
+    const cur = get().character;
+    const choice = cur?.systemState.pendingGodChoice;
+    if (!cur || !choice) return;
+    const opt = choice.options.find((o) => o.id === optionId);
+    if (!opt) return;
+    if (opt.rewardGold) get().grantGold(opt.rewardGold, 'Thần Cấp Lựa Chọn');
+    get().updateCharacter((c) => {
+      const perm = { ...c.permBonusStats };
+      if (opt.rewardStat) {
+        for (const [k, v] of Object.entries(opt.rewardStat)) {
+          perm[k as StatKey] = (perm[k as StatKey] ?? 0) + (v ?? 0);
+        }
+      }
+      return {
+        ...c,
+        exp: c.exp + (opt.rewardExp ?? 0),
+        permBonusStats: perm,
+        systemState: {
+          ...c.systemState,
+          gachaTickets: (c.systemState.gachaTickets ?? 0) + (opt.rewardTicket ?? 0),
+          pendingGodChoice: null,
+        },
+      };
+    });
+    sfx.playSystemDing();
+    get().pushToast('Đã hoàn thành Lựa Chọn!', opt.desc, 'system');
+  },
+
+  triggerNewGodChoice: () => {
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: { ...c.systemState, pendingGodChoice: generateGodChoice() },
+    }));
+    sfx.playSystemDing();
+  },
+
+  rollFateDice: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const roll = 1 + Math.floor(Math.random() * 6);
+    const now = Date.now();
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        lastDiceRoll: roll,
+        diceBuffUntil: now + (roll === 6 ? 12000 : 25000),
+      },
+    }));
+    if (roll === 6) sfx.playSupremeCoin();
+    else sfx.playCoinFlip();
+    get().pushToast(
+      `Xúc Xắc Vận Mệnh: ${roll} Nút!`,
+      roll === 6
+        ? 'TRẠNG THÁI THẦN THÁNH 12s (+50% toàn chỉ số & +50% Bạo Kích)!'
+        : roll >= 4
+          ? '+25% ATK & INT trong 25 giây!'
+          : 'Hiệu ứng nhẹ — thử tung lại để tìm 6 nút!',
+      'system'
+    );
+  },
+
+  rerollStatCoinSystem: (stat) => {
+    const cur = get().character;
+    if (!cur) return;
+    const roll = rollStatWithCoins(stat);
+    get().updateCharacter((c) => ({
+      ...c,
+      baseStats: { ...c.baseStats, [stat]: Math.max(c.baseStats[stat], roll.total) },
+      coinRolls: c.coinRolls.map((r) => (r.stat === stat ? roll : r)),
+    }));
+    sfx.playSupremeCoin();
+    get().pushToast('Đổ Lại Đồng Xu!', `${stat.toUpperCase()} tung lại được ${roll.total} điểm!`, 'system');
+  },
+
+  raiseUndeadFromSouls: () => {
+    const cur = get().character;
+    if (!cur || (cur.systemState.undeadSouls ?? 0) < 1) return;
+    sfx.playCast();
+    get().pushToast('Vong Linh Đã Sẵn Sàng', 'Các Chiến Binh Xương tự động theo bảo vệ bạn ngoài map!', 'system');
+  },
+
+  claimChatGroupEnvelope: (entryId) => {
+    const cur = get().character;
+    if (!cur) return;
+    const entry = cur.systemState.chatGroupFeed.find((e) => e.id === entryId);
+    if (!entry?.redEnvelope || entry.redEnvelope.claimed) return;
+    const env = entry.redEnvelope;
+
+    get().grantGold(env.gold, 'Lì Xì Chat Group');
+    get().updateCharacter((c) => {
+      const perm = { ...c.permBonusStats };
+      if (env.statKey && env.statVal) {
+        perm[env.statKey] = (perm[env.statKey] ?? 0) + env.statVal;
+      }
+      return {
+        ...c,
+        permBonusStats: perm,
+        systemState: {
+          ...c.systemState,
+          gachaTickets: (c.systemState.gachaTickets ?? 0) + (env.ticket ?? 0),
+          chatGroupFeed: c.systemState.chatGroupFeed.map((item) =>
+            item.id === entryId && item.redEnvelope
+              ? { ...item, redEnvelope: { ...item.redEnvelope, claimed: true } }
+              : item
+          ),
+        },
+      };
+    });
+    sfx.playSystemDing();
+    get().pushToast(
+      'Giật Lì Xì Thành Công!',
+      `+${env.gold} Linh Thạch${env.ticket ? `, +${env.ticket} Vé Gacha` : ''}${env.statKey ? `, +${env.statVal} ${env.statKey.toUpperCase()}` : ''}`,
+      'system'
+    );
+  },
+
+  refreshChatGroup: () => {
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        chatGroupFeed: [generateChatGroupEntry(true), ...c.systemState.chatGroupFeed].slice(0, 12),
+      },
+    }));
+    sfx.playSystemDing();
+  },
+
+  pickMutationOption: (mutId) => {
+    const cur = get().character;
+    const pending = cur?.systemState.pendingMutations;
+    if (!cur || !pending) return;
+    const chosen = pending.find((m) => m.id === mutId);
+    if (!chosen) return;
+
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        mutations: [...c.systemState.mutations, { id: chosen.id, name: chosen.name, effectKey: chosen.effectKey, value: chosen.value }],
+        pendingMutations: null,
+        mutationCharge: 0,
+      },
+    }));
+    sfx.playLevelUp();
+    get().pushToast('Đột Biến Thành Công!', `Đã dung hợp [${chosen.name}]: ${chosen.desc}`, 'system');
+  },
+
+  setActiveFormation: (mode) => {
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: { ...c.systemState, activeFormation: mode },
+    }));
+    sfx.playCast();
+  },
+
+  buySecretShopItem: (idx) => {
+    const cur = get().character;
+    if (!cur) return;
+    const key = `${cur.systemState.secretShopSeed}_${idx}`;
+    if (cur.systemState.secretShopBoughtIds.includes(key)) return;
+    const prices = [90, 160, 240];
+    const price = prices[idx] ?? 150;
+    if (!get().spendGold(price, 'Cửa Hàng Bí Mật Gian Thương')) return;
+
+    if (idx === 0) get().addItemToInventory(createStaticItem('pot_dai_hoan', 2));
+    else if (idx === 1) get().addItemToInventory(createStaticItem('orb_epic', 2));
+    else get().addItemToInventory(generateRandomEquipment({ level: cur.level + 2, rarity: 'legendary', luk: 25 }));
+
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        secretShopBoughtIds: [...c.systemState.secretShopBoughtIds, key],
+      },
+    }));
+    sfx.playTrade();
+  },
+
+  buyVillainSkill: (skillId, cost) => {
+    const cur = get().character;
+    if (!cur) return;
+    if ((cur.systemState.grievancePoints ?? 0) < cost) {
+      get().pushToast('Thiếu Điểm Oán Niệm', `Cần ${cost} Oán Niệm.`, 'warn');
+      return;
+    }
+    get().unlockSkill(skillId);
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        grievancePoints: c.systemState.grievancePoints - cost,
+      },
+    }));
+    sfx.playSystemDing();
+    get().pushToast('Lĩnh Ngộ Cấm Thuật!', 'Đã mở khóa kỹ năng mới từ Kho Oán Niệm.', 'system');
+  },
+
+  upgradeTurretSystem: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const cost = 100 + (cur.systemState.turretLevel ?? 1) * 70;
+    if (!get().spendGold(cost, 'Nâng cấp Tháp Pháo Hắc Khoa Kỹ')) return;
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        turretLevel: (c.systemState.turretLevel ?? 1) + 1,
+      },
+    }));
+    sfx.playForge();
+  },
+
+  progressSystemMission: (type, amount = 1) => {
+    const cur = get().character;
+    if (!cur) return;
+    const def = SYSTEM_MAP[cur.systemId];
+    if (!def || def.missionType !== type) return;
+    const prev = cur.systemState.missionProgress ?? 0;
+    if (prev >= def.missionTarget) return;
+    const next = Math.min(def.missionTarget, prev + amount);
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: { ...c.systemState, missionProgress: next },
+    }));
+    if (prev < def.missionTarget && next >= def.missionTarget) {
+      sfx.playSystemDing();
+      get().pushToast('Nhiệm Vụ Hệ Thống Hoàn Thành!', `Mở [H] để nhận Điểm Hệ Thống nâng cấp giảm Debuff!`, 'system');
+    }
+  },
+
+  claimSystemMission: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const def = SYSTEM_MAP[cur.systemId];
+    const prog = cur.systemState.missionProgress ?? 0;
+    if (!def || prog < def.missionTarget) return;
+
+    const doneCount = (cur.systemState.missionCompletedCount ?? 0) + 1;
+    get().grantGold(140, 'Nhiệm Vụ Hệ Thống');
+    get().addItemToInventory(createStaticItem('mat_ngo_dao', 1));
+    if (doneCount % 2 === 0) {
+      get().addItemToInventory(createStaticItem('chest_C', 1));
+    }
+
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        missionProgress: 0,
+        missionCompletedCount: doneCount,
+        systemPoints: (c.systemState.systemPoints ?? 0) + 25,
+      },
+    }));
+    sfx.playLevelUp();
+    get().pushToast('Hoàn Thành Nhiệm Vụ!', `+25 Điểm Hệ Thống, +140 LT, +1 Đá Ngộ Đạo${doneCount % 2 === 0 ? ' + Rương C!' : '!'}`, 'system');
+  },
+
+  upgradeSystemVersion: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const ver = cur.systemState.systemVersion ?? 1;
+    if (ver >= 5) {
+      get().pushToast('Hệ Thống Đạt v5.0', 'Toàn bộ Debuff đã được hóa giải 100%!', 'system');
+      return;
+    }
+    const needSysPts = 40 * ver;
+    const needGold = 180 * ver;
+    const needStones = ver;
+    if ((cur.systemState.systemPoints ?? 0) < needSysPts) {
+      get().pushToast('Thiếu Điểm Hệ Thống', `Cần ${needSysPts} Điểm (làm Nhiệm Vụ Hệ Thống).`, 'warn');
+      return;
+    }
+    if (get().countTemplateInInventory('mat_ngo_dao') < needStones) {
+      get().pushToast('Thiếu Đá Ngộ Đạo', `Cần ${needStones} Đá Ngộ Đạo.`, 'warn');
+      return;
+    }
+    if (!get().spendGold(needGold, `Nâng cấp Hệ Thống v${ver + 1}.0`)) return;
+    get().consumeTemplateFromInventory('mat_ngo_dao', needStones);
+
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        systemVersion: ver + 1,
+        systemPoints: (c.systemState.systemPoints ?? 0) - needSysPts,
+      },
+    }));
+    sfx.playLevelUp();
+    get().pushToast(
+      `HỆ THỐNG THĂNG CẤP v${ver + 1}.0!`,
+      ver + 1 >= 5 ? 'Toàn bộ Debuff đã bị xóa bỏ hoàn toàn!' : `Đã giảm thêm 25% toàn bộ Debuff Hệ Thống!`,
+      'system'
+    );
+  },
+
+  borrowHellDebt: () => {
+    const cur = get().character;
+    if (!cur) return;
+    sfx.playSystemDing();
+    get().updateCharacter((c) => ({
+      ...c,
+      gold: c.gold + 400,
+      buffs: [
+        ...c.buffs.filter((b) => b.id !== 'hell_debt_buff'),
+        { id: 'hell_debt_buff', name: 'Nợ Máu Bạo Phát', atkBonus: 35, critBonus: 0.15, expiresAt: Date.now() + 45000 },
+      ],
+      systemState: { ...c.systemState, debtBalance: (c.systemState.debtBalance ?? 0) + 500 },
+    }));
+    get().pushToast('Vay Nóng Âm Phủ!', '+400 LT & +35 ATK (45s). Nợ hiện tại tăng +500!', 'system');
+  },
+
+  repayHellDebt: () => {
+    const cur = get().character;
+    const debt = cur?.systemState.debtBalance ?? 0;
+    if (!cur || debt <= 0) return;
+    const pay = Math.min(debt, 500);
+    if (!get().spendGold(pay, 'Trả Nợ Âm Phủ')) return;
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        debtBalance: Math.max(0, (c.systemState.debtBalance ?? 0) - pay),
+        systemPoints: (c.systemState.systemPoints ?? 0) + 20,
+      },
+    }));
+    sfx.playTrade();
+    get().pushToast('Trả Nợ Thành Công!', '+20 Điểm Hệ Thống!', 'system');
+  },
+
+  claimLivestreamDonate: () => {
+    const cur = get().character;
+    const viewers = cur?.systemState.viewers ?? 0;
+    if (!cur || viewers < 10) {
+      get().pushToast('Chưa đủ Người Xem', 'Hạ quái để kéo thêm người xem (tối thiểu 10)!', 'warn');
+      return;
+    }
+    const earned = viewers * 3;
+    get().grantGold(earned, 'Rút Donate Livestream');
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: { ...c.systemState, viewers: 0, systemPoints: (c.systemState.systemPoints ?? 0) + 8 },
+    }));
+    sfx.playTrade();
+    get().pushToast('Bão Donate!', `Quy đổi ${viewers} người xem → +${earned} LT & +8 Điểm Hệ Thống!`, 'loot');
+  },
+
+  claimWorldCreatorYield: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const now = Date.now();
+    const cdLeft = Math.max(0, 45000 - (now - (cur.systemState.lastWorldYieldAt ?? 0)));
+    if (cdLeft > 0) {
+      get().pushToast('Tiểu Thế Giới đang tích tụ', `Chờ ${Math.ceil(cdLeft / 1000)}s nữa!`, 'warn');
+      return;
+    }
+    get().grantGold(240, 'Sản Lượng Tiểu Thế Giới');
+    get().addItemToInventory(createStaticItem('mat_ngo_dao', 1));
+    get().addItemToInventory(createStaticItem('chest_B', 1));
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: { ...c.systemState, lastWorldYieldAt: now },
+    }));
+    sfx.playLevelUp();
+    get().pushToast('Thu Hoạch Tiểu Thế Giới!', '+240 LT, +1 Đá Ngộ Đạo & +1 Rương Cấp B!', 'system');
+  },
+
+  useStudyInsight: () => {
+    const cur = get().character;
+    if (!cur || cur.mp < 30) {
+      get().pushToast('Thiếu MP', 'Cần 30 MP để Giải Đề Tăng Thuần Thục!', 'warn');
+      return;
+    }
+    get().updateCharacter((c) => ({ ...c, mp: c.mp - 30 }));
+    for (const sid of cur.equippedSkills) {
+      get().gainSkillMastery(sid, 25);
+    }
+    sfx.playSystemDing();
+    get().pushToast('Học Bá Đốn Ngộ!', '+25 Thuần Thục cho cả 4 kỹ năng Q/E/R/F!', 'system');
+  },
+
+  scavengeScrap: () => {
+    const cur = get().character;
+    if (!cur) return;
+    if (!get().spendGold(40, 'Tái chế phế liệu')) return;
+    const mats = ['mat_huyen_thiet', 'mat_quai_hach', 'mat_hoa_tinh', 'mat_ngo_dao', 'chest_D'];
+    const picked = mats[Math.floor(Math.random() * mats.length)];
+    const it = createStaticItem(picked, 1);
+    get().addItemToInventory(it);
+    sfx.playForge();
+    get().pushToast('Tái Chế Thành Công!', `Thu được [${it.name}]!`, 'loot');
+  },
+
+  // === ONLINE / MARKET / PVP ===
+  setNpcMarket: (m) => set({ npcMarket: m }),
+  setBlackMarket: (bm) => set({ blackMarket: bm }),
+  setOnlinePlayers: (p) => set({ onlinePlayers: p }),
+  addChatMessage: (m) =>
+    set((s) => ({
+      worldChat: [...s.worldChat.slice(-45), m],
+    })),
+  setUnclaimedMailCount: (n) => set({ unclaimedMailCount: n }),
+  setPvpQueued: (q) => set({ pvpQueued: q }),
+  setIncomingInvite: (inv) => set({ incomingInvite: inv }),
+
+  startShadowPvp: (opp) => {
+    const cur = get().character;
+    if (!cur) return;
+    const oppDerived = computeDerivedStats(opp.state);
+    set({
+      activeModal: null,
+      pvpResultBanner: null,
+      activePvp: {
+        mode: 'shadow',
+        opponentName: opp.name,
+        opponentSystemId: opp.systemId,
+        opponentLevel: opp.level,
+        opponentMaxHp: oppDerived.maxHp,
+        opponentHp: oppDerived.maxHp,
+        opponentPowerScore: opp.powerScore,
+        opponentCloakColor: opp.state.avatar.cloakColor,
+        opponentRating: opp.pvpRating,
+        shadowState: opp.state,
+      },
+    });
+    get().updateCharacter((c) => ({ ...c, currentZone: 'pvp_arena' }));
+    sfx.playSystemDing();
+  },
+
+  startLivePvp: (session) => {
+    set({
+      activeModal: null,
+      pvpQueued: false,
+      incomingInvite: null,
+      pvpResultBanner: null,
+      activePvp: session,
+    });
+    get().updateCharacter((c) => ({ ...c, currentZone: 'pvp_arena' }));
+    sfx.playSystemDing();
+  },
+
+  updateActivePvpRemote: (patch) =>
+    set((s) => (s.activePvp ? { activePvp: { ...s.activePvp, ...patch } } : {})),
+
+  endPvpSession: (won, text, newGold, newRating) => {
+    set((s) => {
+      const char = s.character;
+      if (!char) return { activePvp: null, pvpResultBanner: { won, text } };
+      const updatedChar: CharacterState = {
+        ...char,
+        gold: newGold ?? char.gold,
+        pvpRating: newRating ?? char.pvpRating,
+        currentZone: 'hub',
+        hp: s.derived?.maxHp ?? char.hp,
+        mp: s.derived?.maxMp ?? char.mp,
+      };
+      return {
+        character: updatedChar,
+        activePvp: null,
+        pvpResultBanner: { won, text },
+      };
+    });
+    if (won) sfx.playLevelUp();
+    else sfx.playHit();
+  },
+
+  clearPvpResultBanner: () => set({ pvpResultBanner: null }),
+  setAutosavePaused: (p) => set({ autosavePaused: p }),
+
+  saveNow: async () => {
+    const { character, autosavePaused } = get();
+    if (!character || autosavePaused) return;
+    try {
+      await api.saveCharacter(character.id, character);
+    } catch {
+      // ignore transient network error
+    }
+  },
+
+  unlockSkillTreeNode: (nodeId) => {
+    const cur = get().character;
+    const node = SKILL_TREE_NODE_MAP[nodeId];
+    if (!cur || !node) return;
+    const owned = new Set(cur.skillTreeNodes ?? []);
+    if (owned.has(nodeId)) return;
+    const reqMet = node.requires.every((r) => owned.has(r));
+    if (!reqMet) {
+      get().pushToast('Chưa mở nút tiên quyết', 'Hãy mở khóa nút tầng trước trong nhánh này!', 'warn');
+      return;
+    }
+    const curSp = cur.skillPoints ?? 0;
+    if (curSp < node.costSp) {
+      get().pushToast('Thiếu Điểm Kỹ Năng (SP)', `Cần ${node.costSp} SP (hiện có ${curSp} SP). Lên cấp để nhận thêm!`, 'warn');
+      return;
+    }
+    get().updateCharacter((c) => ({
+      ...c,
+      skillPoints: Math.max(0, (c.skillPoints ?? 0) - node.costSp),
+      skillTreeNodes: [...(c.skillTreeNodes ?? []), nodeId],
+    }));
+    if (node.unlockSkillId) {
+      get().unlockSkill(node.unlockSkillId);
+    }
+    get().completeTutorialStep('tut_guild_skilltree');
+    if ((get().character?.skillTreeNodes?.length ?? 0) >= 5) {
+      get().triggerHiddenQuest('hq_skill_master');
+    }
+    sfx.playLevelUp();
+    get().pushToast('🌳 Lĩnh Ngộ Cây Kỹ Năng!', `${node.name}: ${node.desc}`, 'system');
+  },
+
+  resetSkillTree: () => {
+    const cur = get().character;
+    if (!cur || !(cur.skillTreeNodes?.length)) return;
+    const refund = cur.skillTreeNodes.reduce((sum, nid) => sum + (SKILL_TREE_NODE_MAP[nid]?.costSp ?? 1), 0);
+    get().updateCharacter((c) => ({
+      ...c,
+      skillPoints: (c.skillPoints ?? 0) + refund,
+      skillTreeNodes: [],
+    }));
+    sfx.playSystemDing();
+    get().pushToast('Tẩy Tủy Cây Kỹ Năng', `Đã hoàn trả +${refund} SP để nâng lại nhánh mới!`, 'system');
+  },
+
+  toggleAdminGodMode: () => {
+    if (get().authUser?.role !== 'admin') return;
+    const next = !get().adminGodMode;
+    set({ adminGodMode: next });
+    get().pushToast('Admin God Mode', next ? 'BẬT: Bất tử, hồi full HP/MP/No/Khát, CD 0.15s!' : 'TẮT God Mode.', 'system');
+  },
+
+  toggleAdminBypassGates: () => {
+    if (get().authUser?.role !== 'admin') return;
+    const next = !get().adminBypassGates;
+    set({ adminBypassGates: next });
+    get().pushToast('Admin Bypass Vùng', next ? 'BẬT: Tự do vào mọi vùng cấm không cần Lệnh Bài!' : 'TẮT Bypass cổng vùng.', 'system');
+  },
+
+  clearPendingTeleport: () => set({ pendingTeleportCoords: null }),
+
+  adminSetStats: (patch) => {
+    if (get().authUser?.role !== 'admin') return;
+    get().updateCharacter((c) => {
+      const nextBase = { ...c.baseStats };
+      if (patch.baseStats) {
+        for (const k of STAT_KEYS) {
+          if (typeof patch.baseStats[k] === 'number' && Number.isFinite(patch.baseStats[k])) {
+            nextBase[k] = Math.max(1, Math.min(99999, Math.round(patch.baseStats[k]!)));
+          }
+        }
+      }
+      const nextRace = patch.raceId && RACES[patch.raceId] ? patch.raceId : c.raceId;
+      const nextSys = patch.systemId && SYSTEM_MAP[patch.systemId] ? patch.systemId : c.systemId;
+      return {
+        ...c,
+        level: typeof patch.level === 'number' ? Math.max(1, Math.min(999, Math.round(patch.level))) : c.level,
+        gold: typeof patch.gold === 'number' ? Math.max(0, Math.round(patch.gold)) : c.gold,
+        skillPoints: typeof patch.skillPoints === 'number' ? Math.max(0, Math.round(patch.skillPoints)) : c.skillPoints,
+        unspentStatPoints:
+          typeof patch.unspentStatPoints === 'number'
+            ? Math.max(0, Math.round(patch.unspentStatPoints))
+            : c.unspentStatPoints,
+        baseStats: nextBase,
+        raceId: nextRace,
+        systemId: nextSys,
+        systemState: nextSys !== c.systemId ? { ...c.systemState, systemId: nextSys } : c.systemState,
+      };
+    });
+    sfx.playSystemDing();
+    get().pushToast('Admin Cập Nhật', 'Đã áp dụng thông số nhân vật mới!', 'system');
+  },
+
+  adminUnlockAllSkillsAndTree: () => {
+    if (get().authUser?.role !== 'admin') return;
+    get().updateCharacter((c) => {
+      const mastery = { ...c.skillMastery };
+      for (const s of SKILLS) {
+        mastery[s.id] = {
+          skillId: s.id,
+          rank: 'SSS',
+          mastery: RANK_META.SSS.masteryReq,
+          maxMastery: RANK_META.SSS.masteryReq,
+          uses: Math.max(100, mastery[s.id]?.uses ?? 0),
+        };
+      }
+      return {
+        ...c,
+        unlockedSkills: SKILLS.map((s) => s.id),
+        skillMastery: mastery,
+        skillTreeNodes: SKILL_TREE_NODES.map((n) => n.id),
+        skillPoints: Math.max(20, c.skillPoints ?? 0),
+      };
+    });
+    sfx.playLevelUp();
+    get().pushToast('Admin Full Skills', `Đã mở khóa toàn bộ ${SKILLS.length} kỹ năng (SSS) & 25 nút Cây Kỹ Năng!`, 'system');
+  },
+
+  adminUnlockAllMaps: () => {
+    if (get().authUser?.role !== 'admin') return;
+    get().updateCharacter((c) => ({
+      ...c,
+      unlockedMaps: WORLD_MAP_ITEMS.filter((m) => m.zone !== 'treasure').map((m) => String(m.zone)),
+    }));
+    sfx.playLevelUp();
+    get().pushToast('Admin Full Bản Đồ', 'Đã tích hợp toàn bộ Bản Đồ Thế Giới vào Hệ Thống!', 'system');
+  },
+
+  adminGiveAllPasses: () => {
+    if (get().authUser?.role !== 'admin') return;
+    for (const p of PASS_ITEMS) {
+      get().addItemToInventory(createStaticItem(p.id, 1));
+    }
+    sfx.playLevelUp();
+    get().pushToast('Admin Lệnh Bài', `Đã thêm đủ ${PASS_ITEMS.length} Lệnh Bài Nhập Cảnh vào túi đồ!`, 'loot');
+  },
+
+  adminSpawnItem: (templateId, qty) => {
+    if (get().authUser?.role !== 'admin') return;
+    const count = Math.max(1, Math.min(999, Math.round(qty || 1)));
+    const item = createStaticItem(templateId, count);
+    get().addItemToInventory(item);
+    sfx.playHarvest();
+    get().pushToast('Admin Spawn', `Đã tạo +${count} [${item.name}]`, 'loot');
+  },
+
+  adminSpawnMythicGear: () => {
+    if (get().authUser?.role !== 'admin') return;
+    const cur = get().character;
+    if (!cur) return;
+    const slots: EquipSlot[] = ['weapon', 'offhand', 'armor', 'helm', 'boots', 'accessory'];
+    for (const slot of slots) {
+      const gear = generateRandomEquipment({
+        level: Math.max(cur.level, 50),
+        slot,
+        rank: 'SSS',
+        luk: 150,
+      });
+      get().addItemToInventory(gear);
+    }
+    sfx.playLevelUp();
+    get().pushToast('Admin Thần Trang SSS', 'Đã tạo full bộ 6 món Trang Bị Cấp SSS!', 'loot');
+  },
+
+  adminTeleport: (zone, x, y) => {
+    if (get().authUser?.role !== 'admin') return;
+    set({ adminBypassGates: true });
+    get().travelToZone(zone);
+    if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)) {
+      set({ pendingTeleportCoords: { x, y } });
+    }
+  },
+
+  adminFullRestore: () => {
+    if (get().authUser?.role !== 'admin') return;
+    const d = get().derived;
+    if (!d) return;
+    get().updateCharacter((c) => ({
+      ...c,
+      hp: d.maxHp,
+      mp: d.maxMp,
+      stamina: d.maxStamina,
+      survival: {
+        hunger: 100,
+        thirst: 100,
+        bodyTemp: 37,
+        ailments: [],
+        worldTimeMinutes: c.survival?.worldTimeMinutes ?? 480,
+      },
+    }));
+    sfx.playHarvest();
+    get().pushToast('Admin Hồi Phục', 'Đã hồi 100% HP/MP/Stamina/No/Khát & xóa hết debuff!', 'system');
+  },
+
+  setWorldEvent: (evt) => set({ worldEvent: evt }),
+
+  showGlobalBanner: (title, message, tone = 'event') => {
+    const expiresAt = Date.now() + 9000;
+    set({ globalBanner: { title, message, tone, expiresAt } });
+    window.setTimeout(() => {
+      const cur = get().globalBanner;
+      if (cur && cur.expiresAt <= Date.now()) {
+        set({ globalBanner: null });
+      }
+    }, 9100);
+  },
+
+  clearGlobalBanner: () => set({ globalBanner: null }),
+
+  registerAdventurerGuild: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const adv = cur.adventurer ?? createInitialAdventurerState();
+    if (adv.registered) return;
+    get().updateCharacter((c) => ({
+      ...c,
+      adventurer: {
+        ...(c.adventurer ?? createInitialAdventurerState()),
+        registered: true,
+        registeredAt: Date.now(),
+      },
+    }));
+    sfx.playSystemDing();
+    get().completeTutorialStep('tut_guild_skilltree');
+    get().pushToast('📜 Gia Nhập Công Hội Thành Công!', 'Bạn đã chính thức trở thành Mạo Hiểm Giả Hạng F!', 'system');
+  },
+
+  acceptGuildQuest: (questId) => {
+    const cur = get().character;
+    const qDef = GUILD_QUEST_MAP[questId];
+    if (!cur || !qDef) return;
+    const adv = cur.adventurer ?? createInitialAdventurerState();
+    if (!adv.registered) {
+      get().pushToast('Chưa đăng ký Công Hội', 'Hãy đăng ký làm Mạo Hiểm Giả trước khi nhận nhiệm vụ!', 'warn');
+      return;
+    }
+    const { dailyKey, monthlyKey } = getPeriodKeys(Date.now());
+    const dailyDone = adv.lastDailyKey === dailyKey ? adv.dailyCompletedIds : [];
+    const monthlyDone = adv.lastMonthlyKey === monthlyKey ? adv.monthlyCompletedIds : [];
+    const oneDone = adv.oneTimeCompletedIds ?? [];
+
+    if (
+      (qDef.frequency === 'daily' && dailyDone.includes(questId)) ||
+      (qDef.frequency === 'monthly' && monthlyDone.includes(questId)) ||
+      (qDef.frequency === 'one_time' && oneDone.includes(questId))
+    ) {
+      get().pushToast('Đã hoàn thành', 'Nhiệm vụ này đã nhận thưởng trong chu kỳ hiện tại!', 'warn');
+      return;
+    }
+
+    const periodKey = qDef.frequency === 'daily' ? dailyKey : qDef.frequency === 'monthly' ? monthlyKey : 'once';
+    const existing = (adv.activeQuests ?? []).find(
+      (aq) => aq.questId === questId && aq.periodKey === periodKey && !aq.claimed
+    );
+    if (existing) {
+      get().pushToast('Đang thực hiện', 'Bạn đã nhận nhiệm vụ này rồi!', 'warn');
+      return;
+    }
+
+    get().updateCharacter((c) => {
+      const prev = c.adventurer ?? createInitialAdventurerState();
+      const cleaned = (prev.activeQuests ?? []).filter((aq) => {
+        const d = GUILD_QUEST_MAP[aq.questId];
+        if (!d) return false;
+        if (d.frequency === 'daily') return aq.periodKey === dailyKey;
+        if (d.frequency === 'monthly') return aq.periodKey === monthlyKey;
+        return true;
+      });
+      return {
+        ...c,
+        adventurer: {
+          ...prev,
+          lastDailyKey: dailyKey,
+          lastMonthlyKey: monthlyKey,
+          dailyCompletedIds: dailyDone,
+          monthlyCompletedIds: monthlyDone,
+          activeQuests: [
+            ...cleaned,
+            { questId, progress: 0, completed: false, claimed: false, periodKey, acceptedAt: Date.now() },
+          ],
+        },
+      };
+    });
+    sfx.playTrade();
+    get().pushToast('Nhận Nhiệm Vụ!', `Đã nhận [${qDef.title}]`, 'system');
+  },
+
+  progressGuildQuests: (type, amount = 1, zone) => {
+    const cur = get().character;
+    if (!cur?.adventurer?.registered || !(cur.adventurer.activeQuests?.length)) return;
+    let newlyDoneTitle: string | null = null;
+
+    get().updateCharacter((c) => {
+      const adv = c.adventurer;
+      if (!adv) return c;
+      const nextActive = adv.activeQuests.map((aq) => {
+        if (aq.completed || aq.claimed) return aq;
+        const qDef = GUILD_QUEST_MAP[aq.questId];
+        if (!qDef || qDef.objectiveType !== type) return aq;
+        if (qDef.targetZone && zone && qDef.targetZone !== zone) return aq;
+        const nextProg = Math.min(qDef.target, aq.progress + amount);
+        const completed = nextProg >= qDef.target;
+        if (completed && !aq.completed) {
+          newlyDoneTitle = qDef.title;
+        }
+        return { ...aq, progress: nextProg, completed };
+      });
+      return {
+        ...c,
+        adventurer: { ...adv, activeQuests: nextActive },
+      };
+    });
+
+    if (newlyDoneTitle) {
+      sfx.playSystemDing();
+      get().pushToast('✅ Hoàn Thành Ủy Thác!', `[${newlyDoneTitle}] đã xong! Mở Công Hội [J] để nhận thưởng.`, 'system');
+    }
+  },
+
+  claimGuildQuest: (questId) => {
+    const cur = get().character;
+    const qDef = GUILD_QUEST_MAP[questId];
+    if (!cur?.adventurer || !qDef) return;
+    const { dailyKey, monthlyKey } = getPeriodKeys(Date.now());
+    const periodKey = qDef.frequency === 'daily' ? dailyKey : qDef.frequency === 'monthly' ? monthlyKey : 'once';
+    const entry = cur.adventurer.activeQuests.find(
+      (aq) => aq.questId === questId && aq.periodKey === periodKey && aq.completed && !aq.claimed
+    );
+    if (!entry) return;
+
+    const prevPoints = cur.adventurer.points ?? 0;
+    const nextPoints = prevPoints + qDef.rewardAdvPoints;
+    const nextRank = computeAdventurerRank(nextPoints);
+    const rankedUp = nextRank !== cur.adventurer.rank;
+
+    get().grantGold(qDef.rewardGold, `Thưởng NV ${qDef.title}`);
+    for (const rw of qDef.rewardItemIds ?? []) {
+      get().addItemToInventory(createStaticItem(rw.id, rw.qty));
+    }
+
+    get().updateCharacter((c) => {
+      const adv = c.adventurer ?? createInitialAdventurerState();
+      let exp = c.exp + qDef.rewardExp;
+      let level = c.level;
+      let expToNext = c.expToNext;
+      let gainedLevels = 0;
+      while (exp >= expToNext) {
+        exp -= expToNext;
+        level++;
+        gainedLevels++;
+        expToNext = Math.round(expToNext * 1.25 + 40);
+      }
+      const dailyDone = adv.lastDailyKey === dailyKey ? [...adv.dailyCompletedIds] : [];
+      const monthlyDone = adv.lastMonthlyKey === monthlyKey ? [...adv.monthlyCompletedIds] : [];
+      const oneDone = [...(adv.oneTimeCompletedIds ?? [])];
+      if (qDef.frequency === 'daily' && !dailyDone.includes(questId)) dailyDone.push(questId);
+      if (qDef.frequency === 'monthly' && !monthlyDone.includes(questId)) monthlyDone.push(questId);
+      if (qDef.frequency === 'one_time' && !oneDone.includes(questId)) oneDone.push(questId);
+
+      return {
+        ...c,
+        level,
+        exp,
+        expToNext,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5,
+        skillPoints: (c.skillPoints ?? 0) + gainedLevels,
+        adventurer: {
+          ...adv,
+          points: nextPoints,
+          rank: nextRank,
+          completedCount: (adv.completedCount ?? 0) + 1,
+          lastDailyKey: dailyKey,
+          lastMonthlyKey: monthlyKey,
+          dailyCompletedIds: dailyDone,
+          monthlyCompletedIds: monthlyDone,
+          oneTimeCompletedIds: oneDone,
+          activeQuests: adv.activeQuests.filter((aq) => !(aq.questId === questId && aq.periodKey === periodKey)),
+        },
+      };
+    });
+
+    sfx.playLevelUp();
+    get().pushToast(
+      rankedUp ? `🎖️ THĂNG HẠNG MẠO HIỂM GIẢ [${nextRank}]!` : `🏆 Trả Nhiệm Vụ Thành Công!`,
+      `+${qDef.rewardGold} LT, +${qDef.rewardExp} EXP, +${qDef.rewardAdvPoints} Thành Tích!`,
+      'loot'
+    );
+  },
+
+  adminAddAdvPoints: (pts) => {
+    if (get().authUser?.role !== 'admin') return;
+    get().updateCharacter((c) => {
+      const adv = c.adventurer ?? createInitialAdventurerState();
+      const nextPoints = Math.max(0, (adv.points ?? 0) + pts);
+      return {
+        ...c,
+        adventurer: {
+          ...adv,
+          registered: true,
+          registeredAt: adv.registeredAt || Date.now(),
+          points: nextPoints,
+          rank: computeAdventurerRank(nextPoints),
+        },
+      };
+    });
+    sfx.playSystemDing();
+    get().pushToast('Admin Công Hội', `Đã cộng +${pts} điểm thành tích Mạo Hiểm Giả!`, 'system');
+  },
+
+  adminGiveLifeArtifacts: () => {
+    if (get().authUser?.role !== 'admin') return;
+    for (const id of LIFE_ARTIFACT_IDS) {
+      get().addItemToInventory(createStaticItem(id, 1));
+    }
+    sfx.playLevelUp();
+    get().pushToast('Admin Bảo Vật Hộ Mệnh', 'Đã tặng đủ 6 Bảo Vật Cận Tử & Hồi Sinh vào túi đồ!', 'loot');
+  },
+
+  tryNearDeathOrRevive: (kind) => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || !derived) return { triggered: false, itemName: '', healHp: 0, invulnSec: 0 };
+
+    const candidates = cur.inventory.filter((it) =>
+      kind === 'ward'
+        ? Boolean(it.effect?.nearDeathTriggerPct && it.quantity > 0)
+        : Boolean(it.effect?.reviveHpPct && it.quantity > 0)
+    );
+    if (candidates.length === 0) {
+      return { triggered: false, itemName: '', healHp: 0, invulnSec: 0 };
+    }
+    // Use strongest item first
+    candidates.sort((a, b) => {
+      const va = (a.effect?.reviveHpPct ?? a.effect?.nearDeathHealPct ?? 0);
+      const vb = (b.effect?.reviveHpPct ?? b.effect?.nearDeathHealPct ?? 0);
+      return vb - va;
+    });
+    const chosen = candidates[0];
+    const healRatio = chosen.effect?.reviveHpPct ?? chosen.effect?.nearDeathHealPct ?? 0.5;
+    const healHp = Math.max(30, Math.round(derived.maxHp * healRatio));
+    const healMp = Math.round(derived.maxMp * 0.6);
+    const invulnSec = chosen.effect?.invulnSec ?? 4.0;
+
+    get().removeItemFromInventory(chosen.uid, 1);
+    get().updateCharacter((c) => ({
+      ...c,
+      hp: Math.min(derived.maxHp, healHp),
+      mp: Math.min(derived.maxMp, Math.max(c.mp, healMp)),
+      revivesUsed: (c.revivesUsed ?? 0) + 1,
+    }));
+    sfx.playLevelUp();
+    get().pushToast(
+      kind === 'ward' ? `🧿 Bảo Vật Hộ Mệnh Kích Hoạt!` : `🔥 Bảo Vật Hồi Sinh Kích Hoạt!`,
+      `[${chosen.name}] đã tiêu hao cứu mạng bạn (+${healHp} HP & Bất Tử ${invulnSec}s)!`,
+      'system'
+    );
+    return { triggered: true, itemName: chosen.name, healHp, invulnSec };
+  },
+
+  markCharacterDead: (cause, x = 800, y = 600) => {
+    const cur = get().character;
+    if (!cur || cur.isDead) return;
+    const dropGold = Math.min(500, Math.round(cur.gold * 0.2));
+    const dropItem = cur.inventory[0] ?? null;
+    get().updateCharacter((c) => ({
+      ...c,
+      hp: 0,
+      isDead: true,
+      diedAt: Date.now(),
+      deathCause: cause,
+    }));
+    sfx.playHit();
+    get().saveNow();
+    api
+      .createTombstone({
+        charId: cur.id,
+        charName: cur.name,
+        level: cur.level,
+        advRank: cur.adventurer?.rank ?? 'F',
+        deathCause: cause,
+        zone: cur.currentZone,
+        x,
+        y,
+        gold: dropGold,
+        lootItem: dropItem,
+      })
+      .then(() => {
+        api.listTombstones().then((r) => {
+          set({ worldTombstones: r.tombstones, legacyBonusPct: r.userLegacyBonusPct });
+        });
+      })
+      .catch(() => {});
+  },
+
+  adminReviveCurrentCharacter: async () => {
+    const cur = get().character;
+    if (get().authUser?.role !== 'admin' || !cur) return;
+    try {
+      const res = await api.adminReviveCharacter(cur.id);
+      get().setCharacter(res.character, get().unclaimedMailCount);
+      sfx.playLevelUp();
+      get().pushToast('Admin Hồi Sinh', `Đã hồi sinh nhân vật [${res.character.name}]!`, 'system');
+    } catch (e) {
+      get().pushToast('Lỗi Hồi Sinh', e instanceof Error ? e.message : 'Không thể hồi sinh.', 'warn');
+    }
+  },
+
+  setWorldBoss: (boss) => set({ worldBoss: boss }),
+  setWorldCities: (cities) => set({ worldCities: cities }),
+  setWorldTombstones: (tombs) => set({ worldTombstones: tombs }),
+  setLegacyBonusPct: (pct) => set({ legacyBonusPct: pct }),
+  toggleHotkeysModal: () => set((s) => ({ showHotkeysModal: !s.showHotkeysModal })),
+
+  openSkillTreeShortcut: () =>
+    set((s) => ({
+      inventoryDefaultTab: 'skill_tree',
+      activeModal: s.activeModal === 'inventory' && s.inventoryDefaultTab === 'skill_tree' ? null : 'inventory',
+    })),
+
+  recallToHub: () => {
+    if (get().activePvp) {
+      get().pushToast('Không thể Hồi Thành', 'Đang trong Đấu Trường PvP!', 'warn');
+      return;
+    }
+    get().travelToZone('hub');
+  },
+
+  startCaravanMission: (tier, targetZone, targetName, targetX, targetY) => {
+    const cur = get().character;
+    if (!cur) return;
+    if (get().caravan?.active) {
+      get().pushToast('Đang có chuyến Áp Tiêu', 'Hãy hộ tống xe tiêu hiện tại tới đích trước!', 'warn');
+      return;
+    }
+    const depositGold = tier === 'S' ? 400 : tier === 'A' ? 240 : tier === 'B' ? 140 : 70;
+    const rewardGold = Math.round(depositGold * (tier === 'S' ? 2.8 : tier === 'A' ? 2.5 : tier === 'B' ? 2.2 : 2.0));
+    const rewardAdvPoints = tier === 'S' ? 120 : tier === 'A' ? 75 : tier === 'B' ? 45 : 25;
+    const cartMaxHp = tier === 'S' ? 1200 : tier === 'A' ? 850 : tier === 'B' ? 600 : 400;
+
+    if (!get().spendGold(depositGold, `Đặt cọc Áp Tiêu Cấp ${tier}`)) return;
+    set({
+      caravan: {
+        active: true,
+        tier,
+        fromName: ZONES[cur.currentZone]?.name ?? cur.currentZone,
+        targetName,
+        targetZone,
+        targetX,
+        targetY,
+        depositGold,
+        rewardGold,
+        rewardAdvPoints,
+        cartHp: cartMaxHp,
+        cartMaxHp,
+        startedAt: Date.now(),
+      },
+      activeModal: null,
+    });
+    sfx.playSystemDing();
+    get().pushToast(
+      `🚚 Khởi Hành Áp Tiêu Cấp ${tier}!`,
+      `Hộ tống tới ${targetName} (${ZONES[targetZone]?.name}) để nhận +${rewardGold} LT & +${rewardAdvPoints} điểm Công Hội!`,
+      'system'
+    );
+  },
+
+  damageCaravanCart: (dmg) => {
+    const car = get().caravan;
+    if (!car?.active) return;
+    const nextHp = car.cartHp - dmg;
+    if (nextHp <= 0) {
+      set({ caravan: null });
+      sfx.playHit();
+      get().pushToast('💥 Áp Tiêu Thất Bại!', 'Xe tiêu đã bị đạo tặc phá hủy giữa đường!', 'warn');
+    } else {
+      set({ caravan: { ...car, cartHp: nextHp } });
+    }
+  },
+
+  completeCaravanMission: () => {
+    const car = get().caravan;
+    if (!car?.active) return;
+    set({ caravan: null });
+    get().grantGold(car.rewardGold, `Hoàn thành Áp Tiêu Cấp ${car.tier}`);
+    get().updateCharacter((c) => {
+      if (!c.adventurer) return c;
+      const pts = (c.adventurer.points ?? 0) + car.rewardAdvPoints;
+      return {
+        ...c,
+        adventurer: { ...c.adventurer, points: pts },
+      };
+    });
+    sfx.playLevelUp();
+    get().pushToast(
+      `🏆 Áp Tiêu Thành Công Tới ${car.targetName}!`,
+      `Nhận +${car.rewardGold} LT & +${car.rewardAdvPoints} Điểm Thành Tích Công Hội!`,
+      'loot'
+    );
+  },
+
+  setRelicCarrier: (durationMs) => {
+    set({ relicCarrierUntil: Date.now() + durationMs });
+  },
+
+  completeRelicSafeReturn: () => {
+    if (get().relicCarrierUntil <= 0) return;
+    set({ relicCarrierUntil: 0 });
+    get().grantGold(300, 'Hộ tống Dị Bảo về Thành Trì An Toàn');
+    sfx.playLevelUp();
+    get().pushToast('🛡️ Khóa Dị Bảo An Toàn!', 'Đã đưa Dị Bảo về khu an toàn (+300 LT thưởng)!', 'system');
+  },
+
+  openProfessionsTab: () =>
+    set({
+      inventoryDefaultTab: 'titles_professions',
+      activeModal: 'inventory',
+    }),
+
+  unlockProfession: (profId) => {
+    const cur = get().character;
+    const def = PROFESSION_MAP[profId];
+    if (!cur || !def) return;
+    if (cur.unlockedProfessions?.includes(profId)) {
+      get().pushToast('Đã Mở Nghề', `Bạn đã nắm giữ nghề [${def.name}] rồi.`, 'system');
+      return;
+    }
+    const isAdminBypass = get().authUser?.role === 'admin' && get().adminBypassGates;
+    const chk = checkProfessionRequirement(cur, profId);
+    if (!chk.ok && !isAdminBypass) {
+      const miss = chk.missing.map((m) => `${STAT_META[m.stat].short} ${m.current}/${m.required}`).join(', ');
+      get().pushToast('Chưa Đủ Chỉ Số Cơ Bản!', `Nghề ${def.name} yêu cầu: ${miss}`, 'warn');
+      return;
+    }
+
+    get().updateCharacter((c) => {
+      const profs = Array.from(new Set([...(c.unlockedProfessions ?? []), profId]));
+      const titles = def.titleGrantId
+        ? Array.from(new Set([...(c.unlockedTitleIds ?? []), def.titleGrantId]))
+        : c.unlockedTitleIds ?? [];
+      return {
+        ...c,
+        unlockedProfessions: profs,
+        unlockedTitleIds: titles,
+        activeTitleId: c.activeTitleId ?? def.titleGrantId ?? null,
+      };
+    });
+    get().completeTutorialStep('tut_stats_equip');
+    sfx.playLevelUp();
+    get().pushToast(
+      `🎓 Nhậm Chức ${def.icon} ${def.name}!`,
+      `${def.benefitSummary} (Mở khóa danh hiệu [${TITLE_MAP[def.titleGrantId]?.name ?? ''}])`,
+      'system'
+    );
+  },
+
+  equipTitle: (titleId) => {
+    const cur = get().character;
+    if (!cur) return;
+    if (titleId && !(cur.unlockedTitleIds ?? []).includes(titleId)) {
+      get().pushToast('Chưa sở hữu Danh Hiệu', 'Hãy mở khóa danh hiệu trước khi trang bị!', 'warn');
+      return;
+    }
+    const tDef = titleId ? TITLE_MAP[titleId] : null;
+    get().updateCharacter((c) => ({
+      ...c,
+      activeTitleId: titleId,
+    }));
+    sfx.playSystemDing();
+    get().pushToast(
+      tDef ? `🏅 Trang Bị Danh Hiệu [${tDef.name}]!` : 'Đã Tháo Danh Hiệu',
+      tDef ? tDef.desc : 'Đã gỡ danh hiệu đang đeo.',
+      'system'
+    );
+  },
+
+  completeTutorialStep: (stepId) => {
+    const cur = get().character;
+    const q = TUTORIAL_QUEST_MAP[stepId];
+    if (!cur || !q) return;
+    const tut = cur.tutorial ?? createInitialTutorialState();
+    if (tut.completedIds.includes(stepId)) return;
+
+    get().updateCharacter((c) => {
+      const t = c.tutorial ?? createInitialTutorialState();
+      if (t.completedIds.includes(stepId)) return c;
+      return {
+        ...c,
+        tutorial: {
+          ...t,
+          completedIds: [...t.completedIds, stepId],
+        },
+      };
+    });
+    sfx.playSystemDing();
+    get().pushToast(
+      `🎓 Xong Hướng Dẫn Bước ${q.step}!`,
+      `[${q.title}] đã hoàn thành — bấm Nhận Thưởng trên HUD hoặc [J]!`,
+      'system'
+    );
+  },
+
+  claimTutorialReward: (stepId) => {
+    const cur = get().character;
+    const q = TUTORIAL_QUEST_MAP[stepId];
+    if (!cur || !q) return;
+    const tut = cur.tutorial ?? createInitialTutorialState();
+    if (!tut.completedIds.includes(stepId) || tut.claimedIds.includes(stepId)) return;
+
+    get().grantGold(q.rewardGold, `Thưởng Tân Thủ: ${q.title}`);
+    if (q.rewardItemId) {
+      get().addItemToInventory(createStaticItem(q.rewardItemId, 1));
+    }
+
+    get().updateCharacter((c) => {
+      const t = c.tutorial ?? createInitialTutorialState();
+      if (t.claimedIds.includes(stepId)) return c;
+      let exp = c.exp + q.rewardExp;
+      let level = c.level;
+      let expToNext = c.expToNext;
+      let gainedLevels = 0;
+      while (exp >= expToNext) {
+        exp -= expToNext;
+        level++;
+        gainedLevels++;
+        expToNext = Math.round(expToNext * 1.25 + 40);
+      }
+      const nextTitles = q.rewardTitleId
+        ? Array.from(new Set([...(c.unlockedTitleIds ?? []), q.rewardTitleId]))
+        : c.unlockedTitleIds ?? [];
+      return {
+        ...c,
+        level,
+        exp,
+        expToNext,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5,
+        skillPoints: (c.skillPoints ?? 0) + gainedLevels + (q.rewardSkillPoints ?? 0),
+        unlockedTitleIds: nextTitles,
+        activeTitleId: c.activeTitleId ?? q.rewardTitleId ?? null,
+        tutorial: {
+          ...t,
+          claimedIds: [...t.claimedIds, stepId],
+        },
+      };
+    });
+    sfx.playLevelUp();
+    get().pushToast(
+      `🎁 Đã Nhận Thưởng Bước ${q.step}!`,
+      `+${q.rewardGold} LT, +${q.rewardExp} EXP${q.rewardTitleId ? `, Danh hiệu [${TITLE_MAP[q.rewardTitleId]?.name}]` : ''}!`,
+      'loot'
+    );
+  },
+
+  dismissTutorialBanner: () => {
+    get().updateCharacter((c) => ({
+      ...c,
+      tutorial: {
+        ...(c.tutorial ?? createInitialTutorialState()),
+        dismissed: !(c.tutorial?.dismissed ?? false),
+      },
+    }));
+  },
+
+  triggerHiddenQuest: (hqId) => {
+    const cur = get().character;
+    const hq = HIDDEN_QUEST_MAP[hqId];
+    if (!cur || !hq) return;
+    const hs = cur.hiddenQuests ?? createInitialHiddenQuestState();
+    if (hs.discoveredIds.includes(hqId)) return;
+
+    get().updateCharacter((c) => {
+      const curH = c.hiddenQuests ?? createInitialHiddenQuestState();
+      if (curH.discoveredIds.includes(hqId)) return c;
+      return {
+        ...c,
+        hiddenQuests: {
+          ...curH,
+          discoveredIds: [...curH.discoveredIds, hqId],
+        },
+      };
+    });
+    sfx.playLevelUp();
+    get().pushToast(
+      `🕵️ Khai Mở Nhiệm Vụ Ẩn!`,
+      `[${hq.title}] — Mở Công Hội [J] → Nhiệm Vụ Ẩn để nhận danh hiệu hiếm!`,
+      'system'
+    );
+  },
+
+  claimHiddenQuestReward: (hqId) => {
+    const cur = get().character;
+    const hq = HIDDEN_QUEST_MAP[hqId];
+    if (!cur || !hq) return;
+    const hs = cur.hiddenQuests ?? createInitialHiddenQuestState();
+    if (!hs.discoveredIds.includes(hqId) || hs.claimedIds.includes(hqId)) return;
+
+    get().grantGold(hq.rewardGold, `NV Ẩn: ${hq.title}`);
+    if (hq.rewardItemId) {
+      get().addItemToInventory(createStaticItem(hq.rewardItemId, 1));
+    }
+
+    get().updateCharacter((c) => {
+      const curH = c.hiddenQuests ?? createInitialHiddenQuestState();
+      if (curH.claimedIds.includes(hqId)) return c;
+      let exp = c.exp + hq.rewardExp;
+      let level = c.level;
+      let expToNext = c.expToNext;
+      let gainedLevels = 0;
+      while (exp >= expToNext) {
+        exp -= expToNext;
+        level++;
+        gainedLevels++;
+        expToNext = Math.round(expToNext * 1.25 + 40);
+      }
+      const nextTitles = Array.from(new Set([...(c.unlockedTitleIds ?? []), hq.rewardTitleId]));
+      return {
+        ...c,
+        level,
+        exp,
+        expToNext,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5,
+        skillPoints: (c.skillPoints ?? 0) + gainedLevels,
+        unlockedTitleIds: nextTitles,
+        activeTitleId: c.activeTitleId ?? hq.rewardTitleId,
+        hiddenQuests: {
+          ...curH,
+          claimedIds: [...curH.claimedIds, hqId],
+        },
+      };
+    });
+    sfx.playLevelUp();
+    const tDef = TITLE_MAP[hq.rewardTitleId];
+    get().pushToast(
+      `🏅 Mở Khóa Danh Hiệu Hiếm!`,
+      `+${hq.rewardGold} LT, +${hq.rewardExp} EXP & Danh hiệu [${tDef?.name ?? hq.rewardTitleId}]!`,
+      'loot'
+    );
+  },
+}));
+
+// Keep SYSTEM_MAP & rollAllStatsWithCoins accessible if needed
+export { SYSTEM_MAP, rollAllStatsWithCoins };
+
+export const useShowFullDetails = (): boolean =>
+  useGameStore((s) => s.shiftHeld || s.detailsPinned);

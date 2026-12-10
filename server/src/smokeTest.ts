@@ -1,0 +1,1239 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { WebSocket } from 'ws';
+import { rollRandomSystem, SYSTEMS, SYSTEM_GENRE_META } from '../../shared/systems';
+import { getTalentRank, TALENTS, rollRandomTalents } from '../../shared/talents';
+import { SKILL_MAP, SKILLS } from '../../shared/skills';
+import { MONSTERS } from '../../shared/monsters';
+import { computeDerivedStats, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
+import { createStaticItem, generateRandomEquipment, openTreasureChest, SEEDS, STATIC_ITEMS } from '../../shared/items';
+import { canAccessModal, getCharacterCapabilities } from '../../shared/capabilities';
+import {
+  evaluateFishingLocation,
+  FISH_SPECIES,
+  FISHING_RODS,
+  FISHING_SPOTS,
+  getSystemOfficialPrice,
+  rollFishingCatch,
+} from '../../shared/fishing';
+import { RANK_ORDER } from '../../shared/ranks';
+import { DUNGEONS } from '../../shared/dungeons';
+import {
+  computeDistanceThreat,
+  OPEN_WORLD_ZONE_IDS,
+  pickRandomStarterPosition,
+  ZONES,
+} from '../../shared/zones';
+import { REALM_ORDER, REALMS, WORLD_MAP_ITEMS } from '../../shared/realms';
+import {
+  ALCHEMY_RECIPES,
+  getEffectiveSkillCooldown,
+  getEffectiveSkillMpCost,
+  getEffectiveSystemActiveCooldown,
+  rollAlchemyQuality,
+  SKILL_CD_SURVIVAL_MULT,
+  SKILL_MP_SURVIVAL_MULT,
+  SYSTEM_ACTIVE_CD_MULT,
+} from '../../shared/alchemy';
+import { CHARACTER_ORIGINS, generatePersonalStoryline, ORIGIN_MAP, rollRandomOrigin } from '../../shared/story';
+import { BACKGROUND_POOL, rollRandomBackground } from '../../shared/bio';
+import { checkProfessionRequirement, PROFESSIONS } from '../../shared/professions';
+import { TITLES } from '../../shared/titles';
+import { HIDDEN_QUESTS, TUTORIAL_QUESTS } from '../../shared/progression';
+import { checkZoneAccess, PASS_ITEMS, RACE_ORDER, RACES, rollRandomRace } from '../../shared/races';
+import { getAllRngTierReports, getCoinFlipStats } from '../../shared/rngStats';
+import { SKILL_TREE_BRANCH_ORDER, SKILL_TREE_NODES } from '../../shared/skillTree';
+import { GUILD_QUESTS, QUEST_NPCS } from '../../shared/quests';
+import { LIFE_ARTIFACT_IDS } from '../../shared/items';
+import {
+  computeWasdDashAngle,
+  createShiftDetailState,
+  HOTKEY_GROUPS,
+  isShiftDetailsVisible,
+  reduceShiftBlur,
+  reduceShiftKeyDown,
+  reduceShiftKeyUp,
+} from '../../shared/controls';
+import { buildNewCharacterState, hydrateCharacterState } from './db';
+import { createGameServer } from './index';
+
+async function runSmokeTest() {
+  const tempDb = path.join(os.tmpdir(), `vangioi_smoke_${Date.now()}.db`);
+  const srv = createGameServer({ dbPath: tempDb, port: 0 });
+  const port = await srv.start();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    console.log(`[SMOKE] Server started on ${base}`);
+
+    // 1. Verify catalog counts, Ranks (F..SSS), Systems, Talents, Skills, Dungeons & Chests
+    assert.equal(SYSTEMS.length, 80, 'Expected 80 Chinese Webnovel Systems (10+ per tier F..SSS)');
+    assert.equal(TALENTS.length, 105, 'Expected 105 Talents (10+ per tier F..SSS)');
+    assert.equal(SKILLS.length, 71, 'Expected 71 Classless & Racial Skills');
+    assert.equal(MONSTERS.length, 53, 'Expected 53 Monster Species across 15 open-world maps & 7 Realms');
+    assert.deepEqual([...RANK_ORDER], ['F', 'D', 'C', 'B', 'A', 'S', 'SSS'], 'Expected 7 ranks F..SSS');
+    assert.equal(DUNGEONS.length, 7, 'Expected 7 ranked dungeons');
+    assert.equal(Object.keys(SYSTEM_GENRE_META).length, 5, 'Expected 5 system genres');
+    assert.equal(REALM_ORDER.length, 7, 'Expected 7 Realms');
+    assert.ok(REALMS.ma_gioi && REALMS.thien_gioi && REALMS.nhan_gioi, 'Expected Ma Gioi & Thien Gioi realms');
+
+    // Verify 15 Huge Open-World Maps (8400x6400+), Random Starter Zone Spawn & Distance Scaling
+    assert.equal(OPEN_WORLD_ZONE_IDS.length, 15, 'Expected 15 open-world maps');
+    assert.ok(OPEN_WORLD_ZONE_IDS.includes('demon_realm') && OPEN_WORLD_ZONE_IDS.includes('heaven_realm'), 'Expected Ma Gioi & Thien Gioi maps');
+    for (const zid of OPEN_WORLD_ZONE_IDS) {
+      const z = ZONES[zid];
+      assert.ok(z.isOpenWorld, `${zid} must be marked isOpenWorld`);
+      assert.ok(z.width >= 8400 && z.height >= 6400, `${zid} must be huge (${z.width}x${z.height})`);
+    }
+    // Verify Alchemy Profession, High MP & Longer Cooldown Survival Multipliers, Storyline & World Maps
+    assert.ok(SKILL_MP_SURVIVAL_MULT > 1.5, 'Mana multiplier must make combat mana-intensive');
+    assert.ok(getEffectiveSkillMpCost(20, 1) >= 35, 'Effective skill MP cost must scale with survival multiplier');
+    assert.ok(SKILL_CD_SURVIVAL_MULT >= 2.0, 'Skill cooldown survival multiplier >= 2.0');
+    assert.ok(SYSTEM_ACTIVE_CD_MULT >= 1.8, 'System active cooldown multiplier >= 1.8');
+    assert.ok(getEffectiveSkillCooldown(2.2, 1, 0) >= 4.5, 'Base 2.2s skill cooldown scales to >= 4.5s');
+    assert.ok(getEffectiveSystemActiveCooldown(10, 0) >= 18, 'Base 10s system active cooldown scales to >= 18s');
+    assert.equal(ALCHEMY_RECIPES.length, 13, 'Expected 13 Alchemy & Pill recipes');
+    const alcQual = rollAlchemyQuality(4, 25, 25);
+    assert.ok(alcQual.mult >= 0.85, 'Alchemy quality roll valid');
+    assert.equal(CHARACTER_ORIGINS.length, 70, 'Expected 70 Character Origins (10 per tier F..SSS)');
+    const story = generatePersonalStoryline({ name: 'Lâm Phàm', originId: 'phe_sai', systemId: 'hundred_crit' });
+    assert.equal(story.chapters.length, 5, 'Personal storyline must have 5 chapters');
+    assert.ok(WORLD_MAP_ITEMS.length >= 17, 'Expected 15 region maps + all-realms + treasure map');
+    const starterPositions = new Set<string>();
+    for (let i = 0; i < 10; i++) {
+      const p = pickRandomStarterPosition(6400, 4800);
+      assert.ok(p.x >= 1280 && p.x <= 5120 && p.y >= 960 && p.y <= 3840, 'Starter pos inside bounds');
+      starterPositions.add(`${p.x},${p.y}`);
+    }
+    assert.ok(starterPositions.size > 1, 'Starter safe zone must spawn at randomized locations');
+
+    const safeThreat = computeDistanceThreat(600, 5200, 1);
+    assert.equal(safeThreat.isSafe, true, 'Inside expanded starter safe radius (760) should be safe');
+    const distances = [910, 1500, 2400, 3600, 4800];
+    const threats = distances.map((d) => computeDistanceThreat(d, 5200, 1));
+    for (let i = 0; i < threats.length; i++) {
+      assert.equal(threats[i].isSafe, false, `Distance ${distances[i]} should be outside safe zone`);
+      if (i > 0) {
+        assert.ok(threats[i].hpMult > threats[i - 1].hpMult, 'hpMult must increase strictly with distance');
+        assert.ok(threats[i].atkMult > threats[i - 1].atkMult, 'atkMult must increase strictly with distance');
+        assert.ok(threats[i].rewardMult > threats[i - 1].rewardMult, 'rewardMult must increase strictly with distance');
+        assert.ok(threats[i].monsterLevel > threats[i - 1].monsterLevel, 'monsterLevel must increase with distance');
+        assert.ok(
+          RANK_ORDER.indexOf(threats[i].rank) >= RANK_ORDER.indexOf(threats[i - 1].rank),
+          'Danger rank must progress monotonically with distance'
+        );
+      }
+    }
+    assert.equal(threats[0].rank, 'F', 'Near starter safe zone should be Rank F');
+    assert.ok(RANK_ORDER.indexOf(threats[threats.length - 1].rank) >= 5, 'Far edge should reach S or SSS');
+
+    // Verify WASD 8-way & diagonal Dash direction calculation
+    const eps = 1e-6;
+    assert.ok(Math.abs(computeWasdDashAngle({ up: true, down: false, left: false, right: false }, 0) - (-Math.PI / 2)) < eps);
+    assert.ok(Math.abs(computeWasdDashAngle({ up: false, down: true, left: false, right: false }, 0) - (Math.PI / 2)) < eps);
+    assert.ok(Math.abs(Math.abs(computeWasdDashAngle({ up: false, down: false, left: true, right: false }, 0)) - Math.PI) < eps);
+    assert.ok(Math.abs(computeWasdDashAngle({ up: false, down: false, left: false, right: true }, 1.2) - 0) < eps);
+    // 4 Diagonal Dash directions
+    assert.ok(Math.abs(computeWasdDashAngle({ up: true, down: false, left: false, right: true }, 0) - (-Math.PI / 4)) < eps, 'W+D diagonal dash');
+    assert.ok(Math.abs(computeWasdDashAngle({ up: true, down: false, left: true, right: false }, 0) - (-3 * Math.PI / 4)) < eps, 'W+A diagonal dash');
+    assert.ok(Math.abs(computeWasdDashAngle({ up: false, down: true, left: false, right: true }, 0) - (Math.PI / 4)) < eps, 'S+D diagonal dash');
+    assert.ok(Math.abs(computeWasdDashAngle({ up: false, down: true, left: true, right: false }, 0) - (3 * Math.PI / 4)) < eps, 'S+A diagonal dash');
+    // Fallback when no WASD key held
+    assert.equal(computeWasdDashAngle({ up: false, down: false, left: false, right: false }, 1.23), 1.23, 'Empty input uses fallback');
+
+    // Verify Shift Detail tap/hold/blur reducer logic
+    let sh = createShiftDetailState();
+    assert.equal(isShiftDetailsVisible(sh), false, 'Shift details hidden by default');
+    // Quick tap (< 260ms) toggles detailsPinned ON
+    sh = reduceShiftKeyDown(sh, 1000);
+    assert.equal(isShiftDetailsVisible(sh), true, 'Visible while Shift held');
+    sh = reduceShiftKeyUp(sh, 1120);
+    assert.equal(sh.detailsPinned, true, 'Quick tap pins details ON');
+    assert.equal(isShiftDetailsVisible(sh), true, 'Pinned details remain visible');
+    // Second quick tap toggles detailsPinned OFF
+    sh = reduceShiftKeyDown(sh, 2000);
+    sh = reduceShiftKeyUp(sh, 2100);
+    assert.equal(sh.detailsPinned, false, 'Second quick tap unpins details');
+    assert.equal(isShiftDetailsVisible(sh), false, 'Details hidden after second tap');
+    // Long hold (>= 260ms) shows only while held
+    sh = reduceShiftKeyDown(sh, 3000);
+    assert.equal(isShiftDetailsVisible(sh), true, 'Visible during long hold');
+    sh = reduceShiftKeyUp(sh, 3400);
+    assert.equal(sh.detailsPinned, false, 'Long hold does not toggle pin');
+    assert.equal(isShiftDetailsVisible(sh), false, 'Hidden after releasing long hold');
+    // Window blur clears held state
+    sh = reduceShiftKeyDown(sh, 4000);
+    sh = reduceShiftBlur(sh);
+    assert.equal(sh.shiftHeld, false, 'Blur clears shiftHeld');
+    assert.equal(isShiftDetailsVisible(sh), false, 'Hidden after blur');
+
+    for (const s of SYSTEMS) {
+      assert.ok(SKILL_MAP[s.signatureSkillId], `System ${s.id} signatureSkillId ${s.signatureSkillId} missing`);
+      if (s.rank === 'F') assert.ok(s.debuffs.length >= 3, `Rank F ${s.id} must have >= 3 debuffs`);
+      if (s.rank === 'D' || s.rank === 'C') assert.ok(s.debuffs.length >= 2, `Rank ${s.rank} ${s.id} must have >= 2 debuffs`);
+      if (s.rank === 'B' || s.rank === 'A') assert.ok(s.debuffs.length >= 1, `Rank ${s.rank} ${s.id} must have >= 1 debuff`);
+      if (s.rank === 'S' || s.rank === 'SSS') assert.equal(s.debuffs.length, 0, `Rank ${s.rank} ${s.id} must have 0 debuffs`);
+    }
+
+    // Verify progressive debuff scaling v1.0 -> v5.0 on F-rank system (debt_curse)
+    const testRoll = rollAllStatsWithCoins();
+    const debtChar = buildNewCharacterState({
+      id: 'debuff_test',
+      name: 'Debuff Test',
+      avatar: { cloakColor: '#111', trimColor: '#222', auraColor: '#333' },
+      coinRolls: testRoll.rolls,
+      talents: [],
+      systemId: 'debt_curse',
+    });
+    const dV1 = computeDerivedStats(debtChar);
+    assert.equal(dV1.activeDebuffLabels.length, 3, 'Rank F debt_curse v1.0 should have 3 active debuffs');
+    assert.ok(dV1.dmgTakenMult > 1.15, 'Rank F debt_curse v1.0 should increase damage taken');
+
+    debtChar.systemState.systemVersion = 5;
+    const dV5 = computeDerivedStats(debtChar);
+    assert.equal(dV5.activeDebuffLabels.length, 0, 'Rank F debt_curse v5.0 should clear all debuffs');
+    assert.equal(dV5.dmgTakenMult, 1, 'Rank F debt_curse v5.0 dmgTakenMult should return to 1');
+
+    for (const r of RANK_ORDER) {
+      assert.ok(STATIC_ITEMS[`chest_${r}`], `Missing chest_${r}`);
+      const chestLoot = openTreasureChest(r, 10, 20, []);
+      assert.ok(chestLoot.gold > 0 && chestLoot.items.length >= 2, `Chest ${r} should drop gold and items`);
+    }
+
+    // Verify Trees, Custom Weapon Forge, Fishing Catalog & System Fixed Price
+    assert.ok(SEEDS.length >= 10, 'Expected at least 10 seeds including 4 trees');
+    assert.equal(SEEDS.filter((s) => s.isTree).length, 4, 'Expected 4 tree seeds yielding wood + fruit');
+    assert.ok(STATIC_ITEMS.mat_linh_moc && STATIC_ITEMS.mat_vay_long_ngu, 'Expected tree wood & dragon fish scale');
+    assert.equal(FISH_SPECIES.length, 16, 'Expected 16 fish species');
+    assert.equal(FISHING_SPOTS.length, 5, 'Expected 5 fishing spots');
+    assert.equal(FISHING_RODS.length, 5, 'Expected 5 fishing rods');
+
+    const landCheck = evaluateFishingLocation({
+      zone: 'open_world',
+      terrain: 'forest',
+      nearWaterPatchDist: 420,
+      nearestWaterDistM: 210,
+      nearestWaterLabel: '🌊 Hồ Câu Cá',
+    });
+    assert.equal(landCheck.canFish, false, 'Cannot fish on dry land');
+    assert.equal(landCheck.allowedSpotIds.length, 0, 'Dry land allows 0 fishing spots');
+    assert.ok(landCheck.reason?.includes('210m'), 'Dry land reason mentions distance to nearest lake');
+
+    const hubLakeCheck = evaluateFishingLocation({ zone: 'hub', terrain: 'water' });
+    assert.equal(hubLakeCheck.canFish, true, 'Can fish at Hub lake');
+    assert.deepEqual(hubLakeCheck.allowedSpotIds, ['spot_hub_lake']);
+
+    const swampCheck = evaluateFishingLocation({ zone: 'poison_swamp', terrain: 'swamp' });
+    assert.equal(swampCheck.canFish, true, 'Can fish at swamp water');
+    assert.ok(swampCheck.allowedSpotIds.includes('spot_swamp'));
+
+    const glacierCheck = evaluateFishingLocation({ zone: 'glacier', terrain: 'water' });
+    assert.equal(glacierCheck.canFish, true, 'Can fish at glacier lake');
+    assert.ok(glacierCheck.allowedSpotIds.includes('spot_glacier'));
+
+    const oceanCheck = evaluateFishingLocation({ zone: 'deep_ocean', terrain: null });
+    assert.equal(oceanCheck.canFish, true, 'Can fish anywhere in deep_ocean');
+    assert.ok(oceanCheck.allowedSpotIds.includes('spot_ocean'));
+
+    const voidSeaCheck = evaluateFishingLocation({ zone: 'chaos_abyss', terrain: 'water' });
+    assert.equal(voidSeaCheck.canFish, true, 'Can fish at chaos_abyss star lake');
+    assert.ok(voidSeaCheck.allowedSpotIds.includes('spot_void_sea'));
+
+    const catchRes = rollFishingCatch({
+      spotId: 'spot_void_sea',
+      rodRank: 'SSS',
+      baitId: 'bait_golden',
+      luk: 40,
+      manualBonus: true,
+    });
+    assert.equal(catchRes.fishItem.category, 'fish', 'Caught item must be fish');
+    assert.ok((catchRes.fishItem.weightKg ?? 0) > 0, 'Caught fish must have positive weightKg');
+    assert.ok(getSystemOfficialPrice(catchRes.fishItem) > 0, 'System fixed price must be positive');
+
+    const beamWeapon = generateRandomEquipment({ level: 5, slot: 'weapon', weaponStyle: 'beam', rank: 'A' });
+    assert.equal(beamWeapon.weaponStyle, 'beam', 'Custom forged weapon must respect chosen weaponStyle');
+
+    // 2. Health check & Black Market endpoint
+    const healthRes = await fetch(`${base}/api/health`);
+    assert.equal(healthRes.status, 200);
+
+    const bmRes = await fetch(`${base}/api/market/black-market`);
+    assert.equal(bmRes.status, 200, 'Black Market endpoint must return 200');
+    const bmJson = (await bmRes.json()) as {
+      wantedCategories: string[];
+      hotMultiplier: number;
+      contrabandOffers: unknown[];
+    };
+    assert.ok(bmJson.wantedCategories.length >= 2, 'Black market must have >= 2 hot categories');
+    assert.ok(bmJson.hotMultiplier >= 1.7, 'Black market hotMultiplier must be >= 1.7');
+    assert.ok(bmJson.contrabandOffers.length >= 5, 'Black market must offer >= 5 contraband items');
+
+    // 3. Seeded characters & leaderboard
+    const lbRes = await fetch(`${base}/api/leaderboard`);
+    assert.equal(lbRes.status, 200);
+    const lb = (await lbRes.json()) as Array<{ name: string }>;
+    assert.ok(lb.length >= 6, 'Expected 6 seeded pioneer characters');
+
+    // 4. Account Register / Login / 3-Character Limit / Delete + Unique Name Check
+    const regRes = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tester_vg', password: 'secret123' }),
+    });
+    assert.equal(regRes.status, 201, 'Account registration must succeed');
+    const regJson = (await regRes.json()) as { token: string; user: { id: string; username: string }; maxCharacters: number };
+    assert.ok(regJson.token && regJson.maxCharacters === 3, 'Must return bearer token and maxCharacters=3');
+
+    const badLoginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tester_vg', password: 'wrong' }),
+    });
+    assert.equal(badLoginRes.status, 401, 'Wrong password must return 401');
+
+    const loginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'tester_vg', password: 'secret123' }),
+    });
+    assert.equal(loginRes.status, 200, 'Valid login must return 200');
+    const authToken = ((await loginRes.json()) as { token: string }).token;
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${authToken}`,
+    };
+
+    const checkTaken = await fetch(`${base}/api/characters/check-name?name=${encodeURIComponent('hàn   lập')}`);
+    const checkTakenJson = (await checkTaken.json()) as { available: boolean };
+    assert.equal(checkTakenJson.available, false, 'Seeded name Hàn Lập should be rejected');
+
+    const rollA = rollAllStatsWithCoins();
+    const talentsA = rollRandomTalents(3).map((t) => t.id);
+    const createARes = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: 'Lâm Phàm Test',
+        avatar: { cloakColor: '#2563eb', trimColor: '#f5b942', auraColor: '#22d3ee' },
+        coinRolls: rollA.rolls,
+        talents: talentsA,
+        systemId: 'hundred_crit',
+        originId: 'phe_sai',
+      }),
+    });
+    assert.equal(createARes.status, 201, 'Char A creation must succeed');
+    const charA = (await createARes.json()) as {
+      id: string;
+      gold: number;
+      name: string;
+      unspentStatPoints: number;
+      allocatedStats: Record<string, number>;
+      skillMastery: Record<string, unknown>;
+      inventory: Array<{ templateId: string }>;
+      story?: { originId: string; chapters: unknown[] };
+      profession?: { alchemyLevel: number };
+      survival?: { hunger: number; thirst: number };
+    };
+    assert.equal(charA.unspentStatPoints, 5, 'New character should start with 5 free stat points');
+    assert.ok(charA.allocatedStats && Object.keys(charA.allocatedStats).length === 8, 'Expected allocatedStats');
+    assert.ok(Object.keys(charA.skillMastery).length >= 4, 'Expected starter skillMastery entries');
+    assert.ok(charA.inventory.some((i) => i.templateId === 'chest_D'), 'Starter inventory should contain chest_D');
+    assert.ok(charA.inventory.some((i) => i.templateId === 'mat_ngo_dao'), 'Starter inventory should contain mat_ngo_dao');
+    assert.ok(charA.story?.chapters.length === 5 && charA.story.originId === 'phe_sai', 'Char A must have 5-chapter storyline');
+    assert.equal(charA.profession?.alchemyLevel, 1, 'Char A starts with Alchemy Lv.1');
+    assert.equal(charA.survival?.hunger, 100, 'Char A starts with full survival meter');
+
+    // Verify legacy state hydration
+    const legacy = { ...charA } as Record<string, unknown>;
+    delete legacy.allocatedStats;
+    delete legacy.skillMastery;
+    delete legacy.dungeonClears;
+    delete legacy.unspentStatPoints;
+    const hydrated = hydrateCharacterState(legacy as unknown as Parameters<typeof hydrateCharacterState>[0]);
+    assert.ok(hydrated.allocatedStats && hydrated.skillMastery && hydrated.dungeonClears);
+
+    // Duplicate name attempt (different casing & extra spaces)
+    const dupRes = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: '  lâm   phàm   test ',
+        avatar: { cloakColor: '#2563eb', trimColor: '#f5b942', auraColor: '#22d3ee' },
+        coinRolls: rollA.rolls,
+        talents: talentsA,
+        systemId: 'signin',
+      }),
+    });
+    assert.equal(dupRes.status, 409, 'Duplicate normalized name must return 409 Conflict');
+
+    // Char B creation (2/3)
+    const rollB = rollAllStatsWithCoins();
+    const createBRes = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: 'Sở Phong Test',
+        avatar: { cloakColor: '#dc2626', trimColor: '#f5b942', auraColor: '#a855f7' },
+        coinRolls: rollB.rolls,
+        talents: rollRandomTalents(3).map((t) => t.id),
+        systemId: 'devour',
+        originId: 'ma_ton_hau_due',
+      }),
+    });
+    assert.equal(createBRes.status, 201);
+    const charB = (await createBRes.json()) as { id: string; gold: number; name: string };
+
+    // Char C creation (3/3)
+    const rollC = rollAllStatsWithCoins();
+    const createCRes = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: 'Nhân Vật Thứ 3',
+        avatar: { cloakColor: '#059669', trimColor: '#f5b942', auraColor: '#34d399' },
+        coinRolls: rollC.rolls,
+        talents: rollRandomTalents(3).map((t) => t.id),
+        systemId: 'signin',
+        originId: 'duoc_dong',
+      }),
+    });
+    assert.equal(createCRes.status, 201, 'Char C (3/3) creation must succeed');
+    const charC = (await createCRes.json()) as { id: string };
+
+    // 4th character attempt must be blocked by 3-character limit!
+    const createDBlocked = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: 'Nhân Vật Thứ 4 Bị Chặn',
+        avatar: { cloakColor: '#059669', trimColor: '#f5b942', auraColor: '#34d399' },
+        coinRolls: rollC.rolls,
+        talents: rollRandomTalents(3).map((t) => t.id),
+        systemId: 'signin',
+      }),
+    });
+    assert.equal(createDBlocked.status, 400, 'Creating 4th character on same account must be rejected (400)');
+
+    // Check seeded daily event, NPCs/Quests/Life Artifacts
+    assert.equal(QUEST_NPCS.length, 6, '6 Quest NPCs defined');
+    assert.equal(GUILD_QUESTS.length, 18, '18 Guild Quests defined');
+    assert.ok(GUILD_QUESTS.some((q) => q.frequency === 'daily'));
+    assert.ok(GUILD_QUESTS.some((q) => q.frequency === 'monthly'));
+    assert.ok(GUILD_QUESTS.some((q) => q.frequency === 'one_time'));
+    assert.equal(LIFE_ARTIFACT_IDS.length, 6, '6 Protection/Revival Artifacts defined');
+    for (const artId of LIFE_ARTIFACT_IDS) {
+      const def = STATIC_ITEMS[artId];
+      assert.ok(def && (def.effect?.nearDeathTriggerPct || def.effect?.reviveHpPct), `Artifact ${artId} valid`);
+    }
+
+    // Delete Char C, then verify new 3rd character can be created!
+    const delCRes = await fetch(`${base}/api/characters/${charC.id}`, {
+      method: 'DELETE',
+      headers: authHeaders,
+    });
+    assert.equal(delCRes.status, 200, 'Deleting own character must succeed');
+
+    const createDAllowed = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        name: 'Nhân Vật Thay Thế',
+        avatar: { cloakColor: '#7c3aed', trimColor: '#f5b942', auraColor: '#a855f7' },
+        coinRolls: rollC.rolls,
+        talents: rollRandomTalents(3).map((t) => t.id),
+        systemId: 'gacha',
+        originId: 'doa_tien',
+      }),
+    });
+    assert.equal(createDAllowed.status, 201, 'Creating replacement character after deletion must succeed');
+
+    // 5. Atomic Online Market Flow + Mailbox Claim
+    const listItem = createStaticItem('pot_dai_hoan', 1);
+    const createListRes = await fetch(`${base}/api/market/listings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sellerId: charA.id,
+        listingType: 'item',
+        payload: listItem,
+        price: 100,
+      }),
+    });
+    assert.equal(createListRes.status, 201);
+    const { id: listingId } = (await createListRes.json()) as { id: string };
+
+    const buyRes = await fetch(`${base}/api/market/listings/${listingId}/buy`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ buyerId: charB.id }),
+    });
+    assert.equal(buyRes.status, 200);
+    const buyJson = (await buyRes.json()) as { gold: number; item: unknown };
+    assert.equal(buyJson.gold, charB.gold - 100, 'Buyer gold must decrease by listing price');
+    assert.ok(buyJson.item, 'Buyer must receive purchased item');
+
+    // Double buy must fail with 409
+    const doubleBuyRes = await fetch(`${base}/api/market/listings/${listingId}/buy`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ buyerId: charB.id }),
+    });
+    assert.equal(doubleBuyRes.status, 409, 'Double purchase must be prevented');
+
+    // Seller claims mailbox proceeds
+    const claimRes = await fetch(`${base}/api/market/mailbox/${charA.id}/claim`, { method: 'POST' });
+    assert.equal(claimRes.status, 200);
+    const claimJson = (await claimRes.json()) as { goldAdded: number; gold: number };
+    assert.equal(claimJson.goldAdded, 95, 'Seller receives 95% proceeds');
+    assert.equal(claimJson.gold, charA.gold + 95);
+
+    // 6. WebSocket Auth + Live PvP Match + Hit + End
+    const wsA = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const wsB = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+
+    await Promise.all([
+      new Promise<void>((res) => wsA.on('open', () => res())),
+      new Promise<void>((res) => wsB.on('open', () => res())),
+    ]);
+
+    let pvpRoomId = '';
+    let pvpEnded = false;
+
+    const waitPvp = new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('WS PvP timeout')), 5000);
+      wsA.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString()) as { type: string; roomId?: string; winnerId?: string };
+        if (msg.type === 'pvp:start' && msg.roomId) {
+          pvpRoomId = msg.roomId;
+          wsA.send(JSON.stringify({ type: 'pvp:hit', roomId: pvpRoomId, damage: 2500 }));
+        }
+        if (msg.type === 'pvp:end') {
+          pvpEnded = true;
+          assert.equal(msg.winnerId, charA.id);
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+    });
+
+    wsA.send(JSON.stringify({ type: 'auth', charId: charA.id }));
+    wsB.send(JSON.stringify({ type: 'auth', charId: charB.id }));
+
+    await new Promise((r) => setTimeout(r, 100));
+    wsA.send(JSON.stringify({ type: 'pvp:queue' }));
+    wsB.send(JSON.stringify({ type: 'pvp:queue' }));
+
+    await waitPvp;
+    assert.ok(pvpEnded, 'Live PvP duel completed via WebSocket');
+
+    wsA.close();
+    wsB.close();
+
+    // 7. Races, Entry Gates, 71 Skills, 25-Node Skill Tree & Admin Mode
+    assert.equal(RACE_ORDER.length, 70, '70 distinct races defined (10 per tier F..SSS)');
+    assert.equal(PASS_ITEMS.length, 7, '7 regional pass items defined');
+    assert.equal(SKILLS.length, 71, '71 skills (58 base + 8 expanded racial + 5 Tier F) defined');
+    assert.equal(SKILL_TREE_BRANCH_ORDER.length, 5, '5 skill tree branches defined');
+    assert.equal(SKILL_TREE_NODES.length, 25, '25 skill tree nodes defined');
+    for (const beh of [
+      'orbit_blades',
+      'chain_lightning',
+      'black_hole',
+      'meteor_rain',
+      'boomerang',
+      'time_freeze',
+      'blood_nova',
+    ] as const) {
+      assert.ok(SKILLS.some((s) => s.behavior === beh), `Behavior ${beh} must exist in SKILLS`);
+    }
+
+    const humanNoPass = { raceId: 'human' as const, inventory: [], unlockedSkills: [] };
+    assert.equal(checkZoneAccess(humanNoPass, 'demon_realm').allowed, false, 'Human without pass/skill blocked from demon_realm');
+    assert.equal(checkZoneAccess({ ...humanNoPass, raceId: 'demon' }, 'demon_realm').matchedBy, 'native_race', 'Demon native allowed');
+    assert.equal(
+      checkZoneAccess({ ...humanNoPass, inventory: [createStaticItem('pass_demon_seal', 1)] }, 'demon_realm').matchedBy,
+      'pass_item',
+      'Pass item allows entry'
+    );
+    assert.equal(
+      checkZoneAccess({ ...humanNoPass, unlockedSkills: ['huyet_sat_cuong_no'] }, 'demon_realm').matchedBy,
+      'skill',
+      'Special skill allows entry'
+    );
+    assert.equal(checkZoneAccess(humanNoPass, 'demon_realm', true).matchedBy, 'admin', 'Admin bypass allows entry');
+
+    // Admin login & manual stat character creation
+    const adminLoginRes = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'admin123' }),
+    });
+    assert.equal(adminLoginRes.status, 200, 'Seeded admin account login succeeds');
+    const adminAuth = (await adminLoginRes.json()) as {
+      token: string;
+      user: { role: string; username: string };
+      maxCharacters: number;
+    };
+    assert.equal(adminAuth.user.role, 'admin', 'Admin role returned');
+    assert.equal(adminAuth.maxCharacters, 20, 'Admin maxCharacters is 20');
+
+    const adminCreateRes = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminAuth.token}`,
+      },
+      body: JSON.stringify({
+        name: 'Admin Đế Tôn Test',
+        avatar: { cloakColor: '#f59e0b', trimColor: '#f5b942', auraColor: '#f43f5e' },
+        raceId: 'ancient_god',
+        systemId: 'genesis_judgment' in RACES ? 'signin' : 'world_creator',
+        talents: ['thien_dao_chan_truyen'],
+        manualBaseStats: { atk: 250, def: 200, int: 250, agi: 180, vit: 220, luk: 150, spi: 240, cha: 190 },
+      }),
+    });
+    assert.equal(adminCreateRes.status, 201, 'Admin manual stat character creation without coinRolls must succeed');
+    const adminChar = (await adminCreateRes.json()) as Record<string, unknown> & {
+      id: string;
+      raceId: string;
+      skillPoints: number;
+      baseStats: { atk: number };
+      unlockedSkills: string[];
+      gold: number;
+    };
+    assert.equal(adminChar.raceId, 'ancient_god');
+    assert.equal(adminChar.skillPoints, 3);
+    assert.equal(adminChar.baseStats.atk, 250);
+    assert.ok(adminChar.unlockedSkills.includes(RACES.ancient_god.signatureSkillId));
+
+    // 8. Daily World Relic Event + Claim + Double Claim Conflict + Admin Trigger
+    const evtRes = await fetch(`${base}/api/world-events/current`);
+    assert.equal(evtRes.status, 200);
+    const evtData = (await evtRes.json()) as { current: { id: string; relicName: string } };
+    assert.ok(evtData.current?.id, 'Auto-generated daily world event exists');
+
+    const claim1 = await fetch(`${base}/api/world-events/claim`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ eventId: evtData.current.id, charId: charA.id }),
+    });
+    assert.equal(claim1.status, 200, 'First world event claim succeeds');
+
+    const claim2 = await fetch(`${base}/api/world-events/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminAuth.token}` },
+      body: JSON.stringify({ eventId: evtData.current.id, charId: adminChar.id }),
+    });
+    assert.equal(claim2.status, 409, 'Second claim on same event returns 409');
+
+    const adminEvtRes = await fetch(`${base}/api/world-events/admin/trigger`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminAuth.token}` },
+    });
+    assert.equal(adminEvtRes.status, 201, 'Admin trigger world event succeeds');
+
+    // 9. Guilds, Autonomous & Player Cities, Custom Roles & City Market + Tax
+    const citiesPreRes = await fetch(`${base}/api/social/cities`);
+    assert.equal(citiesPreRes.status, 200);
+    const citiesPre = (await citiesPreRes.json()) as Array<{ isAutonomous: boolean }>;
+    assert.ok(citiesPre.some((c) => c.isAutonomous), 'Autonomous NPC cities operate out of the box');
+
+    // Fund adminChar & charA gold so both can create/upgrade/buy
+    const adminHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${adminAuth.token}` };
+    const fundAdmin = await fetch(`${base}/api/characters/${adminChar.id}/state`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({ ...adminChar, gold: 3000 }),
+    });
+    assert.equal(fundAdmin.status, 200);
+
+    const guildRes = await fetch(`${base}/api/social/guilds`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        charId: adminChar.id,
+        name: 'Thiên Đạo Tông Test',
+        kind: 'sect',
+        leaderTitle: 'Đại Tông Chủ',
+      }),
+    });
+    assert.equal(guildRes.status, 201, 'Player guild creation succeeds');
+    const guildBody = (await guildRes.json()) as { guild: { id: string } };
+
+    const roleRes = await fetch(`${base}/api/social/guilds/${guildBody.guild.id}/role`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        actorCharId: adminChar.id,
+        targetCharId: adminChar.id,
+        roleKey: 'leader',
+        customTitle: 'Thái Thượng Hoàng',
+      }),
+    });
+    assert.equal(roleRes.status, 200, 'Assigning custom guild role succeeds');
+
+    const donateRes = await fetch(`${base}/api/social/guilds/${guildBody.guild.id}/donate`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ charId: adminChar.id, amount: 500 }),
+    });
+    assert.equal(donateRes.status, 200, 'Guild donate succeeds');
+
+    const cityCreateRes = await fetch(`${base}/api/social/cities`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        charId: adminChar.id,
+        name: 'Vô Cực Đế Thành',
+        marketName: 'Vô Cực Thương Hội',
+        zone: 'open_world',
+        guildId: guildBody.guild.id,
+      }),
+    });
+    assert.equal(cityCreateRes.status, 201, 'Player city creation succeeds');
+    const createdCity = (await cityCreateRes.json()) as { city: { id: string; isAutonomous: boolean } };
+    assert.equal(createdCity.city.isAutonomous, false);
+
+    const upgRes = await fetch(`${base}/api/social/cities/${createdCity.city.id}/upgrade`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ charId: adminChar.id, building: 'market' }),
+    });
+    assert.equal(upgRes.status, 200, 'City building upgrade succeeds');
+
+    const listRes = await fetch(`${base}/api/social/cities/${createdCity.city.id}/market/list`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        charId: adminChar.id,
+        item: createStaticItem('art_substitute_talisman', 1),
+        price: 100,
+      }),
+    });
+    assert.equal(listRes.status, 201, 'City market listing succeeds');
+    const listedItem = (await listRes.json()) as { id: string };
+
+    const buyCityRes = await fetch(`${base}/api/social/cities/${createdCity.city.id}/market/buy`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ listingId: listedItem.id, buyerCharId: charA.id }),
+    });
+    assert.equal(buyCityRes.status, 200, 'Buying from player city market succeeds');
+    const buyCityBody = (await buyCityRes.json()) as { taxGold: number; item: { templateId: string } };
+    assert.ok(buyCityBody.taxGold > 0, 'City tax collected');
+    assert.equal(buyCityBody.item.templateId, 'art_substitute_talisman');
+
+    // 10. 1-Life Permadeath persistence & Admin Revive
+    const deadSaveRes = await fetch(`${base}/api/characters/${adminChar.id}/state`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({ ...adminChar, isDead: true, deathCause: 'Test Boss', hp: 0 }),
+    });
+    assert.equal(deadSaveRes.status, 200);
+
+    const listAfterDead = (await (await fetch(`${base}/api/characters`, { headers: adminHeaders })).json()) as Array<{
+      id: string;
+      isDead?: boolean;
+    }>;
+    assert.equal(listAfterDead.find((c) => c.id === adminChar.id)?.isDead, true, 'Permadeath persisted');
+
+    const reviveRes = await fetch(`${base}/api/characters/${adminChar.id}/admin-revive`, {
+      method: 'POST',
+      headers: adminHeaders,
+    });
+    assert.equal(reviveRes.status, 200, 'Admin revive succeeds');
+    const revivedBody = (await reviveRes.json()) as { character: { isDead?: boolean } };
+    assert.equal(revivedBody.character.isDead, false, 'Admin revive clears isDead');
+
+    // 11. Hotkeys, Shared World Boss, Tombstones & Legacy, Parties, City Takeover & Full Leaderboard
+    assert.equal(HOTKEY_GROUPS.length, 3, 'Hotkey groups has 3 categories');
+
+    const wbCurrentRes = await fetch(`${base}/api/world-boss/current`);
+    assert.equal(wbCurrentRes.status, 200, 'Current world boss endpoint returns 200');
+    const wbCurrent = (await wbCurrentRes.json()) as { id: string; hp: number; maxHp: number };
+    assert.ok(wbCurrent.id && wbCurrent.hp > 0, 'World boss starts alive');
+
+    const wbHitRes = await fetch(`${base}/api/world-boss/hit`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ charId: adminChar.id, damage: 250 }),
+    });
+    assert.equal(wbHitRes.status, 200, 'Hitting world boss succeeds');
+    const wbHitBody = (await wbHitRes.json()) as { boss: { hp: number; maxHp: number } };
+    assert.ok(wbHitBody.boss.hp < wbHitBody.boss.maxHp, 'World boss HP decreased');
+
+    const wbSpawnRes = await fetch(`${base}/api/world-boss/admin/spawn`, {
+      method: 'POST',
+      headers: adminHeaders,
+    });
+    assert.ok(wbSpawnRes.status === 200 || wbSpawnRes.status === 201, 'Admin spawn world boss succeeds');
+    const wbSpawned = (await wbSpawnRes.json()) as { id: string; hp: number };
+    assert.ok(wbSpawned.id && wbSpawned.hp > 0, 'Spawned world boss valid');
+
+    const tombCreateRes = await fetch(`${base}/api/social/tombstones`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({
+        charId: charA.id,
+        charName: charA.name,
+        level: 1,
+        advRank: 'E',
+        deathCause: 'Smoke Test Abyss',
+        zone: 'open_world',
+        x: 750,
+        y: 820,
+        gold: 150,
+        lootItem: createStaticItem('art_substitute_talisman', 1),
+      }),
+    });
+    assert.equal(tombCreateRes.status, 201, 'Creating permadeath tombstone succeeds');
+    const tombCreated = (await tombCreateRes.json()) as { id: string };
+
+    const tombListRes = await fetch(`${base}/api/social/tombstones`, { headers: authHeaders });
+    assert.equal(tombListRes.status, 200);
+    const tombListBody = (await tombListRes.json()) as {
+      tombstones: Array<{ id: string }>;
+      userLegacyBonusPct: number;
+    };
+    assert.ok(tombListBody.tombstones.some((t) => t.id === tombCreated.id), 'Tombstone visible in list');
+    assert.ok(tombListBody.userLegacyBonusPct > 0, 'User legacy bonus pct > 0 after tomb');
+
+    const tombRespectsRes = await fetch(`${base}/api/social/tombstones/${tombCreated.id}/respects`, {
+      method: 'POST',
+      headers: authHeaders,
+    });
+    assert.equal(tombRespectsRes.status, 200);
+    const tombRespectsBody = (await tombRespectsRes.json()) as { respectsCount: number };
+    assert.ok(tombRespectsBody.respectsCount >= 1, 'Tombstone respects incremented');
+
+    const tombLootRes = await fetch(`${base}/api/social/tombstones/${tombCreated.id}/loot`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ charId: adminChar.id }),
+    });
+    assert.equal(tombLootRes.status, 200);
+    const tombLootBody = (await tombLootRes.json()) as { ok: boolean; goldGain: number };
+    assert.equal(tombLootBody.ok, true, 'Looting tombstone succeeds');
+
+    const partyCreateRes = await fetch(`${base}/api/social/parties`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        charId: adminChar.id,
+        name: 'Tổ Đội Smoke Test',
+        level: adminChar.level,
+        powerScore: 999,
+      }),
+    });
+    assert.equal(partyCreateRes.status, 201, 'Party creation succeeds');
+    const partyCreated = (await partyCreateRes.json()) as { id: string; members: Array<{ charId: string }> };
+
+    const partyJoinRes = await fetch(`${base}/api/social/parties/${partyCreated.id}/join`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ charId: charA.id, level: 1, powerScore: 500 }),
+    });
+    assert.equal(partyJoinRes.status, 200, 'Joining party succeeds');
+    const partyJoined = (await partyJoinRes.json()) as { members: Array<{ charId: string }> };
+    assert.equal(partyJoined.members.length, 2, 'Party now has 2 members');
+
+    const partyLeaveARes = await fetch(`${base}/api/social/parties/${partyCreated.id}/leave`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ charId: charA.id }),
+    });
+    assert.equal(partyLeaveARes.status, 200, 'Member leaving party succeeds');
+
+    const partyLeaveAdminRes = await fetch(`${base}/api/social/parties/${partyCreated.id}/leave`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ charId: adminChar.id }),
+    });
+    assert.equal(partyLeaveAdminRes.status, 200, 'Leader leaving disbands party');
+
+    const fundTakeoverRes = await fetch(`${base}/api/characters/${adminChar.id}/state`, {
+      method: 'PUT',
+      headers: adminHeaders,
+      body: JSON.stringify({ ...revivedBody.character, gold: 2500 }),
+    });
+    assert.equal(fundTakeoverRes.status, 200);
+
+    const takeoverRes = await fetch(`${base}/api/social/cities/city_auto_nhan/takeover`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ charId: adminChar.id, guildId: guildBody.guild.id }),
+    });
+    assert.equal(takeoverRes.status, 200, 'Autonomous city takeover succeeds');
+    const takeoverBody = (await takeoverRes.json()) as { city: { isAutonomous: boolean } };
+    assert.equal(takeoverBody.city.isAutonomous, false, 'Taken over city is now player-owned');
+
+    const fullLbRes = await fetch(`${base}/api/leaderboard/full`);
+    assert.equal(fullLbRes.status, 200, 'Full leaderboard returns 200');
+    const fullLb = (await fullLbRes.json()) as {
+      power: unknown[];
+      adventurers: unknown[];
+      guilds: unknown[];
+      cities: unknown[];
+      fallen: unknown[];
+    };
+    assert.ok(Array.isArray(fullLb.power) && Array.isArray(fullLb.adventurers));
+    assert.ok(Array.isArray(fullLb.guilds) && Array.isArray(fullLb.cities));
+    assert.ok(Array.isArray(fullLb.fallen) && fullLb.fallen.length >= 1, 'Fallen hall contains tombstone');
+
+    // 12. Expanded Races (70), Origins (70), Talents (105) & Supreme SSS Builds
+    assert.ok(RACE_ORDER.length >= 70, 'At least 70 races supported');
+    assert.equal(RACES.primordial_chaos.isSupreme, true, 'primordial_chaos marked as supreme');
+    assert.ok(CHARACTER_ORIGINS.length >= 70, 'At least 70 origins supported');
+    assert.equal(ORIGIN_MAP.thien_dao_chi_tu.isSupreme, true, 'thien_dao_chi_tu marked as supreme');
+    assert.ok(TALENTS.length >= 105, 'At least 105 talents available');
+    assert.ok(
+      TALENTS.some((t) => t.id === 'hong_mong_dao_the' && t.isSupreme === true),
+      'hong_mong_dao_the supreme talent exists'
+    );
+
+    const normalChar = buildNewCharacterState({
+      id: 'smoke_normal_cmp',
+      name: 'Phàm Nhân Smoke',
+      avatar: { cloakColor: '#2563eb', trimColor: '#f5b942', auraColor: '#38bdf8' },
+      coinRolls: [],
+      talents: ['suc_trau'],
+      systemId: 'shipper',
+      raceId: 'human',
+      originId: 'phe_sai',
+    });
+    assert.ok(computeDerivedStats(normalChar).dashCooldown >= 1.5, 'Dash cooldown minimum >= 1.5s');
+    const supChar = buildNewCharacterState({
+      id: 'smoke_supreme_cmp',
+      name: 'Chí Tôn Smoke',
+      avatar: { cloakColor: '#d97706', trimColor: '#f5b942', auraColor: '#facc15' },
+      coinRolls: [],
+      talents: ['hong_mong_dao_the', 'thien_dao_chung_cuc', 'bat_diet_than_hoang'],
+      systemId: 'shipper',
+      raceId: 'primordial_chaos',
+      originId: 'thien_dao_chi_tu',
+    });
+
+    assert.equal(checkZoneAccess(supChar, 'chaos_abyss').allowed, true, 'Supreme race accesses chaos_abyss');
+    assert.equal(checkZoneAccess(supChar, 'heaven_realm').allowed, true, 'Supreme race accesses heaven_realm');
+    assert.ok(supChar.gold >= 2750, 'Supreme origin grants 2500+ bonus gold');
+    assert.ok(
+      supChar.inventory.some((i) => i.templateId === 'chest_SSS'),
+      'Supreme origin grants chest_SSS'
+    );
+    assert.ok(
+      supChar.inventory.some((i) => i.templateId === 'art_phoenix_feather'),
+      'Supreme origin grants art_phoenix_feather'
+    );
+    assert.ok(
+      computeDerivedStats(supChar).powerScore > computeDerivedStats(normalChar).powerScore * 2,
+      'Supreme race + origin + talents has >2x power score over normal build'
+    );
+
+    // 13. Gender/Age/Background Bio, Base-Stat Professions, Tutorial Quests, Hidden Quests & Titles
+    assert.ok(BACKGROUND_POOL.length >= 70, 'At least 70 character backgrounds defined');
+    assert.equal(PROFESSIONS.length, 6, 'Expected 6 base-stat professions');
+    assert.ok(TITLES.length >= 18, 'At least 18 equippable titles defined');
+    assert.equal(TUTORIAL_QUESTS.length, 8, 'Expected 8 beginner tutorial quests');
+    assert.equal(HIDDEN_QUESTS.length, 10, 'Expected 10 hidden quests');
+
+    const baseRoll = STAT_KEYS.map((stat) => ({
+      stat,
+      coins: Array(10).fill('yang') as Array<'yang'>,
+      total: 14,
+      supremeCount: 0,
+      darkCount: 0,
+    }));
+    const maleChar = buildNewCharacterState({
+      id: 'smoke_male_cmp',
+      name: 'Nam Nhân Test',
+      avatar: { cloakColor: '#2563eb', trimColor: '#f5b942', auraColor: '#38bdf8' },
+      coinRolls: baseRoll,
+      talents: [],
+      systemId: 'shipper',
+      raceId: 'human',
+      originId: 'phe_sai',
+      gender: 'male',
+      age: 24,
+      backgroundId: 'bg_border_guard',
+    });
+    const femaleChar = buildNewCharacterState({
+      id: 'smoke_female_cmp',
+      name: 'Nữ Hiệp Test',
+      avatar: { cloakColor: '#be185d', trimColor: '#f5b942', auraColor: '#f472b6' },
+      coinRolls: baseRoll,
+      talents: [],
+      systemId: 'shipper',
+      raceId: 'human',
+      originId: 'phe_sai',
+      gender: 'female',
+      age: 18,
+      backgroundId: 'bg_orphan_alley',
+    });
+
+    const mDerived = computeDerivedStats(maleChar);
+    const fDerived = computeDerivedStats(femaleChar);
+    assert.ok(mDerived.physAtk > fDerived.physAtk, 'Male has higher physical strength/ATK than Female');
+    assert.ok(fDerived.dodgeRate > mDerived.dodgeRate, 'Female has higher dexterity/dodge than Male');
+    assert.ok(maleChar.bio && maleChar.bio.age === 24 && maleChar.story?.prologue.includes('24 tuổi'), 'Bio & age woven into personal story');
+
+    const lowProfCheck = checkProfessionRequirement(normalChar, 'blacksmith');
+    assert.equal(lowProfCheck.ok, false, 'Low base stats cannot unlock blacksmith profession');
+    assert.ok(lowProfCheck.missing.length > 0, 'Missing stats listed clearly');
+
+    const richStatsChar = {
+      ...normalChar,
+      baseStats: { atk: 24, def: 20, int: 22, agi: 20, vit: 20, luk: 20, spi: 20, cha: 20 },
+    };
+    assert.equal(checkProfessionRequirement(richStatsChar, 'blacksmith').ok, true, 'High base stats unlock blacksmith');
+    assert.equal(checkProfessionRequirement(richStatsChar, 'alchemist').ok, true, 'High base stats unlock alchemist');
+
+    const basePow = computeDerivedStats(richStatsChar).powerScore;
+    const titledChar = {
+      ...richStatsChar,
+      unlockedTitleIds: ['title_hong_mong_chi_chu'],
+      activeTitleId: 'title_hong_mong_chi_chu',
+    };
+    assert.ok(
+      computeDerivedStats(titledChar).powerScore > basePow,
+      'Equipping title increases power score & stats'
+    );
+
+    const femaleCreateRes = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({
+        name: 'Tân Thủ Nữ Tử',
+        coinRolls: baseRoll,
+        talents: ['suc_trau'],
+        systemId: 'shipper',
+        raceId: 'spirit_elf',
+        originId: 'tho_san',
+        gender: 'female',
+        age: 19,
+        backgroundId: 'bg_herb_village',
+      }),
+    });
+    assert.equal(femaleCreateRes.status, 201, 'POST /api/characters persists gender, age & background');
+    const femaleCreated = (await femaleCreateRes.json()) as { bio?: { gender: string; age: number; backgroundId: string } };
+    assert.equal(femaleCreated.bio?.gender, 'female');
+    assert.equal(femaleCreated.bio?.age, 19);
+    assert.equal(femaleCreated.bio?.backgroundId, 'bg_herb_village');
+
+    // 14. Tier F ("Phe Vat"), Large Multi-Tier Expansion (>= 10 per Tier F..SSS) & Statistical Report
+    assert.equal(new Set(RACE_ORDER).size, RACE_ORDER.length, 'No duplicate Race IDs');
+    assert.equal(new Set(CHARACTER_ORIGINS.map((o) => o.id)).size, CHARACTER_ORIGINS.length, 'No duplicate Origin IDs');
+    assert.equal(new Set(BACKGROUND_POOL.map((b) => b.id)).size, BACKGROUND_POOL.length, 'No duplicate Background IDs');
+    assert.equal(new Set(TALENTS.map((t) => t.id)).size, TALENTS.length, 'No duplicate Talent IDs');
+    assert.equal(new Set(SYSTEMS.map((s) => s.id)).size, SYSTEMS.length, 'No duplicate System IDs');
+
+    for (const rid of RACE_ORDER) {
+      const r = RACES[rid];
+      assert.ok(SKILL_MAP[r.signatureSkillId], `Race ${rid} has valid signatureSkillId`);
+      for (const hz of r.homeZones) {
+        assert.ok(ZONES[hz], `Race ${rid} has valid homeZone ${hz}`);
+      }
+    }
+    for (const sys of SYSTEMS) {
+      assert.ok(SKILL_MAP[sys.signatureSkillId], `System ${sys.id} has valid signatureSkillId`);
+    }
+    for (const org of CHARACTER_ORIGINS) {
+      assert.ok(STATIC_ITEMS[org.starterItemId], `Origin ${org.id} has valid starterItemId`);
+      for (const ex of org.extraStarterItems ?? []) {
+        assert.ok(STATIC_ITEMS[ex.id], `Origin ${org.id} has valid extraStarterItem ${ex.id}`);
+      }
+    }
+
+    const reports = getAllRngTierReports();
+    assert.equal(reports.length, 5, 'Expected 5 RNG statistical category reports');
+    for (const rep of reports) {
+      const pctSum = rep.tiers.reduce((s, t) => s + t.tierPct, 0);
+      assert.ok(Math.abs(pctSum - 100) < 0.05, `${rep.id} tier probabilities sum to 100% (${pctSum})`);
+      assert.ok(rep.flawedCount >= 10, `${rep.id} must have at least 10 Tier F items`);
+      for (const t of rep.tiers) {
+        assert.ok(t.count >= 10, `${rep.id} tier ${t.rank} must have >= 10 items (got ${t.count})`);
+      }
+      const pcts = rep.tiers.map((t) => t.tierPct);
+      for (let i = 0; i < pcts.length - 1; i++) {
+        assert.ok(pcts[i] > pcts[i + 1], `${rep.id} strictly decreases from F to SSS (${pcts.join(' > ')})`);
+      }
+      const sss = rep.tiers.find((t) => t.rank === 'SSS')!;
+      const sRank = rep.tiers.find((t) => t.rank === 'S')!;
+      assert.ok(sss.tierPct <= 0.6, `${rep.id} SSS rate <= 0.6%`);
+      assert.ok(sRank.tierPct <= 3.0, `${rep.id} S rate <= 3.0%`);
+    }
+    const coinSum = getCoinFlipStats().reduce((s, c) => s + c.pct, 0);
+    assert.equal(coinSum, 100, 'Coin face probabilities sum to 100%');
+
+    // Expanded SSS + passiveBonuses system build must apply all bonuses cleanly
+    const expandedSupremeChar = buildNewCharacterState({
+      id: 'smoke_exp_sss',
+      name: 'Hỗn Nguyên Chí Tôn Smoke',
+      avatar: { cloakColor: '#d97706', trimColor: '#f5b942', auraColor: '#fde047' },
+      coinRolls: baseRoll,
+      talents: ['hon_don_nguyen_thuy_the', 'cuu_thien_kiem_de_ban_nguyen', 'chu_thien_khi_van_doc_ton'],
+      systemId: 'infinite_primordial_evo',
+      raceId: 'spacetime_origin_kin',
+      originId: 'hon_don_sang_the_gia',
+      gender: 'male',
+      age: 22,
+      backgroundId: 'bg_hongmong_fruit_heir',
+    });
+    const expSupDerived = computeDerivedStats(expandedSupremeChar);
+    assert.ok(expSupDerived.powerScore > computeDerivedStats(normalChar).powerScore * 2.5, 'Expanded SSS build applies passiveBonuses & supreme stats');
+
+    // Monte Carlo sanity check across 2000 rolls per pool
+    let raceF = 0;
+    let raceHigh = 0;
+    let originF = 0;
+    let originHigh = 0;
+    let bgF = 0;
+    let bgHigh = 0;
+    let sysF = 0;
+    let sysHigh = 0;
+    let talF = 0;
+    let talHigh = 0;
+    for (let i = 0; i < 2000; i++) {
+      const rr = RACES[rollRandomRace()].rank;
+      if (rr === 'F') raceF++;
+      if (rr === 'S' || rr === 'SSS') raceHigh++;
+
+      const or = rollRandomOrigin().rank;
+      if (or === 'F') originF++;
+      if (or === 'S' || or === 'SSS') originHigh++;
+
+      const br = rollRandomBackground().rank;
+      if (br === 'F') bgF++;
+      if (br === 'S' || br === 'SSS') bgHigh++;
+
+      const sr = rollRandomSystem().rank;
+      if (sr === 'F') sysF++;
+      if (sr === 'S' || sr === 'SSS') sysHigh++;
+
+      const tals = rollRandomTalents(3);
+      assert.equal(new Set(tals.map((t) => t.id)).size, 3, 'rollRandomTalents(3) produces 3 unique talents');
+      for (const t of tals) {
+        const rk = getTalentRank(t);
+        if (rk === 'F') talF++;
+        if (rk === 'S' || rk === 'SSS') talHigh++;
+      }
+    }
+    assert.ok(raceF > raceHigh * 5, `Race F rolls (${raceF}) vastly exceed S+SSS (${raceHigh})`);
+    assert.ok(originF > originHigh * 5, `Origin F rolls (${originF}) vastly exceed S+SSS (${originHigh})`);
+    assert.ok(bgF > bgHigh * 5, `Background F rolls (${bgF}) vastly exceed S+SSS (${bgHigh})`);
+    assert.ok(sysF > sysHigh * 5, `System F rolls (${sysF}) vastly exceed S+SSS (${sysHigh})`);
+    assert.ok(talF > talHigh * 5, `Talent F rolls (${talF}) vastly exceed S+SSS (${talHigh})`);
+
+    // Worst-case full Tier F "Phe Vat" build must remain playable & finite
+    const fullFlawedChar = buildNewCharacterState({
+      id: 'smoke_full_flawed',
+      name: 'Phế Vật Toàn Tập',
+      avatar: { cloakColor: '#64748b', trimColor: '#94a3b8', auraColor: '#94a3b8' },
+      coinRolls: STAT_KEYS.map((stat) => ({
+        stat,
+        coins: Array(10).fill('yin') as Array<'yin'>,
+        total: 6,
+        supremeCount: 0,
+        darkCount: 0,
+      })),
+      talents: ['kinh_mach_tac_nghen', 'tay_run_cam_kiem', 'the_chat_giay_mong'],
+      systemId: 'procrastinator',
+      raceId: 'mortal_cripple',
+      originId: 'an_may_dau_duong',
+      gender: 'female',
+      age: 16,
+      backgroundId: 'bg_bedridden_sick',
+    });
+    const flawedDerived = computeDerivedStats(fullFlawedChar);
+    assert.ok(Number.isFinite(flawedDerived.maxHp) && flawedDerived.maxHp >= 60, 'Full Tier F maxHp stays above floor');
+    assert.ok(Number.isFinite(flawedDerived.physAtk) && flawedDerived.physAtk >= 6, 'Full Tier F physAtk stays above floor');
+    assert.ok(Number.isFinite(flawedDerived.hpRegen) && flawedDerived.hpRegen > 0, 'Full Tier F hpRegen stays positive');
+    assert.ok(Number.isFinite(flawedDerived.mpRegen) && flawedDerived.mpRegen > 0, 'Full Tier F mpRegen stays positive');
+
+    // 15. Life-skill Capability Gating (Fishing, Forging, Alchemy, Farming, Pets)
+    const neutralChar = buildNewCharacterState({
+      id: 'smoke_neutral_cap',
+      name: 'Kiếm Tu Thuần Túy',
+      avatar: { cloakColor: '#3b82f6', trimColor: '#fbbf24', auraColor: '#38bdf8' },
+      coinRolls: baseRoll,
+      talents: ['suc_trau'],
+      systemId: 'sword_spirit',
+      raceId: 'human',
+      originId: 'an_may_dau_duong',
+      gender: 'male',
+      age: 20,
+      backgroundId: 'bg_orphan_alley',
+    });
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_fishing_rod'), 'Neutral char does not start with fishing rod');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_smith_hammer'), 'Neutral char does not start with smith hammer');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_alchemy_cauldron'), 'Neutral char does not start with alchemy cauldron');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_farm_hoe'), 'Neutral char does not start with farm hoe');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'orb_basic'), 'Neutral char does not start with capture orbs');
+
+    const neutralCaps = getCharacterCapabilities(neutralChar);
+    assert.equal(neutralCaps.fishing.unlocked, false);
+    assert.equal(neutralCaps.forging.unlocked, false);
+    assert.equal(neutralCaps.alchemy.unlocked, false);
+    assert.equal(neutralCaps.farming.unlocked, false);
+    assert.equal(neutralCaps.pets.unlocked, false);
+    assert.equal(neutralCaps.appraisal.unlocked, false);
+    assert.equal(canAccessModal(neutralChar, 'fishing').allowed, false);
+    assert.equal(canAccessModal(neutralChar, 'craft').allowed, false);
+    assert.equal(canAccessModal(neutralChar, 'farm').allowed, false);
+    assert.equal(canAccessModal(neutralChar, 'pets').allowed, false);
+    assert.equal(canAccessModal(neutralChar, 'market').allowed, true);
+
+    const appraisalBookChar = {
+      ...neutralChar,
+      inventory: [...neutralChar.inventory, createStaticItem('book_appraisal', 1)],
+    };
+    assert.equal(getCharacterCapabilities(appraisalBookChar).appraisal.unlocked, true);
+
+    const rodChar = {
+      ...neutralChar,
+      inventory: [...neutralChar.inventory, createStaticItem('tool_fishing_rod', 1)],
+    };
+    assert.equal(getCharacterCapabilities(rodChar).fishing.unlocked, true);
+    assert.equal(canAccessModal(rodChar, 'fishing').allowed, true);
+    assert.equal(getCharacterCapabilities(rodChar).forging.unlocked, false);
+
+    const smithChar = { ...neutralChar, talents: ['tay_vang_ren_do'] };
+    assert.equal(getCharacterCapabilities(smithChar).forging.unlocked, true);
+    assert.equal(canAccessModal(smithChar, 'craft').allowed, true);
+    assert.equal(getCharacterCapabilities(smithChar).alchemy.unlocked, false);
+
+    const farmerChar = { ...neutralChar, unlockedProfessions: ['botanist' as const] };
+    assert.equal(getCharacterCapabilities(farmerChar).farming.unlocked, true);
+    assert.equal(canAccessModal(farmerChar, 'farm').allowed, true);
+
+    const anglerStartChar = buildNewCharacterState({
+      id: 'smoke_angler_cap',
+      name: 'Ngư Ông Bản Mệnh',
+      avatar: { cloakColor: '#0284c7', trimColor: '#38bdf8', auraColor: '#22d3ee' },
+      coinRolls: baseRoll,
+      talents: ['suc_trau'],
+      systemId: 'river_angler_sys',
+      raceId: 'human',
+      originId: 'an_may_dau_duong',
+      gender: 'male',
+      age: 24,
+      backgroundId: 'bg_orphan_alley',
+    });
+    assert.ok(anglerStartChar.inventory.some((i) => i.templateId === 'tool_fishing_rod'), 'Angler system starts with fishing rod');
+    assert.equal(getCharacterCapabilities(anglerStartChar).fishing.unlocked, true);
+    assert.equal(canAccessModal(neutralChar, 'fishing', true).allowed, true, 'Admin God Mode bypass unlocks all modals');
+
+    console.log('[SMOKE] ALL CHECKS PASSED SUCCESSFULLY!');
+  } finally {
+    await srv.stop();
+    for (const ext of ['', '-wal', '-shm']) {
+      if (fs.existsSync(tempDb + ext)) fs.unlinkSync(tempDb + ext);
+    }
+  }
+}
+
+runSmokeTest().catch((err) => {
+  console.error('[SMOKE FAILED]', err);
+  process.exit(1);
+});

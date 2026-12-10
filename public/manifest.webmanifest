@@ -1,0 +1,18 @@
+{
+  "name": "Vạn Giới Hệ Thống — Đa Vũ Trụ 3D",
+  "short_name": "Vạn Giới 3D",
+  "description": "Game hành động tu tiên 3D góc nhìn isometric đa vũ trụ, chế tạo, bang hội & PvP realtime.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#12110f",
+  "theme_color": "#12110f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: van-gioi-he-thong
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3001"
+      - key: DB_PATH
+        value: /data/vangioi.db

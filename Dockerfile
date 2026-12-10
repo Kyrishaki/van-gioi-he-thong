@@ -9,7 +9,6 @@ COPY . .
 RUN npm run build
 
 RUN mkdir -p /data
-VOLUME ["/data"]
 
 ENV NODE_ENV=production
 ENV PORT=3001

@@ -17,6 +17,12 @@ import { TITLE_MAP } from './titles';
 
 export const STAT_KEYS: StatKey[] = ['atk', 'def', 'int', 'agi', 'vit', 'luk', 'spi', 'cha'];
 
+export const INITIAL_EXP_TO_NEXT = 360;
+
+export function computeNextLevelExp(currentReq: number): number {
+  return Math.round(currentReq * 1.52 + 160);
+}
+
 export const STAT_META: Record<
   StatKey,
   {
@@ -739,23 +745,34 @@ export function computeDerivedStats(char: CharacterState, now = Date.now()): Der
     }
   }
 
-  // Survival penalties (hunger / thirst / chill)
+  // Survival penalties (hunger / thirst / chill) — bypassed by cheatNoHungerUntil
   const survival = char.survival;
+  const noHungerCheat = (sys.cheatNoHungerUntil ?? 0) > now;
   let starveZeroHpRegen = false;
-  if (survival) {
-    if (survival.hunger < 25) {
+  if (survival && !noHungerCheat) {
+    if (survival.hunger < 20) {
+      physAtkPct -= 0.38;
+      magAtkPct -= 0.38;
+      moveSpeedPct -= 0.22;
+      starveZeroHpRegen = true;
+      activeDebuffLabels.push('Đói lả kiệt quệ (-38% ATK, -22% Tốc, ngưng hồi HP)');
+    } else if (survival.hunger < 40) {
       physAtkPct -= 0.2;
       magAtkPct -= 0.2;
-      starveZeroHpRegen = true;
-      activeDebuffLabels.push('Đói lả (-20% ATK, ngưng hồi HP)');
+      moveSpeedPct -= 0.1;
+      activeDebuffLabels.push('Đói bụng (-20% ATK, -10% Tốc)');
     }
-    if (survival.thirst < 25) {
-      moveSpeedPct -= 0.15;
-      mpRegenMult *= 0.5;
-      activeDebuffLabels.push('Khát nước (-15% Tốc, -50% hồi MP)');
+    if (survival.thirst < 20) {
+      moveSpeedPct -= 0.32;
+      mpRegenMult *= 0.2;
+      activeDebuffLabels.push('Khát khô (-32% Tốc, -80% hồi MP)');
+    } else if (survival.thirst < 40) {
+      moveSpeedPct -= 0.16;
+      mpRegenMult *= 0.55;
+      activeDebuffLabels.push('Khát nước (-16% Tốc, -45% hồi MP)');
     }
     if (survival.ailments?.some((a) => a.kind === 'chill' && a.expiresAt > now)) {
-      moveSpeedPct -= 0.2;
+      moveSpeedPct -= 0.24;
     }
   }
 
@@ -763,27 +780,27 @@ export function computeDerivedStats(char: CharacterState, now = Date.now()): Der
     petPowerMult += totalStats.luk * 0.015;
   }
 
-  const maxHp = Math.max(60, Math.round((130 + char.level * 26 + totalStats.vit * 13 + flatHp) * Math.max(0.4, 1 + hpPct)));
-  const maxMp = Math.max(40, Math.round((70 + char.level * 12 + totalStats.spi * 8 + totalStats.int * 3 + flatMp) * Math.max(0.4, 1 + mpPct)));
-  const maxStamina = Math.round(100 + totalStats.vit * 2 + totalStats.agi * 1.5);
+  const maxHp = Math.max(60, Math.round((105 + char.level * 18 + totalStats.vit * 10.5 + flatHp) * Math.max(0.4, 1 + hpPct)));
+  const maxMp = Math.max(40, Math.round((65 + char.level * 11 + totalStats.spi * 7.5 + totalStats.int * 2.8 + flatMp) * Math.max(0.4, 1 + mpPct)));
+  const maxStamina = Math.round(95 + totalStats.vit * 1.8 + totalStats.agi * 1.3);
 
   const physAtk = Math.max(
-    6,
+    5,
     Math.round(
-      (14 +
-        char.level * 3.5 +
-        totalStats.atk * 2.4 +
+      (10 +
+        char.level * 3.0 +
+        totalStats.atk * 2.15 +
         totalStats.int * intToPhysAtk +
         totalStats.def * defToPhysAtk +
         buffAtk) *
-        Math.max(0.4, 1 + physAtkPct)
+        Math.max(0.35, 1 + physAtkPct)
     )
   );
   const magAtk = Math.max(
-    6,
-    Math.round((14 + char.level * 3.5 + totalStats.int * 2.5 + totalStats.spi * 0.8 + buffAtk) * Math.max(0.4, 1 + magAtkPct))
+    5,
+    Math.round((10 + char.level * 3.0 + totalStats.int * 2.25 + totalStats.spi * 0.75 + buffAtk) * Math.max(0.35, 1 + magAtkPct))
   );
-  const defense = Math.max(1, Math.round((5 + char.level * 1.5 + totalStats.def * 1.45 + buffDef) * Math.max(0.35, 1 + defPct)));
+  const defense = Math.max(1, Math.round((4 + char.level * 1.35 + totalStats.def * 1.35 + buffDef) * Math.max(0.35, 1 + defPct)));
 
   const moveSpeed = Math.round(Math.max(120, Math.min(460, (205 + totalStats.agi * 2.2 + bonusSpeed + buffSpeed) * Math.max(0.55, 1 + moveSpeedPct))));
   const attackSpeed = Number(Math.max(0.65, Math.min(3.2, 1 + totalStats.agi * 0.014 + atkSpeedBonus)).toFixed(2));

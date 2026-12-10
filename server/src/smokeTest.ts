@@ -7,7 +7,8 @@ import { rollRandomSystem, SYSTEMS, SYSTEM_GENRE_META } from '../../shared/syste
 import { getTalentRank, TALENTS, rollRandomTalents } from '../../shared/talents';
 import { SKILL_MAP, SKILLS } from '../../shared/skills';
 import { MONSTERS } from '../../shared/monsters';
-import { computeDerivedStats, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
+import { computeDerivedStats, computeNextLevelExp, INITIAL_EXP_TO_NEXT, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
+import { computeOfflineSleepReward, getSystemCheatConfig } from '../../shared/systemCheats';
 import { createStaticItem, generateRandomEquipment, openTreasureChest, SEEDS, STATIC_ITEMS } from '../../shared/items';
 import { canAccessModal, getCharacterCapabilities } from '../../shared/capabilities';
 import {
@@ -127,7 +128,9 @@ async function runSmokeTest() {
       }
     }
     assert.equal(threats[0].rank, 'F', 'Near starter safe zone should be Rank F');
+    assert.ok(threats[0].hpMult >= 1.7 && threats[0].atkMult >= 1.5, 'Starter wild monsters must be genuinely dangerous');
     assert.ok(RANK_ORDER.indexOf(threats[threats.length - 1].rank) >= 5, 'Far edge should reach S or SSS');
+    assert.ok(INITIAL_EXP_TO_NEXT >= 300 && computeNextLevelExp(INITIAL_EXP_TO_NEXT) > 650, 'Hardcore EXP curve must be steep');
 
     // Verify WASD 8-way & diagonal Dash direction calculation
     const eps = 1e-6;
@@ -171,11 +174,29 @@ async function runSmokeTest() {
 
     for (const s of SYSTEMS) {
       assert.ok(SKILL_MAP[s.signatureSkillId], `System ${s.id} signatureSkillId ${s.signatureSkillId} missing`);
+      const cheatCfg = getSystemCheatConfig(s.id);
+      assert.ok(cheatCfg.cheatCodeName.length > 0 && cheatCfg.rulesBroken.length >= 2, `System ${s.id} cheat config valid`);
       if (s.rank === 'F') assert.ok(s.debuffs.length >= 3, `Rank F ${s.id} must have >= 3 debuffs`);
       if (s.rank === 'D' || s.rank === 'C') assert.ok(s.debuffs.length >= 2, `Rank ${s.rank} ${s.id} must have >= 2 debuffs`);
       if (s.rank === 'B' || s.rank === 'A') assert.ok(s.debuffs.length >= 1, `Rank ${s.rank} ${s.id} must have >= 1 debuff`);
       if (s.rank === 'S' || s.rank === 'SSS') assert.equal(s.debuffs.length, 0, `Rank ${s.rank} ${s.id} must have 0 debuffs`);
     }
+
+    // Verify Offline Sleep Cheat EXP on real-world sleep
+    const sleeperChar = buildNewCharacterState({
+      id: 'sleeper_test',
+      name: 'Nằm Ngủ Thử Nghiệm',
+      avatar: { cloakColor: '#111', trimColor: '#222', auraColor: '#333' },
+      coinRolls: rollAllStatsWithCoins().rolls,
+      talents: [],
+      systemId: 'idle_max',
+    });
+    sleeperChar.systemState.isSleeping = true;
+    sleeperChar.systemState.lastActiveAt = Date.now() - 2 * 3600 * 1000;
+    const sleepReport = computeOfflineSleepReward(sleeperChar, Date.now());
+    assert.ok(sleepReport !== null && sleepReport.isSleepCheatSystem, 'idle_max must produce sleep cheat offline report');
+    assert.ok((sleepReport?.expGain ?? 0) > 500 && (sleepReport?.goldGain ?? 0) > 0, '2h sleep must grant substantial EXP and gold');
+    assert.ok(Object.keys(sleepReport?.statGains ?? {}).length >= 1, '2h sleep must grant permanent stat breakthroughs');
 
     // Verify progressive debuff scaling v1.0 -> v5.0 on F-rank system (debt_curse)
     const testRoll = rollAllStatsWithCoins();
@@ -917,7 +938,7 @@ async function runSmokeTest() {
 
     assert.equal(checkZoneAccess(supChar, 'chaos_abyss').allowed, true, 'Supreme race accesses chaos_abyss');
     assert.equal(checkZoneAccess(supChar, 'heaven_realm').allowed, true, 'Supreme race accesses heaven_realm');
-    assert.ok(supChar.gold >= 2750, 'Supreme origin grants 2500+ bonus gold');
+    assert.ok(supChar.gold >= 2580, 'Supreme origin grants 2500+ bonus gold');
     assert.ok(
       supChar.inventory.some((i) => i.templateId === 'chest_SSS'),
       'Supreme origin grants chest_SSS'

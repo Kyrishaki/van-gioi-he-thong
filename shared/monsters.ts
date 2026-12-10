@@ -1229,6 +1229,17 @@ for (const m of MONSTERS) {
   if (!m.terrains || m.terrains.length === 0) {
     m.terrains = DEFAULT_TERRAINS_BY_ZONE[m.zone] ?? ['forest'];
   }
+  // Hardcore Survival Rebalance: tougher monsters, slower EXP/Gold progression, harder base capture
+  m.maxHp = Math.round(m.maxHp * (m.isBoss ? 1.55 : 1.75));
+  m.atk = Math.round(m.atk * (m.isBoss ? 1.45 : 1.55));
+  m.def = Math.round(m.def * 1.4);
+  m.speed = Math.round(m.speed * 1.12);
+  m.expReward = Math.max(6, Math.round(m.expReward * 0.52));
+  m.goldReward = [
+    Math.max(2, Math.round(m.goldReward[0] * 0.55)),
+    Math.max(5, Math.round(m.goldReward[1] * 0.58)),
+  ];
+  m.captureBaseRate = Number(Math.max(0.05, m.captureBaseRate * 0.45).toFixed(2));
 }
 
 export const MONSTER_MAP: Record<string, MonsterSpecies> = Object.fromEntries(

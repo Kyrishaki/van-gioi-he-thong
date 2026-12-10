@@ -202,7 +202,7 @@ export const FarmPanel: React.FC = () => {
                       onClick={() => store.unlockFarmPlot(plot.index)}
                       className="rounded-lg bg-slate-800 px-3 py-1.5 font-bold text-amber-300 hover:bg-slate-700 cursor-pointer"
                     >
-                      Mở Khóa (120 LT)
+                      Mở Khóa (350 LT)
                     </button>
                   </div>
                 ) : !seed ? (
@@ -228,7 +228,11 @@ export const FarmPanel: React.FC = () => {
                       />
                     </div>
                     <div className="text-[11px] text-cyan-300">
-                      {isDone ? '✅ Đã chín! Thu hoạch ngay!' : `⏳ Còn ${leftSec}s (${pct}%)`}
+                      {isDone
+                        ? '✅ Đã chín! Thu hoạch ngay!'
+                        : !plot.watered
+                          ? '💧 Cần tưới nước để cây tiếp tục lớn!'
+                          : `⏳ Còn ${leftSec}s (${pct}%)`}
                     </div>
                     <div className="flex gap-1.5">
                       {isDone ? (
@@ -252,7 +256,7 @@ export const FarmPanel: React.FC = () => {
                             onClick={() => store.fertilizePlot(plot.index)}
                             className="flex-1 rounded-lg bg-purple-500/20 border border-purple-400/40 py-1.5 font-bold text-purple-200 disabled:opacity-35 cursor-pointer"
                           >
-                            ✨ Bón (12 LT)
+                            ✨ Bón (45 LT)
                           </button>
                         </>
                       )}

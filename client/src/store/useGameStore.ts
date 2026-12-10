@@ -7,6 +7,7 @@ import type {
   DerivedStats,
   EquipSlot,
   ItemInstance,
+  OfflineSleepReport,
   OnlinePlayerPresence,
   PetInstance,
   PlayerCityInfo,
@@ -60,7 +61,8 @@ import {
   rollFishingCatch,
   type WaterProximityInfo,
 } from '../../../shared/fishing';
-import { computeDerivedStats, createEmptyStats, RARITY_ORDER, rollAllStatsWithCoins, rollStatWithCoins, STAT_KEYS, STAT_META } from '../../../shared/stats';
+import { computeDerivedStats, computeNextLevelExp, createEmptyStats, RARITY_ORDER, rollAllStatsWithCoins, rollStatWithCoins, STAT_KEYS, STAT_META } from '../../../shared/stats';
+import { computeOfflineSleepReward, getSystemCheatConfig } from '../../../shared/systemCheats';
 import {
   generateChatGroupEntry,
   generateGodChoice,
@@ -190,6 +192,7 @@ interface GameStoreState {
   fishingLocation: WaterProximityInfo;
   showHotkeysModal: boolean;
   inventoryDefaultTab: 'char_bag' | 'skills' | 'skill_tree' | 'titles_professions';
+  offlineSleepReport: OfflineSleepReport | null;
 
   setAuthUser: (user: AuthUser | null) => void;
   setAuthChecked: (checked: boolean) => void;
@@ -351,6 +354,10 @@ interface GameStoreState {
   clearPvpResultBanner: () => void;
   setAutosavePaused: (p: boolean) => void;
   saveNow: () => Promise<void>;
+  claimOfflineSleepReward: () => void;
+  dismissOfflineSleepReport: () => void;
+  toggleSleepMode: (force?: boolean) => void;
+  triggerSystemCheatAction: () => void;
 
   // Skill Tree
   unlockSkillTreeNode: (nodeId: string) => void;
@@ -472,6 +479,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   fishingLocation: DEFAULT_LAND_FISHING_LOCATION,
   showHotkeysModal: false,
   inventoryDefaultTab: 'char_bag',
+  offlineSleepReport: null,
 
   setAuthUser: (user) => set({ authUser: user }),
   setAuthChecked: (checked) => set({ authChecked: checked }),
@@ -488,12 +496,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   setCharacter: (char, mailCount = 0) => {
     const derived = computeDerivedStats(char);
+    const sleepReport = computeOfflineSleepReward(char, Date.now());
     set({
       character: char,
       derived,
       unclaimedMailCount: mailCount,
       activeModal: null,
       activePvp: null,
+      offlineSleepReport: sleepReport,
     });
     wsClient.connect(char.id);
     api.getNpcMarket().then((m) => set({ npcMarket: m })).catch(() => {});
@@ -850,7 +860,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           nextExp -= nextExpReq;
           nextLevel += 1;
           gainedPts += 5;
-          nextExpReq = Math.round(nextExpReq * 1.25 + 40);
+          nextExpReq = computeNextLevelExp(nextExpReq);
         }
 
         return {
@@ -1234,9 +1244,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const now = Date.now();
     let changed = false;
     const nextPlots = cur.farm.plots.map((pl) => {
-      if (pl.seedId && !pl.ready && now >= pl.plantedAt + pl.growDurationMs) {
-        changed = true;
-        return { ...pl, ready: true };
+      if (pl.seedId && !pl.ready) {
+        if (!pl.watered) {
+          // Hardcore farming: unwatered crops pause growing completely!
+          changed = true;
+          return { ...pl, plantedAt: pl.plantedAt + 1000 };
+        }
+        if (now >= pl.plantedAt + pl.growDurationMs) {
+          changed = true;
+          return { ...pl, ready: true };
+        }
       }
       return pl;
     });
@@ -1275,8 +1292,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     const weatherBoost = cur.farm.weather === 'Linh Khí Bạo Phát' ? 0.65 : cur.farm.weather === 'Linh Vũ' ? 0.8 : 1;
-    const growMs = Math.max(4000, Math.round((seed.growSec * 1000 * weatherBoost) / derived.farmSpeedMult));
-    const mutated = Math.random() < 0.12 + derived.mutationBonus;
+    const growMs = Math.max(12000, Math.round((seed.growSec * 2500 * weatherBoost) / derived.farmSpeedMult));
+    const mutated = Math.random() < 0.08 + derived.mutationBonus;
 
     sfx.playHarvest();
     get().updateCharacter((c) => ({
@@ -1326,7 +1343,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur) return;
     const plot = cur.farm.plots[plotIndex];
     if (!plot || !plot.seedId || plot.fertilized) return;
-    if (!get().spendGold(12, 'Bón Linh Phấn')) return;
+    if (!get().spendGold(45, 'Bón Linh Phấn')) return;
     sfx.playHarvest();
     get().updateCharacter((c) => ({
       ...c,
@@ -1357,7 +1374,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const seed = SEED_MAP[plot.seedId];
     if (!seed) return;
 
-    const critMult = rollHundredCritMultiplier(cur.systemId);
+    let critMult = rollHundredCritMultiplier(cur.systemId);
+    let usedCheatCrit = false;
+    if ((cur.systemState.cheatHundredCritCharges ?? 0) > 0) {
+      critMult = Math.max(critMult, 10);
+      usedCheatCrit = true;
+    }
     const baseQty = (plot.mutated ? 3 : 1) + (cur.systemId === 'farm_god' ? 1 : 0);
     const totalQty = baseQty * Math.min(20, critMult);
 
@@ -1371,10 +1393,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     // Bonus seed or ticket chance
-    if (Math.random() < 0.45) {
+    if (Math.random() < 0.2) {
       get().addItemToInventory(createStaticItem(seed.id, 1));
     }
-    if (plot.mutated && Math.random() < 0.35) {
+    if (plot.mutated && Math.random() < 0.25) {
       get().updateCharacter((c) => ({
         ...c,
         systemState: { ...c.systemState, gachaTickets: (c.systemState.gachaTickets ?? 0) + 1 },
@@ -1383,10 +1405,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     get().updateCharacter((c) => ({
       ...c,
-      exp: c.exp + (seed.isTree ? 34 : 22),
+      exp: c.exp + (seed.isTree ? 22 : 14),
       systemState: {
         ...c.systemState,
         farmHarvestBonus: (c.systemState.farmHarvestBonus ?? 0) + 1,
+        cheatHundredCritCharges: usedCheatCrit
+          ? Math.max(0, (c.systemState.cheatHundredCritCharges ?? 0) - 1)
+          : c.systemState.cheatHundredCritCharges,
       },
       farm: {
         ...c.farm,
@@ -1449,7 +1474,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur) return;
     const plot = cur.farm.plots[plotIndex];
     if (!plot || plot.unlocked) return;
-    if (!get().spendGold(120, 'Mở rộng ô Linh Điền')) return;
+    if (!get().spendGold(350, 'Mở rộng ô Linh Điền')) return;
     sfx.playForge();
     get().updateCharacter((c) => ({
       ...c,
@@ -1552,10 +1577,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
     }
 
-    const reqWood = tier === 'masterwork' ? 3 : 2;
-    const reqIron = tier === 'masterwork' ? 4 : 2;
-    const reqCore = tier === 'masterwork' ? 3 : 1;
-    const goldCost = tier === 'masterwork' ? 180 : 65;
+    const reqWood = tier === 'masterwork' ? 7 : 4;
+    const reqIron = tier === 'masterwork' ? 8 : 4;
+    const reqCore = tier === 'masterwork' ? 6 : 2;
+    const goldCost = tier === 'masterwork' ? 480 : 160;
 
     if (
       get().countTemplateInInventory('mat_linh_moc') < reqWood ||
@@ -1612,6 +1637,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cur = get().character;
     if (!cur) return null;
 
+    const staminaCost = manualBonus ? 15 : 25;
+    if (cur.stamina < staminaCost) {
+      get().pushToast('😮‍💨 Hết Thể Lực Câu Cá!', `Cần ${staminaCost} Thể Lực để quăng cần.`, 'warn');
+      return null;
+    }
+
     const loc = get().fishingLocation;
     if (!loc.canFish) {
       get().pushToast(
@@ -1630,6 +1661,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return null;
     }
 
+    get().updateCharacter((c) => ({
+      ...c,
+      stamina: Math.max(0, c.stamina - staminaCost),
+    }));
+
+    if (!manualBonus && Math.random() > 0.35) {
+      sfx.playHit();
+      get().pushToast('🐟 Cá Đớp Rồi Sổng Mất!', 'Câu nhanh chỉ đạt 35% tỷ lệ! Dùng Câu Tay hoặc nâng Cần Câu.', 'warn');
+      return null;
+    }
+
     let usedBait: string | null = baitId;
     if (usedBait && !get().consumeTemplateFromInventory(usedBait, 1)) {
       usedBait = null;
@@ -1645,8 +1687,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       manualBonus,
     });
 
+    const usedCritCheat = (cur.systemState.cheatHundredCritCharges ?? 0) > 0;
+    if (usedCritCheat) {
+      caught.fishItem.quantity = 5;
+    }
+
     get().addItemToInventory(caught.fishItem);
-    const bonuses: string[] = [];
+    const bonuses: string[] = usedCritCheat ? ['💥 HACK x5 Cá!'] : [];
     if (caught.bonusMaterialId) {
       const mat = createStaticItem(caught.bonusMaterialId, 1);
       get().addItemToInventory(mat);
@@ -1666,7 +1713,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         : [...prev.caughtSpecies, caught.species.id];
       return {
         ...c,
-        exp: c.exp + 24 + caught.species.rank.length * 8,
+        exp: c.exp + (16 + caught.species.rank.length * 6) * (usedCritCheat ? 5 : 1),
         fishing: {
           rodRank: prev.rodRank,
           totalCatches: prev.totalCatches + 1,
@@ -1674,6 +1721,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           biggestFishKg: isNewRecord ? caught.weightKg : prev.biggestFishKg,
           caughtSpecies,
         },
+        systemState: usedCritCheat
+          ? { ...c.systemState, cheatHundredCritCharges: Math.max(0, (c.systemState.cheatHundredCritCharges ?? 0) - 1) }
+          : c.systemState,
       };
     });
 
@@ -2077,25 +2127,30 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return;
     }
 
-    const needEssence = 1 + Math.floor(curEnh / 3);
-    const needGold = 45 + curEnh * 35;
+    const needEssence = 2 + Math.floor(curEnh * 0.75);
+    const needGold = 120 + curEnh * 95;
     const hasEssence = cur.systemState.enhanceEssence ?? 0;
-    if (hasEssence < needEssence) {
+    const hasCraftCheat = (cur.systemState.cheatGuaranteedCraftCharges ?? 0) > 0;
+    if (!hasCraftCheat && hasEssence < needEssence) {
       get().pushToast('Thiếu Tinh Hoa Cường Hóa', `Cần ${needEssence} Tinh Hoa (rớt từ quái hoặc rã đồ).`, 'warn');
       return;
     }
     if (!get().spendGold(needGold, `Cường hóa +${curEnh + 1}`)) return;
 
-    const successRate = Math.max(0.45, 1 - curEnh * 0.04 + (cur.systemId === 'enhance' ? 0.25 : 0));
-    const success = Math.random() < successRate;
+    const successRate = hasCraftCheat
+      ? 1.0
+      : Math.max(0.18, 0.8 - curEnh * 0.065 + (cur.systemId === 'enhance' ? 0.14 : 0));
+    const success = hasCraftCheat || Math.random() < successRate;
+    const downgrade = !success && curEnh >= 4;
+    const nextEnh = success ? curEnh + 1 : downgrade ? curEnh - 1 : curEnh;
 
     get().updateCharacter((c) => {
       const nextEq = { ...c.equipment };
-      if (item.slot && nextEq[item.slot]?.uid === uid && success) {
-        nextEq[item.slot] = { ...nextEq[item.slot]!, enhanceLevel: curEnh + 1 };
+      if (item.slot && nextEq[item.slot]?.uid === uid && (success || downgrade)) {
+        nextEq[item.slot] = { ...nextEq[item.slot]!, enhanceLevel: nextEnh };
       }
       const nextInv = c.inventory.map((it) =>
-        it.uid === uid && success ? { ...it, enhanceLevel: curEnh + 1 } : it
+        it.uid === uid && (success || downgrade) ? { ...it, enhanceLevel: nextEnh } : it
       );
       return {
         ...c,
@@ -2103,17 +2158,32 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         inventory: nextInv,
         systemState: {
           ...c.systemState,
-          enhanceEssence: Math.max(0, (c.systemState.enhanceEssence ?? 0) - needEssence),
+          enhanceEssence: hasCraftCheat
+            ? c.systemState.enhanceEssence
+            : Math.max(0, (c.systemState.enhanceEssence ?? 0) - needEssence),
+          cheatGuaranteedCraftCharges: hasCraftCheat
+            ? Math.max(0, (c.systemState.cheatGuaranteedCraftCharges ?? 0) - 1)
+            : c.systemState.cheatGuaranteedCraftCharges,
         },
       };
     });
 
     if (success) {
       sfx.playLevelUp();
-      get().pushToast('Cường Hóa Thành Công!', `${item.name} đã lên +${curEnh + 1}!`, 'system');
+      get().pushToast(
+        hasCraftCheat ? '⚡ HACK CƯỜNG HÓA 100%!' : 'Cường Hóa Thành Công!',
+        `${item.name} đã lên +${nextEnh}!`,
+        'system'
+      );
     } else {
       sfx.playHit();
-      get().pushToast('Cường Hóa Xịt!', 'Không mất trang bị, chỉ tốn nguyên liệu.', 'warn');
+      get().pushToast(
+        downgrade ? 'Cường Hóa Xịt & Rớt Cấp!' : 'Cường Hóa Xịt!',
+        downgrade
+          ? `${item.name} tụt xuống +${nextEnh}! Hãy dùng Hack Cường Hóa 100% để chống rớt.`
+          : 'Tốn Tinh Hoa & Linh Thạch (từ +4 trở lên có nguy cơ rớt cấp).',
+        'warn'
+      );
     }
   },
 
@@ -2123,7 +2193,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const i1 = cur.inventory.find((i) => i.uid === uid1);
     const i2 = cur.inventory.find((i) => i.uid === uid2);
     if (!i1 || !i2 || i1.category !== 'equipment' || i2.category !== 'equipment') return;
-    if (!get().spendGold(90, 'Dung hợp trang bị')) return;
+    if (!get().spendGold(260, 'Dung hợp trang bị')) return;
 
     get().removeItemFromInventory(uid1, 1);
     get().removeItemFromInventory(uid2, 1);
@@ -2266,7 +2336,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         exp -= expToNext;
         level++;
         gainedLevels++;
-        expToNext = Math.round(expToNext * 1.25 + 40);
+        expToNext = computeNextLevelExp(expToNext);
       }
       return {
         ...c,
@@ -2448,7 +2518,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         exp -= expToNext;
         level++;
         gainedLevels++;
-        expToNext = Math.round(expToNext * 1.25 + 40);
+        expToNext = computeNextLevelExp(expToNext);
       }
       return {
         ...c,
@@ -2990,11 +3060,328 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   saveNow: async () => {
     const { character, autosavePaused } = get();
     if (!character || autosavePaused) return;
+    const stamped: CharacterState = {
+      ...character,
+      systemState: {
+        ...character.systemState,
+        lastActiveAt: Date.now(),
+      },
+    };
     try {
-      await api.saveCharacter(character.id, character);
+      await api.saveCharacter(stamped.id, stamped);
     } catch {
       // ignore transient network error
     }
+  },
+
+  dismissOfflineSleepReport: () => set({ offlineSleepReport: null }),
+
+  claimOfflineSleepReward: () => {
+    const report = get().offlineSleepReport;
+    const cur = get().character;
+    const derived = get().derived;
+    if (!report || !cur) {
+      set({ offlineSleepReport: null });
+      return;
+    }
+
+    const now = Date.now();
+    get().updateCharacter((c) => {
+      let exp = c.exp + report.expGain;
+      let level = c.level;
+      let expToNext = c.expToNext;
+      let gainedLevels = 0;
+      while (exp >= expToNext) {
+        exp -= expToNext;
+        level++;
+        gainedLevels++;
+        expToNext = computeNextLevelExp(expToNext);
+      }
+      const nextPerm = { ...c.permBonusStats };
+      for (const [k, v] of Object.entries(report.statGains)) {
+        nextPerm[k as StatKey] = (nextPerm[k as StatKey] ?? 0) + (v ?? 0);
+      }
+      return {
+        ...c,
+        level,
+        exp,
+        expToNext,
+        gold: c.gold + report.goldGain,
+        hp: derived?.maxHp ?? c.hp,
+        mp: derived?.maxMp ?? c.mp,
+        stamina: derived?.maxStamina ?? c.stamina,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5,
+        skillPoints: (c.skillPoints ?? 0) + gainedLevels,
+        permBonusStats: nextPerm,
+        survival: c.survival
+          ? { ...c.survival, hunger: Math.min(100, c.survival.hunger + 35), thirst: Math.min(100, c.survival.thirst + 35) }
+          : undefined,
+        systemState: {
+          ...c.systemState,
+          idlePoints: (c.systemState.idlePoints ?? 0) + report.idlePointsGain,
+          isSleeping: false,
+          lastActiveAt: now,
+          totalSleepSec: (c.systemState.totalSleepSec ?? 0) + report.elapsedSec,
+        },
+      };
+    });
+
+    set({ offlineSleepReport: null });
+    sfx.playLevelUp();
+    get().pushToast(
+      report.isSleepCheatSystem ? '🛌 Tỉnh Dậy Sau Giấc Ngủ Hack Cấp!' : '☀️ Đã Nghỉ Ngơi Hồi Phục!',
+      `+${report.expGain.toLocaleString()} EXP, +${report.goldGain.toLocaleString()} LT${report.levelsEstimated > 0 ? ` (+${report.levelsEstimated} Cấp!)` : ''}`,
+      'system'
+    );
+  },
+
+  toggleSleepMode: (force) => {
+    const cur = get().character;
+    if (!cur || cur.isDead) return;
+    const prev = Boolean(cur.systemState?.isSleeping);
+    const next = typeof force === 'boolean' ? force : !prev;
+    if (prev === next) return;
+    const now = Date.now();
+    get().updateCharacter((c) => ({
+      ...c,
+      systemState: {
+        ...c.systemState,
+        isSleeping: next,
+        sleepStartedAt: next ? now : c.systemState.sleepStartedAt,
+        lastActiveAt: now,
+      },
+    }));
+    const cheat = getSystemCheatConfig(cur.systemId);
+    if (next) {
+      sfx.playSystemDing();
+      get().pushToast(
+        cheat.archetype === 'sleep_level' ? '🛌 Bật Chế Độ Nằm Ngủ Lên Cấp!' : '🛌 Bật Chế Độ Nghỉ Ngơi!',
+        cheat.archetype === 'sleep_level'
+          ? `Đang tự in ~${cheat.sleepExpPerMin} EXP/phút & hồi Sinh Tồn. (Tắt game đi ngủ vẫn nhận EXP thật!)`
+          : 'Ngừng tụt đói/khát & hồi HP/MP/Thể Lực nhanh chóng.',
+        'system'
+      );
+    } else if (typeof force !== 'boolean') {
+      get().pushToast('☀️ Đã Thức Dậy', 'Tiếp tục hành tẩu Vạn Giới.', 'system');
+    }
+  },
+
+  triggerSystemCheatAction: () => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || !derived || cur.isDead) return;
+    const now = Date.now();
+    const cheat = getSystemCheatConfig(cur.systemId);
+    const cdLeft = Math.max(0, (cur.systemState.cheatCooldownUntil ?? 0) - now);
+    if (cdLeft > 0) {
+      get().pushToast('⏳ Cheat Đang Hồi Chiêu', `Chờ ${Math.ceil(cdLeft / 1000)}s nữa để kích hoạt [${cheat.cheatBadge}].`, 'warn');
+      return;
+    }
+
+    const cdEnd = now + cheat.activeCheatCooldownSec * 1000;
+    const applyExp = (c: CharacterState, expGain: number) => {
+      let exp = c.exp + expGain;
+      let level = c.level;
+      let expToNext = c.expToNext;
+      let gainedLevels = 0;
+      while (exp >= expToNext) {
+        exp -= expToNext;
+        level++;
+        gainedLevels++;
+        expToNext = computeNextLevelExp(expToNext);
+      }
+      return { exp, level, expToNext, gainedLevels };
+    };
+
+    switch (cheat.archetype) {
+      case 'sleep_level': {
+        const expBurst = Math.max(90, Math.round(cheat.sleepExpPerMin * 2.2 * (1 + (cur.level - 1) * 0.25)));
+        const goldBurst = Math.max(25, Math.round(cheat.sleepGoldPerMin * 2 * (1 + (cur.level - 1) * 0.15)));
+        const statPool: StatKey[] = ['atk', 'int', 'vit', 'agi', 'spi'];
+        const picked = statPool[Math.floor(Math.random() * statPool.length)];
+        get().updateCharacter((c) => {
+          const lv = applyExp(c, expBurst);
+          return {
+            ...c,
+            level: lv.level,
+            exp: lv.exp,
+            expToNext: lv.expToNext,
+            gold: c.gold + goldBurst,
+            hp: Math.min(derived.maxHp, c.hp + Math.round(derived.maxHp * 0.4)),
+            mp: Math.min(derived.maxMp, c.mp + Math.round(derived.maxMp * 0.4)),
+            stamina: derived.maxStamina,
+            unspentStatPoints: (c.unspentStatPoints ?? 0) + lv.gainedLevels * 5,
+            skillPoints: (c.skillPoints ?? 0) + lv.gainedLevels,
+            permBonusStats: { ...c.permBonusStats, [picked]: (c.permBonusStats[picked] ?? 0) + 1 },
+            systemState: {
+              ...c.systemState,
+              cheatCooldownUntil: cdEnd,
+              totalSleepSec: (c.systemState.totalSleepSec ?? 0) + 900,
+              idlePoints: (c.systemState.idlePoints ?? 0) + 45,
+            },
+          };
+        });
+        get().pushToast('🛌 HACK NGỦ TRƯA TỨC THÌ!', `+${expBurst} EXP, +${goldBurst} LT, +1 ${picked.toUpperCase()} vĩnh viễn & hồi đầy Thể Lực!`, 'system');
+        break;
+      }
+      case 'hundred_crit': {
+        get().addItemToInventory(createStaticItem('ticket_gacha', 1));
+        get().updateCharacter((c) => ({
+          ...c,
+          systemState: {
+            ...c.systemState,
+            cheatCooldownUntil: cdEnd,
+            cheatHundredCritCharges: (c.systemState.cheatHundredCritCharges ?? 0) + 3,
+          },
+        }));
+        get().pushToast('💥 BẬT HACK BÁCH BỘI x10–x50!', '+3 lượt Nhân Hệ Số Phần Thưởng + 1 Vé Quay Vạn Giới!', 'system');
+        break;
+      }
+      case 'money_cheat': {
+        if (cur.gold >= 120) {
+          const spend = 120;
+          const expGain = Math.max(180, Math.round(cur.expToNext * 0.42));
+          get().updateCharacter((c) => {
+            const lv = applyExp(c, expGain);
+            return {
+              ...c,
+              gold: c.gold - spend + (c.systemId === 'tycoon' ? 145 : 0),
+              level: lv.level,
+              exp: lv.exp,
+              expToNext: lv.expToNext,
+              unspentStatPoints: (c.unspentStatPoints ?? 0) + lv.gainedLevels * 5,
+              skillPoints: (c.skillPoints ?? 0) + lv.gainedLevels,
+              permBonusStats: {
+                ...c.permBonusStats,
+                atk: (c.permBonusStats.atk ?? 0) + 1,
+                int: (c.permBonusStats.int ?? 0) + 1,
+                vit: (c.permBonusStats.vit ?? 0) + 1,
+              },
+              systemState: { ...c.systemState, cheatCooldownUntil: cdEnd, totalGoldSpent: (c.systemState.totalGoldSpent ?? 0) + spend },
+            };
+          });
+          get().pushToast('💎 PAY-TO-WIN THÀNH CÔNG!', `Nạp 120 LT → +${expGain} EXP & +1 ATK/INT/VIT vĩnh viễn!`, 'system');
+        } else {
+          get().updateCharacter((c) => ({
+            ...c,
+            gold: c.gold + 180,
+            systemState: { ...c.systemState, cheatCooldownUntil: cdEnd },
+          }));
+          get().pushToast('💸 IN TIỀN CỨU TRỢ!', 'Túi dưới 120 LT → Hệ Thống in ngay +180 Linh Thạch!', 'system');
+        }
+        break;
+      }
+      case 'signin_cheat': {
+        get().addItemToInventory(createStaticItem('food_ration', 2));
+        get().addItemToInventory(createStaticItem('water_flask', 2));
+        get().addItemToInventory(createStaticItem('pot_hp_small', 1));
+        const keys: StatKey[] = ['atk', 'def', 'int', 'vit', 'luk'];
+        const st = keys[Math.floor(Math.random() * keys.length)];
+        const goldGift = 110 + cur.level * 15;
+        get().updateCharacter((c) => ({
+          ...c,
+          gold: c.gold + goldGift,
+          permBonusStats: { ...c.permBonusStats, [st]: (c.permBonusStats[st] ?? 0) + 2 },
+          systemState: { ...c.systemState, cheatCooldownUntil: cdEnd },
+        }));
+        get().pushToast('📍 ĐIỂM DANH LẬU ĐỒ!', `+${goldGift} LT, +2 ${st.toUpperCase()} vĩnh viễn, +2 Lương Khô, +2 Bình Nước & Thuốc!`, 'system');
+        break;
+      }
+      case 'devour_cheat': {
+        get().updateCharacter((c) => ({
+          ...c,
+          hp: Math.min(derived.maxHp, c.hp + Math.round(derived.maxHp * 0.45)),
+          permBonusStats: {
+            ...c.permBonusStats,
+            atk: (c.permBonusStats.atk ?? 0) + 1,
+            vit: (c.permBonusStats.vit ?? 0) + 1,
+            int: (c.permBonusStats.int ?? 0) + 1,
+          },
+          survival: c.survival ? { ...c.survival, hunger: 100, thirst: 100 } : undefined,
+          systemState: { ...c.systemState, cheatCooldownUntil: cdEnd, devourCount: (c.systemState.devourCount ?? 0) + 1 },
+        }));
+        get().pushToast('🩸 THÔN PHỆ LINH KHÍ!', '+1 ATK/VIT/INT vĩnh viễn, đầy 100% No/Khát & hồi 45% Máu!', 'system');
+        break;
+      }
+      case 'craft_cheat': {
+        const nowTick = Date.now();
+        get().updateCharacter((c) => ({
+          ...c,
+          farm: {
+            ...c.farm,
+            plots: c.farm.plots.map((pl) =>
+              pl.seedId ? { ...pl, watered: true, ready: true, plantedAt: nowTick - pl.growDurationMs - 100 } : pl
+            ),
+          },
+          systemState: {
+            ...c.systemState,
+            cheatCooldownUntil: cdEnd,
+            enhanceEssence: (c.systemState.enhanceEssence ?? 0) + 2,
+            cheatGuaranteedCraftCharges: (c.systemState.cheatGuaranteedCraftCharges ?? 0) + 3,
+          },
+        }));
+        get().pushToast('⚒️ HACK 100% RÈN & NÔNG TRẠI!', '+3 lượt Cường Hóa 100% thành công, +2 Tinh Hoa & ép chín toàn bộ ruộng!', 'system');
+        break;
+      }
+      case 'time_sim_cheat': {
+        const simExp = Math.max(110, Math.round(cur.expToNext * 0.25));
+        get().updateCharacter((c) => {
+          const lv = applyExp(c, simExp);
+          return {
+            ...c,
+            level: lv.level,
+            exp: lv.exp,
+            expToNext: lv.expToNext,
+            hp: Math.min(derived.maxHp, c.hp + Math.round(derived.maxHp * 0.8)),
+            mp: Math.min(derived.maxMp, c.mp + Math.round(derived.maxMp * 0.8)),
+            stamina: derived.maxStamina,
+            unspentStatPoints: (c.unspentStatPoints ?? 0) + lv.gainedLevels * 5,
+            skillPoints: (c.skillPoints ?? 0) + lv.gainedLevels,
+            survival: c.survival
+              ? { ...c.survival, ailments: [], worldTimeMinutes: 480, hunger: Math.max(c.survival.hunger, 85), thirst: Math.max(c.survival.thirst, 85) }
+              : undefined,
+            systemState: { ...c.systemState, cheatCooldownUntil: cdEnd, lifeSimCount: (c.systemState.lifeSimCount ?? 0) + 1 },
+          };
+        });
+        window.dispatchEvent(new CustomEvent('vg:reset-skill-cds'));
+        get().pushToast('⏳ BẺ CONG LUẬT LỆ!', 'Biến đêm thành ngày (08:00), xóa sạch hồi chiêu + bệnh tật, hồi 80% HP/MP!', 'system');
+        break;
+      }
+      case 'execute_cheat': {
+        get().addItemToInventory(createStaticItem('orb_rare', 1));
+        get().updateCharacter((c) => ({
+          ...c,
+          systemState: {
+            ...c.systemState,
+            cheatCooldownUntil: cdEnd,
+            cheatExecuteCharges: (c.systemState.cheatExecuteCharges ?? 0) + 2,
+          },
+        }));
+        get().pushToast('⚔️ NẠP HACK NHẤT ĐAO & BẮT 100%!', '+2 phát Xuyên Giáp 600% (hoặc ném cầu bắt 100%) + 1 Khốn Yêu Cầu!', 'system');
+        break;
+      }
+      case 'survival_cheat':
+      default: {
+        get().addItemToInventory(createStaticItem('food_ration', 1));
+        get().addItemToInventory(createStaticItem('water_flask', 1));
+        get().updateCharacter((c) => ({
+          ...c,
+          gold: c.gold + 45,
+          hp: derived.maxHp,
+          mp: derived.maxMp,
+          stamina: derived.maxStamina,
+          survival: c.survival ? { ...c.survival, hunger: 100, thirst: 100, ailments: [] } : undefined,
+          systemState: {
+            ...c.systemState,
+            cheatCooldownUntil: cdEnd,
+            cheatNoHungerUntil: now + 180_000,
+          },
+        }));
+        get().pushToast('🛡️ BẬT HACK BẤT TỬ SINH TỒN 3 PHÚT!', 'Khóa 0 tụt No/Khát, miễn độc 180s, hồi đầy 100% HP/MP/Thể Lực!', 'system');
+        break;
+      }
+    }
+    sfx.playSystemDing();
   },
 
   unlockSkillTreeNode: (nodeId) => {
@@ -3347,7 +3734,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         exp -= expToNext;
         level++;
         gainedLevels++;
-        expToNext = Math.round(expToNext * 1.25 + 40);
+        expToNext = computeNextLevelExp(expToNext);
       }
       const dailyDone = adv.lastDailyKey === dailyKey ? [...adv.dailyCompletedIds] : [];
       const monthlyDone = adv.lastMonthlyKey === monthlyKey ? [...adv.monthlyCompletedIds] : [];
@@ -3721,7 +4108,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         exp -= expToNext;
         level++;
         gainedLevels++;
-        expToNext = Math.round(expToNext * 1.25 + 40);
+        expToNext = computeNextLevelExp(expToNext);
       }
       const nextTitles = q.rewardTitleId
         ? Array.from(new Set([...(c.unlockedTitleIds ?? []), q.rewardTitleId]))
@@ -3808,7 +4195,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         exp -= expToNext;
         level++;
         gainedLevels++;
-        expToNext = Math.round(expToNext * 1.25 + 40);
+        expToNext = computeNextLevelExp(expToNext);
       }
       const nextTitles = Array.from(new Set([...(c.unlockedTitleIds ?? []), hq.rewardTitleId]));
       return {

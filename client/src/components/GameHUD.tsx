@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Backpack,
+  BedDouble,
   Box,
   Building2,
   ChevronDown,
@@ -55,6 +56,7 @@ import { TITLE_MAP } from '../../../shared/titles';
 import { createInitialTutorialState, TUTORIAL_QUESTS } from '../../../shared/progression';
 import { SKILL_MAP } from '../../../shared/skills';
 import { SYSTEM_MAP } from '../../../shared/systems';
+import { getSystemCheatConfig } from '../../../shared/systemCheats';
 import { ZONES } from '../../../shared/zones';
 import { useGameStore, useShowFullDetails, type ModalId } from '../store/useGameStore';
 import { wsClient } from '../api/wsClient';
@@ -157,6 +159,9 @@ export const GameHUD: React.FC<Props> = ({
   if (!char || !derived) return null;
 
   const sysDef = SYSTEM_MAP[char.systemId];
+  const cheatCfg = getSystemCheatConfig(char.systemId);
+  const toggleSleepMode = useGameStore((s) => s.toggleSleepMode);
+  const triggerSystemCheatAction = useGameStore((s) => s.triggerSystemCheatAction);
   const zoneDef = ZONES[char.currentZone];
   const charRank = getCharacterRank(derived.powerScore, char.level);
   const unspent = char.unspentStatPoints ?? 0;
@@ -405,6 +410,80 @@ export const GameHUD: React.FC<Props> = ({
                 ))}
               </div>
             )}
+
+            {/* Quick Sleep & System Cheat Row */}
+            {(() => {
+              const st = char.systemState;
+              const isSleeping = Boolean(st?.isSleeping);
+              const cdSec = Math.max(0, Math.ceil(((st?.cheatCooldownUntil ?? 0) - Date.now()) / 1000));
+              const hasCrit = (st?.cheatHundredCritCharges ?? 0) > 0;
+              const hasCraft = (st?.cheatGuaranteedCraftCharges ?? 0) > 0;
+              const hasExec = (st?.cheatExecuteCharges ?? 0) > 0;
+              const hasNoHunger = (st?.cheatNoHungerUntil ?? 0) > Date.now();
+              return (
+                <div className="pt-1 space-y-1">
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <button
+                      onClick={() => toggleSleepMode()}
+                      title={
+                        cheatCfg.supportsOfflineSleep
+                          ? `Hack Ngủ Lên Cấp (+${cheatCfg.sleepExpPerMin} EXP/phút kể cả khi tắt game đi ngủ!)`
+                          : 'Nằm nghỉ ngừng tụt đói/khát & hồi HP/MP'
+                      }
+                      className={`inline-flex items-center justify-center gap-1 rounded-[6px] border px-2 py-1 font-semibold cursor-pointer transition-colors ${
+                        isSleeping
+                          ? 'border-[#d4a853] bg-[#d4a853]/25 text-[#fde68a]'
+                          : 'border-[rgba(239,233,222,0.12)] bg-[#1c1a18] text-[#efe9de] hover:bg-[#262421]'
+                      }`}
+                    >
+                      <BedDouble className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+                      <span>{isSleeping ? 'Zzz Đang Ngủ' : '🛌 Nằm Ngủ'}</span>
+                    </button>
+                    <button
+                      onClick={() => triggerSystemCheatAction()}
+                      title={cheatCfg.activeCheatDesc}
+                      className={`inline-flex items-center justify-center gap-1 rounded-[6px] border px-2 py-1 font-semibold cursor-pointer transition-colors ${
+                        cdSec > 0
+                          ? 'border-[rgba(239,233,222,0.08)] bg-[#141210] text-[#8a847a]'
+                          : 'border-[#d4a853]/60 bg-[#d4a853]/15 text-[#fde68a] hover:bg-[#d4a853]/25'
+                      }`}
+                    >
+                      <Zap className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+                      <span>{cdSec > 0 ? `Cheat ${cdSec}s` : '⚡ Kích Cheat'}</span>
+                    </button>
+                  </div>
+                  {(hasCrit || hasCraft || hasExec || hasNoHunger || isNight) && (
+                    <div className="flex flex-wrap gap-1 text-[10px] font-mono-num">
+                      {isNight && (
+                        <span className="rounded bg-[#1e1b2e] px-1.5 py-0.5 text-[#c4b5fd]">
+                          🌙 Đêm (+45% ATK quái)
+                        </span>
+                      )}
+                      {hasCrit && (
+                        <span className="rounded bg-[#f59e0b]/20 px-1.5 py-0.5 text-[#fcd34d]">
+                          💥 Bách Bội x{st.cheatHundredCritCharges}
+                        </span>
+                      )}
+                      {hasCraft && (
+                        <span className="rounded bg-[#38bdf8]/20 px-1.5 py-0.5 text-[#7dd3fc]">
+                          ⚒️ 100% Rèn x{st.cheatGuaranteedCraftCharges}
+                        </span>
+                      )}
+                      {hasExec && (
+                        <span className="rounded bg-[#e5484d]/20 px-1.5 py-0.5 text-[#fda4af]">
+                          ⚔️ Nhất Đao x{st.cheatExecuteCharges}
+                        </span>
+                      )}
+                      {hasNoHunger && (
+                        <span className="rounded bg-[#4cc38a]/20 px-1.5 py-0.5 text-[#4cc38a]">
+                          🛡️ Miễn Đói
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <button

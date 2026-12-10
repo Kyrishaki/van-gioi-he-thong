@@ -13,6 +13,7 @@ import { GameHUD } from './components/GameHUD';
 import { MobileControls } from './components/MobileControls';
 import { WorldChat } from './components/WorldChat';
 import { PermadeathOverlay } from './components/PermadeathOverlay';
+import { OfflineSleepModal } from './components/OfflineSleepModal';
 import { HotkeysOverlay } from './components/HotkeysOverlay';
 import { hideSystemTooltip, SystemTooltipOverlay } from './components/SystemTooltip';
 import { sfx } from './audio/sfx';
@@ -418,6 +419,7 @@ export const App: React.FC = () => {
         {activeModal === 'admin' && authUser?.role === 'admin' && <AdminPanel />}
       </Suspense>
       <HotkeysOverlay />
+      <OfflineSleepModal />
       <PermadeathOverlay />
       <SystemTooltipOverlay />
     </div>

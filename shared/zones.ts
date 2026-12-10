@@ -500,13 +500,13 @@ export function computeDistanceThreat(
   }
   const ring = DANGER_RINGS[ringIdx];
 
-  const monsterLevel = Math.max(1, 1 + Math.floor((eff / 115) * Math.pow(baseThreat, 0.78)));
-  const hpMult = Number((0.78 * baseThreat * Math.pow(1 + eff / 760, 1.55)).toFixed(3));
-  const atkMult = Number((0.8 * baseThreat * Math.pow(1 + eff / 860, 1.38)).toFixed(3));
-  const defMult = Number((0.72 * baseThreat * (1 + eff / 900)).toFixed(3));
-  const rewardMult = Number((0.9 * baseThreat * Math.pow(1 + eff / 680, 1.45)).toFixed(3));
-  const eliteChance = t < 0.14 ? 0.04 : Math.min(0.42, 0.08 + t * 0.35);
-  const bossChance = t < 0.28 ? 0 : Math.min(0.18, (t - 0.24) * 0.25);
+  const monsterLevel = Math.max(2, 2 + Math.floor((eff / 100) * Math.pow(baseThreat, 0.82)));
+  const hpMult = Number((1.88 * baseThreat * Math.pow(1 + eff / 700, 1.58)).toFixed(3));
+  const atkMult = Number((1.68 * baseThreat * Math.pow(1 + eff / 780, 1.44)).toFixed(3));
+  const defMult = Number((1.5 * baseThreat * (1 + eff / 840)).toFixed(3));
+  const rewardMult = Number((0.48 * baseThreat * Math.pow(1 + eff / 640, 1.42)).toFixed(3));
+  const eliteChance = t < 0.1 ? 0.08 : Math.min(0.48, 0.12 + t * 0.38);
+  const bossChance = t < 0.22 ? 0 : Math.min(0.22, (t - 0.18) * 0.26);
 
   return {
     isSafe: false,

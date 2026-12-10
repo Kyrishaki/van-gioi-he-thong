@@ -17,7 +17,7 @@ import type {
 } from '../../shared/types';
 import { rollRandomCharacterBio } from '../../shared/bio';
 import { createInitialHiddenQuestState, createInitialTutorialState } from '../../shared/progression';
-import { computeDerivedStats, createEmptyStats, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
+import { computeDerivedStats, createEmptyStats, INITIAL_EXP_TO_NEXT, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
 import { createInitialAdventurerState } from '../../shared/quests';
 import { RACES } from '../../shared/races';
 import { createInitialProfessionState } from '../../shared/alchemy';
@@ -149,6 +149,16 @@ export function hydrateCharacterState(raw: CharacterState): CharacterState {
       viewers: raw.systemState?.viewers ?? 0,
       debtBalance: raw.systemState?.debtBalance ?? 0,
       lastWorldYieldAt: raw.systemState?.lastWorldYieldAt ?? 0,
+      lastActiveAt: raw.systemState?.lastActiveAt ?? Date.now(),
+      isSleeping: Boolean(raw.systemState?.isSleeping),
+      sleepStartedAt: raw.systemState?.sleepStartedAt ?? 0,
+      totalSleepSec: raw.systemState?.totalSleepSec ?? 0,
+      cheatCooldownUntil: raw.systemState?.cheatCooldownUntil ?? 0,
+      cheatHundredCritCharges: raw.systemState?.cheatHundredCritCharges ?? 0,
+      cheatNoHungerUntil: raw.systemState?.cheatNoHungerUntil ?? 0,
+      cheatGuaranteedCraftCharges: raw.systemState?.cheatGuaranteedCraftCharges ?? 0,
+      cheatExecuteCharges: raw.systemState?.cheatExecuteCharges ?? 0,
+      cheatGodShieldUntil: raw.systemState?.cheatGodShieldUntil ?? 0,
     },
     equipment,
     inventory,
@@ -254,12 +264,12 @@ export function buildNewCharacterState(params: {
     avatar: params.avatar,
     level: 1,
     exp: 0,
-    expToNext: 100,
+    expToNext: INITIAL_EXP_TO_NEXT,
     realmIndex: 0,
-    hp: 260,
-    mp: 120,
-    stamina: 120,
-    gold: 250 + (originDef?.starterGoldBonus ?? 0),
+    hp: 200,
+    mp: 100,
+    stamina: 100,
+    gold: 80 + (originDef?.starterGoldBonus ?? 0),
     baseStats,
     allocatedStats: createEmptyStats(0),
     permBonusStats: createEmptyStats(0),
@@ -268,7 +278,12 @@ export function buildNewCharacterState(params: {
     talents: params.talents,
     raceId,
     systemId: params.systemId,
-    systemState: createInitialSystemState(params.systemId),
+    systemState: {
+      ...createInitialSystemState(params.systemId),
+      lastActiveAt: now,
+      isSleeping: false,
+      totalSleepSec: 0,
+    },
     unlockedSkills: starterSkills.unlocked,
     skillMastery: buildSkillMasteryMap(starterSkills.unlocked),
     equippedSkills: starterSkills.equipped,

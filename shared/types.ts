@@ -415,6 +415,39 @@ export interface SystemState {
   viewers?: number;
   debtBalance?: number;
   lastWorldYieldAt?: number;
+  lastActiveAt?: number;
+  isSleeping?: boolean;
+  sleepStartedAt?: number;
+  totalSleepSec?: number;
+  cheatCooldownUntil?: number;
+  cheatHundredCritCharges?: number;
+  cheatNoHungerUntil?: number;
+  cheatGuaranteedCraftCharges?: number;
+  cheatExecuteCharges?: number;
+  cheatGodShieldUntil?: number;
+}
+
+export type CheatArchetype =
+  | 'sleep_level'
+  | 'hundred_crit'
+  | 'money_cheat'
+  | 'signin_cheat'
+  | 'devour_cheat'
+  | 'craft_cheat'
+  | 'time_sim_cheat'
+  | 'execute_cheat'
+  | 'survival_cheat';
+
+export interface OfflineSleepReport {
+  elapsedSec: number;
+  wasSleepingMode: boolean;
+  isSleepCheatSystem: boolean;
+  cheatTitle: string;
+  expGain: number;
+  goldGain: number;
+  idlePointsGain: number;
+  statGains: Partial<Record<StatKey, number>>;
+  levelsEstimated: number;
 }
 
 export type SkillBehavior =

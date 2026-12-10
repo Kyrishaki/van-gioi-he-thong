@@ -1,4 +1,5 @@
 import { HUB_STATIONS } from '../../../shared/zones';
+import { getSystemCheatConfig } from '../../../shared/systemCheats';
 import { drawMinimap, type RenderSnapshot } from './Renderer';
 
 export type Project3DFn = (
@@ -266,7 +267,7 @@ export function renderOverlay2D(
     }
   }
 
-  // 9. Local Player HP nameplate
+  // 9. Local Player HP nameplate & Sleep Cheat Zzz indicator
   {
     const p = project(snap.playerX, 48, snap.playerY);
     if (inScreen(p)) {
@@ -280,6 +281,29 @@ export function renderOverlay2D(
         '#efe9de',
         62
       );
+      if (snap.char.systemState?.isSleeping) {
+        const cheat = getSystemCheatConfig(snap.char.systemId);
+        const bob = Math.sin(now * 0.005) * 4;
+        const sleepLabel =
+          cheat.archetype === 'sleep_level' ? '🛌 Zzz HACK NẰM NGỦ (+EXP/s)' : '🛌 Zzz ĐANG NGHỈ NGƠI';
+        ctx.save();
+        ctx.font = '800 11px "Be Vietnam Pro", sans-serif';
+        const tw = ctx.measureText(sleepLabel).width + 16;
+        const bx = p.x - tw / 2;
+        const by = p.y - 38 + bob;
+        ctx.fillStyle = cheat.archetype === 'sleep_level' ? 'rgba(30, 27, 18, 0.92)' : 'rgba(18, 24, 38, 0.92)';
+        ctx.strokeStyle = cheat.archetype === 'sleep_level' ? '#d4a853' : '#7dd3fc';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw, 20, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = cheat.archetype === 'sleep_level' ? '#fde68a' : '#bae6fd';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sleepLabel, p.x, by + 10);
+        ctx.restore();
+      }
     }
   }
 

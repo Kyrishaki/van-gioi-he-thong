@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BedDouble,
   BookOpen,
   Check,
   Coins,
   Library,
   ScrollText,
   SlidersHorizontal,
+  Zap,
 } from 'lucide-react';
 import type { RankTier, SystemGenre } from '../../../shared/types';
+import { getSystemCheatConfig } from '../../../shared/systemCheats';
 import {
   getEffectiveSkillMpCost,
   getEffectiveSystemActiveCooldown,
@@ -32,10 +35,20 @@ export const SystemPanel: React.FC = () => {
   const [tab, setTab] = useState<'my' | 'story' | 'all'>('my');
   const [genreFilter, setGenreFilter] = useState<'all' | SystemGenre>('all');
   const [rankFilter, setRankFilter] = useState<'all' | RankTier>('all');
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const iv = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, []);
 
   if (!char || !derived) return null;
   const sysDef = SYSTEM_MAP[char.systemId];
+  const cheatCfg = getSystemCheatConfig(char.systemId);
   const st = char.systemState;
+  const cheatCdLeft = Math.max(0, Math.ceil(((st.cheatCooldownUntil ?? 0) - now) / 1000));
+  const noHungerLeft = Math.max(0, Math.ceil(((st.cheatNoHungerUntil ?? 0) - now) / 1000));
+  const isSleeping = Boolean(st.isSleeping);
   const ver = st.systemVersion ?? 1;
   const debuffScale = getDebuffScale(ver);
   const genreMeta = SYSTEM_GENRE_META[sysDef.genre];
@@ -264,6 +277,108 @@ export const SystemPanel: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-4">
+          {/* SYSTEM CHEAT ENGINE CONSOLE ("BÀN TAY VÀNG") */}
+          <div className="rounded-[12px] border border-[#d4a853]/50 bg-[#1c1914] p-4 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#d4a853]">
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>Bảng Cheat Hệ Thống (Bàn Tay Vàng)</span>
+                </div>
+                <div className="mt-0.5 text-base font-bold text-[#efe9de]">{cheatCfg.cheatCodeName}</div>
+              </div>
+              <span className="rounded-[6px] border border-[#d4a853]/40 bg-[#d4a853]/15 px-2.5 py-1 text-xs font-bold text-[#fde68a]">
+                {cheatCfg.cheatBadge}
+              </span>
+            </div>
+
+            <p className="text-xs leading-relaxed text-[#cfc6b6]">{cheatCfg.cheatSummary}</p>
+
+            <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#141210] p-2.5 space-y-1">
+              <div className="text-[11px] font-semibold text-[#aaa398]">Quy tắc sinh tồn Hardcore bị Hack:</div>
+              {cheatCfg.rulesBroken.map((r, i) => (
+                <div key={i} className="flex items-start gap-1.5 text-xs text-[#4cc38a]">
+                  <span>✓</span>
+                  <span>{r}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Active Cheat Charges / Buffs */}
+            {((st.cheatHundredCritCharges ?? 0) > 0 ||
+              (st.cheatGuaranteedCraftCharges ?? 0) > 0 ||
+              (st.cheatExecuteCharges ?? 0) > 0 ||
+              noHungerLeft > 0 ||
+              isSleeping) && (
+              <div className="flex flex-wrap gap-1.5 text-[11px] font-mono-num">
+                {isSleeping && (
+                  <span className="rounded-[6px] border border-[#d4a853]/50 bg-[#d4a853]/20 px-2 py-0.5 font-bold text-[#fde68a]">
+                    🛌 Đang Nằm Ngủ (Zzz)
+                  </span>
+                )}
+                {(st.cheatHundredCritCharges ?? 0) > 0 && (
+                  <span className="rounded-[6px] border border-[#f59e0b]/40 bg-[#f59e0b]/15 px-2 py-0.5 font-bold text-[#fcd34d]">
+                    💥 Hack Bách Bội: {st.cheatHundredCritCharges} lượt
+                  </span>
+                )}
+                {(st.cheatGuaranteedCraftCharges ?? 0) > 0 && (
+                  <span className="rounded-[6px] border border-[#38bdf8]/40 bg-[#38bdf8]/15 px-2 py-0.5 font-bold text-[#7dd3fc]">
+                    ⚒️ Hack 100% Rèn: {st.cheatGuaranteedCraftCharges} lượt
+                  </span>
+                )}
+                {(st.cheatExecuteCharges ?? 0) > 0 && (
+                  <span className="rounded-[6px] border border-[#e5484d]/40 bg-[#e5484d]/15 px-2 py-0.5 font-bold text-[#fda4af]">
+                    ⚔️ Nhất Đao / Bắt 100%: {st.cheatExecuteCharges} lượt
+                  </span>
+                )}
+                {noHungerLeft > 0 && (
+                  <span className="rounded-[6px] border border-[#4cc38a]/40 bg-[#4cc38a]/15 px-2 py-0.5 font-bold text-[#4cc38a]">
+                    🛡️ Miễn Đói Khát: {noHungerLeft}s
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                onClick={store.triggerSystemCheatAction}
+                disabled={cheatCdLeft > 0}
+                className="lg-btn-primary flex flex-col items-start gap-0.5 rounded-[10px] px-3.5 py-2.5 text-left disabled:opacity-45 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>{cheatCdLeft > 0 ? `Chờ hồi Cheat (${cheatCdLeft}s)` : cheatCfg.activeCheatLabel}</span>
+                </span>
+                <span className="text-[11px] font-normal opacity-85">{cheatCfg.activeCheatDesc}</span>
+              </button>
+
+              <button
+                onClick={() => store.toggleSleepMode()}
+                className={`flex flex-col items-start gap-0.5 rounded-[10px] border px-3.5 py-2.5 text-left cursor-pointer transition-colors ${
+                  isSleeping
+                    ? 'border-[#d4a853] bg-[#d4a853]/20 text-[#fde68a]'
+                    : 'border-[rgba(239,233,222,0.14)] bg-[#141210] text-[#efe9de] hover:border-[#d4a853]/50'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                  <BedDouble className="h-3.5 w-3.5 text-[#d4a853]" />
+                  <span>
+                    {isSleeping
+                      ? 'Zzz ĐANG NẰM NGỦ — Bấm Để Thức Dậy'
+                      : cheatCfg.supportsOfflineSleep
+                        ? '🛌 Bật Nằm Ngủ / Nằm Không Lên Cấp'
+                        : '🛌 Bật Nghỉ Ngơi (Hồi Sinh Tồn)'}
+                  </span>
+                </span>
+                <span className="text-[11px] text-[#aaa398]">
+                  {cheatCfg.supportsOfflineSleep
+                    ? `Hack +${cheatCfg.sleepExpPerMin} EXP/phút & +${cheatCfg.sleepGoldPerMin} LT/phút (Tắt game đi ngủ vẫn tính EXP thật!)`
+                    : `Ngừng tụt No/Khát & hồi HP/MP nhanh (+${Math.round(cheatCfg.sleepExpPerMin * 0.35)} EXP/phút khi offline)`}
+                </span>
+              </button>
+            </div>
+          </div>
+
           {/* Status, Buffs, Debuffs & System Version Upgrade */}
           <div className="lg-card rounded-[12px] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

@@ -372,6 +372,7 @@ export class ThreeWorldRenderer {
       cloakColor: snap.char.avatar.cloakColor || '#3b82f6',
       weaponStyle: snap.char.equipment.weapon?.weaponStyle ?? 'melee',
       relicCarrierActive: snap.relicCarrierActive,
+      isSleeping: Boolean(snap.char.systemState?.isSleeping),
       now,
     });
 

@@ -312,6 +312,7 @@ export function updateCharacterRig(
     cloakColor: string;
     weaponStyle?: WeaponStyle;
     relicCarrierActive?: boolean;
+    isSleeping?: boolean;
     now: number;
   }
 ): void {
@@ -347,10 +348,17 @@ export function updateCharacterRig(
     rig.bodyGroup.rotation.y = 0;
   }
 
-  rig.bodyGroup.position.y = opts.isMoving
-    ? Math.abs(Math.sin(opts.walkPhase)) * 2.2
-    : Math.sin(opts.now * 0.004) * 0.7;
-  rig.bodyGroup.rotation.x = opts.dashTime > 0 ? 0.34 : 0;
+  if (opts.isSleeping) {
+    rig.bodyGroup.position.y = -4.5 + Math.sin(opts.now * 0.0025) * 0.6;
+    rig.bodyGroup.rotation.x = -0.78;
+    rig.leftLeg.rotation.x = 0.3;
+    rig.rightLeg.rotation.x = 0.25;
+  } else {
+    rig.bodyGroup.position.y = opts.isMoving
+      ? Math.abs(Math.sin(opts.walkPhase)) * 2.2
+      : Math.sin(opts.now * 0.004) * 0.7;
+    rig.bodyGroup.rotation.x = opts.dashTime > 0 ? 0.34 : 0;
+  }
 
   rig.shieldSphere.visible = opts.shieldActive;
   if (opts.shieldActive) {

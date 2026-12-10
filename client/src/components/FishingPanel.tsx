@@ -68,6 +68,7 @@ export const FishingPanel: React.FC = () => {
 
   const curRodRank: RankTier = char?.fishing?.rodRank ?? 'F';
   const curRod = getRodForRank(curRodRank);
+  const effectiveBarSize = Number(Math.max(0.14, curRod.barSize * 0.74).toFixed(3));
   const nextRod = getNextFishingRod(curRodRank);
   const selectedSpot = FISHING_SPOTS.find((s) => s.id === spotId) ?? FISHING_SPOTS[0];
 
@@ -113,7 +114,7 @@ export const FishingPanel: React.FC = () => {
       const accel = holdingRef.current ? 1.85 : -1.55;
       st.barVel = (st.barVel + accel * dt) * 0.92;
       st.barPos += st.barVel * dt;
-      const halfBar = curRod.barSize / 2;
+      const halfBar = effectiveBarSize / 2;
       if (st.barPos < halfBar) {
         st.barPos = halfBar;
         st.barVel = 0;
@@ -122,19 +123,19 @@ export const FishingPanel: React.FC = () => {
         st.barVel = 0;
       }
 
-      // Fish movement (faster for harder spots)
+      // Fish movement (faster & harder in survival mode)
       st.fishTimer -= dt;
       if (st.fishTimer <= 0) {
-        st.fishTimer = Math.max(0.35, 1.05 - selectedSpot.difficulty * 0.14);
-        st.fishTarget = 0.1 + Math.random() * 0.8;
+        st.fishTimer = Math.max(0.24, 0.88 - selectedSpot.difficulty * 0.14);
+        st.fishTarget = 0.08 + Math.random() * 0.84;
       }
-      const fishSpd = 0.38 + selectedSpot.difficulty * 0.13;
+      const fishSpd = 0.56 + selectedSpot.difficulty * 0.21;
       const diff = st.fishTarget - st.fishPos;
       st.fishPos += Math.sign(diff) * Math.min(Math.abs(diff), fishSpd * dt);
 
       // Overlap check
-      const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.035;
-      st.progress += (inside ? 38 : -16) * dt;
+      const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.025;
+      st.progress += (inside ? 24 : -26) * dt;
       st.progress = Math.max(0, Math.min(100, st.progress));
 
       setBarPos(st.barPos);
@@ -163,7 +164,7 @@ export const FishingPanel: React.FC = () => {
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, spotId, baitId, curRod.barSize, selectedSpot.difficulty]);
+  }, [phase, spotId, baitId, effectiveBarSize, selectedSpot.difficulty]);
 
   if (!char) return null;
 
@@ -174,6 +175,10 @@ export const FishingPanel: React.FC = () => {
         fishingLocation.reason ?? 'Hãy di chuyển ra bờ Hồ hoặc tới Biển Sâu (Long Cung)!',
         'warn'
       );
+      return;
+    }
+    if (char.stamina < 15) {
+      store.pushToast('😮‍💨 Hết Thể Lực!', 'Cần tối thiểu 15 Thể Lực để quăng cần câu.', 'warn');
       return;
     }
     if (char.level < selectedSpot.minLevel || phase !== 'idle') return;
@@ -454,7 +459,7 @@ export const FishingPanel: React.FC = () => {
                       disabled={!canFishNow}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-4 py-2.5 text-xs font-extrabold text-emerald-200 hover:bg-emerald-500/30 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      <Zap className="h-4 w-4" /> Câu Nhanh (Auto)
+                      <Zap className="h-4 w-4" /> Câu Nhanh (35% • 25 TL)
                     </button>
                   </div>
                 </div>
@@ -493,8 +498,8 @@ export const FishingPanel: React.FC = () => {
                     <div
                       className="absolute top-1 bottom-1 rounded-lg border-2 border-emerald-300 bg-emerald-400/30"
                       style={{
-                        width: `${curRod.barSize * 100}%`,
-                        left: `${Math.max(0, Math.min(1 - curRod.barSize, barPos - curRod.barSize / 2)) * 100}%`,
+                        width: `${effectiveBarSize * 100}%`,
+                        left: `${Math.max(0, Math.min(1 - effectiveBarSize, barPos - effectiveBarSize / 2)) * 100}%`,
                       }}
                     />
                     {/* Swimming Fish */}

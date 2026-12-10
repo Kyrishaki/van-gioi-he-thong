@@ -1,5 +1,6 @@
 import type { CharacterState, DerivedStats, MonsterSpecies, RankTier, SkillDef, SurvivalAilmentKind, TerrainKind, ZoneId } from '../../../shared/types';
-import { computeDerivedStats } from '../../../shared/stats';
+import { computeDerivedStats, computeNextLevelExp } from '../../../shared/stats';
+import { getSystemCheatConfig } from '../../../shared/systemCheats';
 import {
   getEffectiveSkillCooldown,
   getEffectiveSkillMpCost,
@@ -617,10 +618,16 @@ export class GameEngine {
     }
   };
 
+  private onResetSkillCds = () => {
+    for (const k of Object.keys(this.skillCooldowns)) this.skillCooldowns[k] = 0;
+    this.systemSkillCd = 0;
+  };
+
   private setupListeners() {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('vg:reset-skill-cds', this.onResetSkillCds);
     this.canvas.addEventListener('mousemove', this.onMouseMove);
     this.canvas.addEventListener('mouseleave', this.onMouseLeaveCanvas);
     this.canvas.addEventListener('mousedown', this.onMouseDown);
@@ -650,6 +657,7 @@ export class GameEngine {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onWindowBlur);
+    window.removeEventListener('vg:reset-skill-cds', this.onResetSkillCds);
     this.canvas.removeEventListener('mousemove', this.onMouseMove);
     this.canvas.removeEventListener('mouseleave', this.onMouseLeaveCanvas);
     this.canvas.removeEventListener('mousedown', this.onMouseDown);
@@ -1382,12 +1390,13 @@ export class GameEngine {
     const char = useGameStore.getState().character;
     const mins = (char?.survival?.worldTimeMinutes ?? 480) % 1440;
     const isNight = mins >= 1140 || mins < 330;
-    const nightAtkMult = isNight ? 1.22 : 1;
-    const offRoadHpMult = onRoad ? 0.92 : 1.15;
+    const nightAtkMult = isNight ? 1.45 : 1;
+    const nightHpMult = isNight ? 1.3 : 1;
+    const offRoadHpMult = onRoad ? 0.94 : 1.18;
 
-    const promoteHpMult = (isBoss && !species.isBoss ? 2.5 : isElite && !species.isElite ? 1.5 : 1) * offRoadHpMult;
-    const promoteAtkMult = (isBoss && !species.isBoss ? 1.48 : isElite && !species.isElite ? 1.28 : 1) * nightAtkMult;
-    const promoteRewardMult = (isBoss && !species.isBoss ? 2.6 : isElite && !species.isElite ? 1.65 : 1) * (isNight ? 1.2 : 1);
+    const promoteHpMult = (isBoss && !species.isBoss ? 2.5 : isElite && !species.isElite ? 1.55 : 1) * offRoadHpMult * nightHpMult;
+    const promoteAtkMult = (isBoss && !species.isBoss ? 1.5 : isElite && !species.isElite ? 1.3 : 1) * nightAtkMult;
+    const promoteRewardMult = (isBoss && !species.isBoss ? 2.4 : isElite && !species.isElite ? 1.55 : 1) * (isNight ? 1.25 : 1);
 
     const maxHp = Math.max(30, Math.round(species.maxHp * threat.hpMult * promoteHpMult));
     const rankIdx = RANK_ORDER.indexOf(threat.rank);
@@ -1590,9 +1599,28 @@ export class GameEngine {
         }
       }
 
-      const hpRegen = inSafe ? derived.hpRegen * 4 : derived.hpRegen;
-      const mpRegen = inSafe ? derived.mpRegen * 3.5 : derived.mpRegen;
-      const idleGain = char.systemId === 'idle_max' ? 4 : 0;
+      const isSleeping = Boolean(char.systemState?.isSleeping);
+      const cheatCfg = getSystemCheatConfig(char.systemId);
+      const curSurv = char.survival ?? {
+        hunger: 100,
+        thirst: 100,
+        bodyTemp: 37,
+        ailments: [],
+        worldTimeMinutes: 480,
+      };
+      const curWorldMin = curSurv.worldTimeMinutes % 1440;
+      const isNightNow = curWorldMin >= 1140 || curWorldMin < 330;
+      const hpRegen = inSafe
+        ? derived.hpRegen * 3.5
+        : isSleeping
+          ? Math.max(3, Math.round(derived.maxHp * 0.032))
+          : 0;
+      const mpRegen = inSafe
+        ? derived.mpRegen * 3.5
+        : isSleeping
+          ? Math.max(3, Math.round(derived.maxMp * 0.045))
+          : derived.mpRegen * 0.25;
+      const idleGain = char.systemId === 'idle_max' ? (isSleeping ? 8 : 4) : isSleeping ? 2 : 0;
       this.lastIdleSec++;
 
       // Combat System Debuffs (scaled by System Version v1.0->v5.0)
@@ -1601,7 +1629,7 @@ export class GameEngine {
       let debuffHpLoss = 0;
       let debuffGoldLoss = 0;
 
-      if (debuffScale > 0 && sysDef && !inSafe) {
+      if (debuffScale > 0 && sysDef && !inSafe && !isSleeping) {
         for (const db of sysDef.debuffs) {
           if (db.standStillDrain && this.idleMoveSec >= 3) {
             debuffHpLoss += Math.max(2, Math.round(derived.maxHp * 0.03 * debuffScale));
@@ -1629,40 +1657,41 @@ export class GameEngine {
       this.idleMoveSec += 1;
 
       // Survival Hunger / Thirst / Environmental Hazards
-      const curSurv = char.survival ?? {
-        hunger: 100,
-        thirst: 100,
-        bodyTemp: 37,
-        ailments: [],
-        worldTimeMinutes: 480,
-      };
       const realmDef = REALMS[getRealmForZone(this.currentZone)];
       const raceDef = RACES[char.raceId ?? 'human'];
       const raceImmune = new Set(raceDef?.survivalBonuses.immuneAilments ?? []);
       const isGodMode = Boolean(store.adminGodMode && store.authUser?.role === 'admin');
       const nowMs = Date.now();
+      const noHungerCheat = isGodMode || (char.systemState?.cheatNoHungerUntil ?? 0) > nowMs;
       const activeAilments = (curSurv.ailments ?? []).filter(
         (a) => a.expiresAt > nowMs && !raceImmune.has(a.kind)
       );
       const isImmune =
-        isGodMode || (char.buffs ?? []).some((b) => (b.ailmentImmuneUntil ?? 0) > nowMs && b.expiresAt > nowMs);
+        isGodMode ||
+        noHungerCheat ||
+        (char.buffs ?? []).some((b) => (b.ailmentImmuneUntil ?? 0) > nowMs && b.expiresAt > nowMs);
 
       let nextHunger = curSurv.hunger;
       let nextThirst = curSurv.thirst;
-      if (inSafe || isGodMode) {
-        nextHunger = isGodMode ? 100 : Math.min(100, nextHunger + 1.2);
-        nextThirst = isGodMode ? 100 : Math.min(100, nextThirst + 1.5);
+      if (inSafe || noHungerCheat) {
+        nextHunger = noHungerCheat ? 100 : Math.min(100, nextHunger + 1.2);
+        nextThirst = noHungerCheat ? 100 : Math.min(100, nextThirst + 1.5);
+      } else if (isSleeping) {
+        // Sleeping pauses starvation & gently stabilizes survival meters
+        nextHunger = Math.min(100, nextHunger + 0.15);
+        nextThirst = Math.min(100, nextThirst + 0.15);
       } else if (ZONES[this.currentZone]?.isOpenWorld || this.currentZone === 'rift') {
         const hungerMult = raceDef?.survivalBonuses.hungerDrainMult ?? 1;
         const thirstMult = raceDef?.survivalBonuses.thirstDrainMult ?? 1;
-        nextHunger = Math.max(0, nextHunger - (this.isMoving ? 0.34 : 0.2) * hungerMult);
-        nextThirst = Math.max(0, nextThirst - 0.44 * realmDef.thirstRateMult * thirstMult);
-        if (nextHunger <= 0) {
-          debuffHpLoss += Math.max(2, Math.round(derived.maxHp * 0.025));
+        const nightDrain = isNightNow ? 1.35 : 1;
+        nextHunger = Math.max(0, nextHunger - (this.isMoving ? 0.68 : 0.36) * hungerMult * nightDrain);
+        nextThirst = Math.max(0, nextThirst - 0.88 * realmDef.thirstRateMult * thirstMult * nightDrain);
+        if (nextHunger <= 15) {
+          debuffHpLoss += Math.max(3, Math.round(derived.maxHp * 0.035));
           if (this.lastIdleSec % 4 === 0) this.addFloatingText(this.playerX, this.playerY - 48, '🍖 Đói Lả!', '#f59e0b', 11);
         }
-        if (nextThirst <= 0) {
-          debuffHpLoss += Math.max(2, Math.round(derived.maxHp * 0.03));
+        if (nextThirst <= 15) {
+          debuffHpLoss += Math.max(3, Math.round(derived.maxHp * 0.04));
           if (this.lastIdleSec % 4 === 0) this.addFloatingText(this.playerX, this.playerY - 58, '💧 Cạn Nước!', '#38bdf8', 11);
         }
 
@@ -1670,9 +1699,9 @@ export class GameEngine {
         const terrain = getTerrainAt(this.layout, this.playerX, this.playerY);
         if (terrain && !isImmune && !isPointOnRoad(this.layout, this.playerX, this.playerY)) {
           const hazard = TERRAIN_META[terrain].hazard;
-          if (hazard && !raceImmune.has(hazard) && Math.random() < 0.09) {
+          if (hazard && !raceImmune.has(hazard) && Math.random() < (isNightNow ? 0.22 : 0.15)) {
             if (!activeAilments.some((a) => a.kind === hazard)) {
-              activeAilments.push({ kind: hazard, expiresAt: nowMs + 14000 });
+              activeAilments.push({ kind: hazard, expiresAt: nowMs + 16000 });
               this.addFloatingText(this.playerX, this.playerY - 44, `⚠️ Nhiễm ${hazard.toUpperCase()}!`, '#f43f5e', 12);
             }
           }
@@ -1683,31 +1712,92 @@ export class GameEngine {
       if (!inSafe && !isImmune && activeAilments.length > 0) {
         for (const ail of activeAilments) {
           if (ail.kind !== 'chill') {
-            debuffHpLoss += Math.max(2, Math.round(derived.maxHp * 0.018));
+            debuffHpLoss += Math.max(3, Math.round(derived.maxHp * 0.028));
           }
         }
       }
 
-      const nextWorldMin = (curSurv.worldTimeMinutes + 4) % 1440;
+      // In-game Sleep Mode Cheat EXP & Gold per second!
+      let sleepExpTick = 0;
+      let sleepGoldTick = 0;
+      let sleepStatTick: keyof CharacterState['permBonusStats'] | null = null;
+      if (isSleeping) {
+        const lvlScale = 1 + (char.level - 1) * 0.22;
+        if (cheatCfg.archetype === 'sleep_level') {
+          sleepExpTick = Math.max(4, Math.round((cheatCfg.sleepExpPerMin / 60) * lvlScale));
+          sleepGoldTick = Math.max(1, Math.round((cheatCfg.sleepGoldPerMin / 60) * lvlScale));
+          if ((char.systemState?.totalSleepSec ?? 0) % 15 === 14) {
+            const keys: Array<keyof CharacterState['permBonusStats']> = ['atk', 'int', 'vit', 'agi', 'spi'];
+            sleepStatTick = keys[Math.floor(Math.random() * keys.length)];
+          }
+          if (this.lastIdleSec % 2 === 0) {
+            this.addFloatingText(
+              this.playerX,
+              this.playerY - 48,
+              `🛌 +${sleepExpTick * 2} EXP • +${sleepGoldTick * 2} LT`,
+              '#fde047',
+              12
+            );
+          }
+        } else if (inSafe) {
+          sleepExpTick = Math.max(1, Math.round(1.5 * lvlScale));
+        }
+      }
 
-      store.updateCharacter((c) => ({
-        ...c,
-        gold: Math.max(0, c.gold - debuffGoldLoss),
-        hp: isGodMode ? derived.maxHp : Math.max(1, Math.min(derived.maxHp, c.hp + hpRegen - debuffHpLoss)),
-        mp: isGodMode ? derived.maxMp : Math.min(derived.maxMp, c.mp + mpRegen),
-        stamina: isGodMode ? derived.maxStamina : Math.min(derived.maxStamina, c.stamina + 14),
-        survival: {
-          hunger: Number(nextHunger.toFixed(1)),
-          thirst: Number(nextThirst.toFixed(1)),
-          bodyTemp: 37 + realmDef.tempBias,
-          ailments: isImmune ? [] : activeAilments,
-          worldTimeMinutes: nextWorldMin,
-        },
-        systemState:
-          idleGain > 0
-            ? { ...c.systemState, idlePoints: (c.systemState.idlePoints ?? 0) + idleGain }
-            : c.systemState,
-      }));
+      const nextWorldMin = (curSurv.worldTimeMinutes + 4) % 1440;
+      const staminaDelta = isSleeping ? 20 : this.isMoving ? 6 : 13;
+
+      store.updateCharacter((c) => {
+        let exp = c.exp + sleepExpTick;
+        let level = c.level;
+        let expToNext = c.expToNext;
+        let gainedLevels = 0;
+        while (exp >= expToNext) {
+          exp -= expToNext;
+          level++;
+          gainedLevels++;
+          expToNext = computeNextLevelExp(expToNext);
+        }
+        if (gainedLevels > 0) {
+          sfx.playLevelUp();
+          this.vfx.emitLevelUpAura(this.playerX, this.playerY);
+          store.pushToast(
+            `🛌 NẰM NGỦ ĐỘT PHÁ CẤP ${level}!`,
+            `+${gainedLevels * 5} Điểm Tự Do! Mở [I] để cộng điểm.`,
+            'system'
+          );
+        }
+        const nextPerm = sleepStatTick
+          ? { ...c.permBonusStats, [sleepStatTick]: (c.permBonusStats[sleepStatTick] ?? 0) + 1 }
+          : c.permBonusStats;
+
+        return {
+          ...c,
+          level,
+          exp,
+          expToNext,
+          unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5,
+          skillPoints: (c.skillPoints ?? 0) + gainedLevels,
+          permBonusStats: nextPerm,
+          gold: Math.max(0, c.gold - debuffGoldLoss + sleepGoldTick),
+          hp: isGodMode ? derived.maxHp : Math.max(1, Math.min(derived.maxHp, c.hp + hpRegen - debuffHpLoss)),
+          mp: isGodMode ? derived.maxMp : Math.min(derived.maxMp, c.mp + mpRegen),
+          stamina: isGodMode ? derived.maxStamina : Math.min(derived.maxStamina, c.stamina + staminaDelta),
+          survival: {
+            hunger: Number(nextHunger.toFixed(1)),
+            thirst: Number(nextThirst.toFixed(1)),
+            bodyTemp: 37 + realmDef.tempBias,
+            ailments: isImmune ? [] : activeAilments,
+            worldTimeMinutes: nextWorldMin,
+          },
+          systemState: {
+            ...c.systemState,
+            idlePoints: (c.systemState.idlePoints ?? 0) + idleGain,
+            totalSleepSec: isSleeping ? (c.systemState.totalSleepSec ?? 0) + 1 : c.systemState.totalSleepSec,
+            lastActiveAt: this.lastIdleSec % 5 === 0 ? nowMs : c.systemState.lastActiveAt,
+          },
+        };
+      });
     }
 
     // Chat Group & God Choice ambient events
@@ -1774,6 +1864,7 @@ export class GameEngine {
           );
         }
       } else if (mx !== 0 || my !== 0) {
+        if (char.systemState?.isSleeping) store.toggleSleepMode(false);
         this.isMoving = true;
         this.walkPhase += dt * 11;
         this.lastMoveAngle = Math.atan2(my, mx);
@@ -2717,7 +2808,11 @@ export class GameEngine {
     const char = store.character;
     const derived = store.derived;
     if (!char || !derived || this.dashCd > 0) return;
-    if (char.stamina < 20) return;
+    if (char.stamina < 32) {
+      this.addFloatingText(this.playerX, this.playerY - 38, 'Hết Thể Lực Lướt!', '#f59e0b', 11);
+      return;
+    }
+    if (char.systemState?.isSleeping) store.toggleSleepMode(false);
 
     const touchFallback =
       Math.hypot(this.touchMoveX, this.touchMoveY) > 0.15
@@ -2739,7 +2834,7 @@ export class GameEngine {
     this.dashAfterimageTimer = 0;
     this.dashAngle = dashAngle;
     this.lastMoveAngle = dashAngle;
-    store.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - 20) }));
+    store.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - 32) }));
     sfx.playDash();
     this.vfx.emitDashBurst(this.playerX, this.playerY, dashAngle, char.avatar.cloakColor, char.avatar.auraColor);
 
@@ -2754,20 +2849,32 @@ export class GameEngine {
     const char = store.character;
     const derived = store.derived;
     if (!char || !derived || char.isDead) return;
+    if (char.systemState?.isSleeping) store.toggleSleepMode(false);
 
     const style = char.equipment.weapon?.weaponStyle ?? 'melee';
-    this.attackCd = Math.max(0.18, 0.44 / derived.attackSpeed);
+    const staminaCost = style === 'melee' ? 7 : 5;
+    let staminaFactor = 1;
+    if (char.stamina >= staminaCost) {
+      store.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - staminaCost) }));
+      this.attackCd = Math.max(0.2, 0.48 / derived.attackSpeed);
+    } else {
+      staminaFactor = 0.52;
+      this.attackCd = Math.max(0.32, 0.72 / derived.attackSpeed);
+      if (this.hitCounter % 3 === 0) {
+        this.addFloatingText(this.playerX, this.playerY - 46, '😮‍💨 Kiệt Sức! (-48% Sát Thương)', '#f59e0b', 11);
+      }
+    }
     this.attackSwing = 1;
     this.hitCounter++;
 
     // Ranged / Beam / Spread weapons drain 2-3 MP per shot; if empty, fallback to weaker shot
-    let mpScaleFactor = 1;
+    let mpScaleFactor = staminaFactor;
     if (style !== 'melee') {
       const basicMpCost = style === 'beam' ? 3 : 2;
       if (char.mp >= basicMpCost) {
         store.updateCharacter((c) => ({ ...c, mp: Math.max(0, c.mp - basicMpCost) }));
       } else {
-        mpScaleFactor = 0.55;
+        mpScaleFactor *= 0.55;
         if (this.hitCounter % 3 === 0) {
           this.addFloatingText(this.playerX, this.playerY - 40, 'Cạn Mana! [2] Uống Dược', '#38bdf8', 11);
         }
@@ -2792,7 +2899,7 @@ export class GameEngine {
 
     if (style === 'melee') {
       sfx.playSlash();
-      const baseDmg = derived.physAtk * 1.05 * critMult;
+      const baseDmg = derived.physAtk * 1.05 * critMult * staminaFactor;
       this.fxList.push({
         id: `fx_${Date.now()}_${Math.random()}`,
         kind: 'slash',
@@ -2860,6 +2967,7 @@ export class GameEngine {
     const char = store.character;
     const derived = store.derived;
     if (!char || !derived || char.isDead) return;
+    if (char.systemState?.isSleeping) store.toggleSleepMode(false);
 
     const skillId = char.equippedSkills[slotIdx];
     const skill = SKILL_MAP[skillId];
@@ -3341,6 +3449,7 @@ export class GameEngine {
     const char = store.character;
     const derived = store.derived;
     if (!char || !derived || char.isDead) return;
+    if (char.systemState?.isSleeping) store.toggleSleepMode(false);
     const sysDef = SYSTEM_MAP[char.systemId];
     if (!sysDef) return;
 
@@ -3912,21 +4021,38 @@ export class GameEngine {
     const derived = store.derived;
     if (!char || !derived || char.isDead) return;
 
-    const dmg = Math.max(2, Math.round(rawDmg - m.def * 0.4));
+    let finalRawDmg = rawDmg;
+    let effectiveCrit = isCrit;
+    let ignoreDef = false;
+    if ((char.systemState?.cheatExecuteCharges ?? 0) > 0 && !m.isDummy) {
+      finalRawDmg = rawDmg * 6;
+      effectiveCrit = true;
+      ignoreDef = true;
+      store.updateCharacter((c) => ({
+        ...c,
+        systemState: {
+          ...c.systemState,
+          cheatExecuteCharges: Math.max(0, (c.systemState.cheatExecuteCharges ?? 0) - 1),
+        },
+      }));
+      this.addFloatingText(m.x, m.y - m.radius - 26, '⚡ HACK NHẤT ĐAO 600%!', '#fde047', 15);
+    }
+
+    const dmg = Math.max(2, Math.round(finalRawDmg - (ignoreDef ? 0 : m.def * 0.42)));
     m.hp -= dmg;
     m.hitFlash = 0.1;
 
-    if (isCrit) sfx.playCrit();
+    if (effectiveCrit) sfx.playCrit();
     else sfx.playHit();
-    this.vfx.emitHitSparks(m.x, m.y, isCrit ? '#fde047' : '#38bdf8', isCrit, this.aimAngle);
-    if (isCrit) this.vfx.triggerShake(4, 0.1);
+    this.vfx.emitHitSparks(m.x, m.y, effectiveCrit ? '#fde047' : '#38bdf8', effectiveCrit, this.aimAngle);
+    if (effectiveCrit) this.vfx.triggerShake(4, 0.1);
 
     this.addFloatingText(
       m.x + (Math.random() - 0.5) * 16,
       m.y - m.radius - 6,
-      `${isCrit ? '💥' : ''}${dmg}`,
-      isCrit ? '#facc15' : '#f8fafc',
-      isCrit ? 16 : 13
+      `${effectiveCrit ? '💥' : ''}${dmg}`,
+      effectiveCrit ? '#facc15' : '#f8fafc',
+      effectiveCrit ? 16 : 13
     );
 
     if (derived.lifesteal > 0 && !m.isDummy) {
@@ -3963,7 +4089,14 @@ export class GameEngine {
       this.currentZone === 'rift'
         ? store.riftModifiers.reduce((a, b) => a * (b.goldMult ?? 1), 1)
         : 1;
-    const baseGold = Math.round((gMin + Math.random() * (gMax - gMin)) * modGoldMult);
+    const hasCritCheat = (char.systemState?.cheatHundredCritCharges ?? 0) > 0;
+    const cheatKillMult = hasCritCheat ? (Math.random() < 0.15 ? 50 : 10) : 1;
+    const baseGold = Math.round((gMin + Math.random() * (gMax - gMin)) * modGoldMult * cheatKillMult);
+
+    if (hasCritCheat) {
+      sfx.playSystemDing();
+      this.addFloatingText(m.x, m.y - 34, `💥 HACK BÁCH BỘI x${cheatKillMult}!`, '#fde047', 16);
+    }
 
     this.drops.push({
       id: `drp_${Date.now()}_${Math.random()}`,
@@ -4047,7 +4180,7 @@ export class GameEngine {
     }
 
     // Grant EXP (scaled by expGainMult), +5 Stat Points per level, Kills, Viewers & Mission progress
-    const expGain = Math.max(1, Math.round(m.expReward * (store.derived?.expGainMult ?? 1)));
+    const expGain = Math.max(1, Math.round(m.expReward * (store.derived?.expGainMult ?? 1) * cheatKillMult));
     store.updateCharacter((c) => {
       let exp = c.exp + expGain;
       let level = c.level;
@@ -4057,7 +4190,7 @@ export class GameEngine {
         exp -= expToNext;
         level++;
         gainedLevels++;
-        expToNext = Math.round(expToNext * 1.25 + 40);
+        expToNext = computeNextLevelExp(expToNext);
       }
       const nextMutCharge = c.systemId === 'mutation' ? (c.systemState.mutationCharge ?? 0) + (m.isBoss ? 55 : 18) : 0;
       const triggerMut = c.systemId === 'mutation' && nextMutCharge >= 100 && !c.systemState.pendingMutations;
@@ -4088,6 +4221,9 @@ export class GameEngine {
         bossKills: c.bossKills + (m.isBoss ? 1 : 0),
         systemState: {
           ...c.systemState,
+          cheatHundredCritCharges: hasCritCheat
+            ? Math.max(0, (c.systemState.cheatHundredCritCharges ?? 0) - 1)
+            : c.systemState.cheatHundredCritCharges,
           viewers: (c.systemState.viewers ?? 0) + viewerGain,
           grievancePoints: (c.systemState.grievancePoints ?? 0) + (m.isBoss ? 18 : 4),
           enhanceEssence: (c.systemState.enhanceEssence ?? 0) + (Math.random() < 0.4 ? 1 : 0),
@@ -4125,11 +4261,20 @@ export class GameEngine {
       worldTimeMinutes: 480,
     };
     const now = Date.now();
+    const curSurv = char.survival ?? {
+      hunger: 100,
+      thirst: 100,
+      bodyTemp: 37,
+      ailments: [],
+      worldTimeMinutes: 480,
+    };
+    const isNight = curSurv.worldTimeMinutes % 1440 >= 1140 || curSurv.worldTimeMinutes % 1440 < 330;
     const raceDef = RACES[char.raceId ?? 'human'];
     const isImmune =
       Boolean(useGameStore.getState().adminGodMode && useGameStore.getState().authUser?.role === 'admin') ||
+      (char.systemState?.cheatNoHungerUntil ?? 0) > now ||
       (char.buffs ?? []).some((b) => (b.ailmentImmuneUntil ?? 0) > now && b.expiresAt > now);
-    if (isImmune || Math.random() > 0.22) return cur;
+    if (isImmune || Math.random() > (isNight ? 0.4 : 0.28)) return cur;
 
     const kind: SurvivalAilmentKind =
       zone === 'poison_swamp'
@@ -4169,7 +4314,7 @@ export class GameEngine {
     }
 
     const shieldFactor = this.shieldUntil > Date.now() ? 0.55 : 1;
-    const dmg = Math.max(1, Math.round((rawDmg - derived.defense * 0.42) * shieldFactor * derived.dmgTakenMult));
+    const dmg = Math.max(1, Math.round((rawDmg - derived.defense * 0.34) * shieldFactor * derived.dmgTakenMult));
     const nextHp = char.hp - dmg;
 
     this.addFloatingText(this.playerX, this.playerY - 30, `${labelPrefix ?? '-'}${dmg}`, '#ef4444', 14);
@@ -4298,6 +4443,11 @@ export class GameEngine {
   private updateMonsters(dt: number, now: number) {
     const sz = this.layout.starterZone;
     const playerInSafe = this.isPlayerInSafeZone();
+    const worldMin = (useGameStore.getState().character?.survival?.worldTimeMinutes ?? 480) % 1440;
+    const isNight = worldMin >= 1140 || worldMin < 330;
+    const aggroDist = isNight ? 760 : 620;
+    const nightSpdMult = isNight ? 1.18 : 1;
+    const nightCdMult = isNight ? 0.85 : 1;
 
     for (const m of this.monsters) {
       if (m.isDummy) continue;
@@ -4322,7 +4472,7 @@ export class GameEngine {
         }
       }
 
-      const speedFactor = m.slowUntil > now ? 0.5 : 1;
+      const speedFactor = (m.slowUntil > now ? 0.5 : 1) * nightSpdMult;
       const dx = this.playerX - m.x;
       const dy = this.playerY - m.y;
       const dist = Math.hypot(dx, dy);
@@ -4338,7 +4488,7 @@ export class GameEngine {
 
       m.attackTimer -= dt;
 
-      if (!playerInSafe && dist < 620) {
+      if (!playerInSafe && dist < aggroDist) {
         const ang = Math.atan2(dy, dx);
         if (m.behavior === 'ranged' && dist > 230) {
           m.x += Math.cos(ang) * m.speed * speedFactor * dt;
@@ -4350,19 +4500,19 @@ export class GameEngine {
 
         if (m.attackTimer <= 0) {
           if (m.behavior === 'ranged' && dist < 440) {
-            m.attackTimer = 1.9;
+            m.attackTimer = 1.9 * nightCdMult;
             this.spawnProjectile('enemy', m.x, m.y, ang, 310, m.atk, false, m.color, 460);
           } else if (m.behavior === 'charger' && dist < 240 && dist > 60) {
-            m.attackTimer = 3.2;
+            m.attackTimer = 3.2 * nightCdMult;
             m.chargeTelegraph = 0.55;
             m.chargeAngle = ang;
           } else if (m.behavior === 'boss' && dist < 460) {
-            m.attackTimer = 2.0;
+            m.attackTimer = 2.0 * nightCdMult;
             for (let i = -1; i <= 1; i++) {
               this.spawnProjectile('enemy', m.x, m.y, ang + i * 0.25, 320, m.atk * 0.9, false, '#f43f5e', 460);
             }
           } else if (dist <= m.radius + 26) {
-            m.attackTimer = 1.1;
+            m.attackTimer = 1.1 * nightCdMult;
             this.damagePlayer(m.atk);
             // Reflect damage back to melee monster!
             const reflectPct = useGameStore.getState().derived?.reflectPct ?? 0;
@@ -4511,7 +4661,22 @@ export class GameEngine {
     if (!char || !derived || !species) return;
 
     const hpRatio = m.hp / m.maxHp;
-    const chance = Math.min(0.95, m.captureBaseRate * (1.35 - hpRatio) + derived.captureBonus + orbPower);
+    const hasCaptureCheat = (char.systemState?.cheatExecuteCharges ?? 0) > 0;
+    const hpFactor = hpRatio > 0.65 ? 0.15 : hpRatio > 0.35 ? 0.55 : 1.0;
+    const chance = hasCaptureCheat
+      ? 1.0
+      : Math.min(0.85, m.captureBaseRate * hpFactor + derived.captureBonus * 0.6 + orbPower * 0.7);
+
+    if (hasCaptureCheat) {
+      store.updateCharacter((c) => ({
+        ...c,
+        systemState: {
+          ...c.systemState,
+          cheatExecuteCharges: Math.max(0, (c.systemState.cheatExecuteCharges ?? 0) - 1),
+        },
+      }));
+      this.addFloatingText(m.x, m.y - 54, '⚡ HACK BẮT THÚ 100%!', '#fde047', 15);
+    }
 
     if (Math.random() <= chance) {
       const bonusRarity = char.systemId === 'beast_tamer' ? 1 : 0;

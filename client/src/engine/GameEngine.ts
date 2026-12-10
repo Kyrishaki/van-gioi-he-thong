@@ -1,5 +1,5 @@
 import type { CharacterState, DerivedStats, MonsterSpecies, RankTier, SkillDef, SurvivalAilmentKind, TerrainKind, ZoneId } from '../../../shared/types';
-import { computeDerivedStats, computeNextLevelExp } from '../../../shared/stats';
+import { computeDerivedStats, applyExpGain } from '../../../shared/stats';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
 import {
   getEffectiveSkillCooldown,
@@ -1748,16 +1748,7 @@ export class GameEngine {
       const staminaDelta = isSleeping ? 20 : this.isMoving ? 6 : 13;
 
       store.updateCharacter((c) => {
-        let exp = c.exp + sleepExpTick;
-        let level = c.level;
-        let expToNext = c.expToNext;
-        let gainedLevels = 0;
-        while (exp >= expToNext) {
-          exp -= expToNext;
-          level++;
-          gainedLevels++;
-          expToNext = computeNextLevelExp(expToNext);
-        }
+        const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, sleepExpTick);
         if (gainedLevels > 0) {
           sfx.playLevelUp();
           this.vfx.emitLevelUpAura(this.playerX, this.playerY);
@@ -4182,16 +4173,7 @@ export class GameEngine {
     // Grant EXP (scaled by expGainMult), +5 Stat Points per level, Kills, Viewers & Mission progress
     const expGain = Math.max(1, Math.round(m.expReward * (store.derived?.expGainMult ?? 1) * cheatKillMult));
     store.updateCharacter((c) => {
-      let exp = c.exp + expGain;
-      let level = c.level;
-      let expToNext = c.expToNext;
-      let gainedLevels = 0;
-      while (exp >= expToNext) {
-        exp -= expToNext;
-        level++;
-        gainedLevels++;
-        expToNext = computeNextLevelExp(expToNext);
-      }
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, expGain);
       const nextMutCharge = c.systemId === 'mutation' ? (c.systemState.mutationCharge ?? 0) + (m.isBoss ? 55 : 18) : 0;
       const triggerMut = c.systemId === 'mutation' && nextMutCharge >= 100 && !c.systemState.pendingMutations;
       const dropTicket = Math.random() < (c.systemId === 'gacha' ? 0.25 : 0.05) ? 1 : 0;

@@ -1,4 +1,5 @@
 import type { CharacterState, CheatArchetype, OfflineSleepReport, RankTier, StatKey, SystemGenre, SystemId } from './types';
+import { applyExpGain } from './stats';
 import { RANK_ORDER } from './ranks';
 import { SYSTEM_MAP } from './systems';
 
@@ -441,15 +442,9 @@ export function computeOfflineSleepReward(char: CharacterState, nowMs = Date.now
     statGains.vit = 1;
   }
 
-  // Estimate how many levels this EXP roughly grants
-  let simExp = char.exp + expGain;
-  let simReq = char.expToNext;
-  let levelsEstimated = 0;
-  while (simExp >= simReq && levelsEstimated < 50) {
-    simExp -= simReq;
-    levelsEstimated++;
-    simReq = Math.round(simReq * 1.52 + 160);
-  }
+  // Estimate how many levels this EXP roughly grants (supports up to MAX_LEVEL 9999)
+  const sim = applyExpGain(char.level, char.exp, char.expToNext, expGain);
+  const levelsEstimated = sim.gainedLevels;
 
   return {
     elapsedSec,

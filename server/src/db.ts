@@ -17,7 +17,7 @@ import type {
 } from '../../shared/types';
 import { rollRandomCharacterBio } from '../../shared/bio';
 import { createInitialHiddenQuestState, createInitialTutorialState } from '../../shared/progression';
-import { computeDerivedStats, createEmptyStats, INITIAL_EXP_TO_NEXT, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
+import { computeDerivedStats, createEmptyStats, getExpToNextForLevel, INITIAL_EXP_TO_NEXT, MAX_LEVEL, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
 import { createInitialAdventurerState } from '../../shared/quests';
 import { RACES } from '../../shared/races';
 import { createInitialProfessionState } from '../../shared/alchemy';
@@ -112,8 +112,16 @@ export function hydrateCharacterState(raw: CharacterState): CharacterState {
       ? raw.skillPoints
       : Math.max(0, 2 + (raw.level ?? 1) - skillTreeNodes.length);
 
+  const clampedLevel = Math.max(1, Math.min(MAX_LEVEL, Math.floor(raw.level ?? 1)));
+  const fixedExpToNext =
+    Number.isFinite(raw.expToNext) && raw.expToNext > 0
+      ? raw.expToNext
+      : getExpToNextForLevel(clampedLevel);
+
   return {
     ...raw,
+    level: clampedLevel,
+    expToNext: fixedExpToNext,
     raceId,
     skillPoints,
     skillTreeNodes,

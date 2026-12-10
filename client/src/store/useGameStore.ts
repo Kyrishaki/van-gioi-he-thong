@@ -61,7 +61,7 @@ import {
   rollFishingCatch,
   type WaterProximityInfo,
 } from '../../../shared/fishing';
-import { computeDerivedStats, computeNextLevelExp, createEmptyStats, RARITY_ORDER, rollAllStatsWithCoins, rollStatWithCoins, STAT_KEYS, STAT_META } from '../../../shared/stats';
+import { applyExpGain, computeDerivedStats, createEmptyStats, getExpToNextForLevel, MAX_LEVEL, RARITY_ORDER, rollAllStatsWithCoins, rollStatWithCoins, STAT_KEYS, STAT_META } from '../../../shared/stats';
 import { computeOfflineSleepReward, getSystemCheatConfig } from '../../../shared/systemCheats';
 import {
   generateChatGroupEntry,
@@ -852,16 +852,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           ailments: eff.cureAilments ? [] : prevSurv.ailments,
         };
 
-        let nextLevel = c.level;
-        let nextExp = c.exp + (eff.expGrant ?? 0);
-        let nextExpReq = c.expToNext;
-        let gainedPts = 0;
-        while (nextExp >= nextExpReq) {
-          nextExp -= nextExpReq;
-          nextLevel += 1;
-          gainedPts += 5;
-          nextExpReq = computeNextLevelExp(nextExpReq);
-        }
+        const { level: nextLevel, exp: nextExp, expToNext: nextExpReq, gainedLevels } = applyExpGain(
+          c.level,
+          c.exp,
+          c.expToNext,
+          eff.expGrant ?? 0
+        );
+        const gainedPts = gainedLevels * 5;
 
         return {
           ...c,
@@ -2328,16 +2325,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     get().updateCharacter((c) => {
-      let exp = c.exp + dDef.rewardExp;
-      let level = c.level;
-      let expToNext = c.expToNext;
-      let gainedLevels = 0;
-      while (exp >= expToNext) {
-        exp -= expToNext;
-        level++;
-        gainedLevels++;
-        expToNext = computeNextLevelExp(expToNext);
-      }
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, dDef.rewardExp);
       return {
         ...c,
         level,
@@ -2510,16 +2498,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const expGain = pts * 3;
     const statGain = Math.max(1, Math.floor(pts / 30));
     get().updateCharacter((c) => {
-      let exp = c.exp + expGain;
-      let level = c.level;
-      let expToNext = c.expToNext;
-      let gainedLevels = 0;
-      while (exp >= expToNext) {
-        exp -= expToNext;
-        level++;
-        gainedLevels++;
-        expToNext = computeNextLevelExp(expToNext);
-      }
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, expGain);
       return {
         ...c,
         level,
@@ -3087,16 +3066,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     const now = Date.now();
     get().updateCharacter((c) => {
-      let exp = c.exp + report.expGain;
-      let level = c.level;
-      let expToNext = c.expToNext;
-      let gainedLevels = 0;
-      while (exp >= expToNext) {
-        exp -= expToNext;
-        level++;
-        gainedLevels++;
-        expToNext = computeNextLevelExp(expToNext);
-      }
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, report.expGain);
       const nextPerm = { ...c.permBonusStats };
       for (const [k, v] of Object.entries(report.statGains)) {
         nextPerm[k as StatKey] = (nextPerm[k as StatKey] ?? 0) + (v ?? 0);
@@ -3179,19 +3149,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     const cdEnd = now + cheat.activeCheatCooldownSec * 1000;
-    const applyExp = (c: CharacterState, expGain: number) => {
-      let exp = c.exp + expGain;
-      let level = c.level;
-      let expToNext = c.expToNext;
-      let gainedLevels = 0;
-      while (exp >= expToNext) {
-        exp -= expToNext;
-        level++;
-        gainedLevels++;
-        expToNext = computeNextLevelExp(expToNext);
-      }
-      return { exp, level, expToNext, gainedLevels };
-    };
+    const applyExp = (c: CharacterState, expGain: number) => applyExpGain(c.level, c.exp, c.expToNext, expGain);
 
     switch (cheat.archetype) {
       case 'sleep_level': {
@@ -3458,9 +3416,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
       const nextRace = patch.raceId && RACES[patch.raceId] ? patch.raceId : c.raceId;
       const nextSys = patch.systemId && SYSTEM_MAP[patch.systemId] ? patch.systemId : c.systemId;
+      const nextLevel =
+        typeof patch.level === 'number' ? Math.max(1, Math.min(MAX_LEVEL, Math.round(patch.level))) : c.level;
       return {
         ...c,
-        level: typeof patch.level === 'number' ? Math.max(1, Math.min(999, Math.round(patch.level))) : c.level,
+        level: nextLevel,
+        exp: typeof patch.level === 'number' && nextLevel !== c.level ? 0 : c.exp,
+        expToNext: typeof patch.level === 'number' && nextLevel !== c.level ? getExpToNextForLevel(nextLevel) : c.expToNext,
         gold: typeof patch.gold === 'number' ? Math.max(0, Math.round(patch.gold)) : c.gold,
         skillPoints: typeof patch.skillPoints === 'number' ? Math.max(0, Math.round(patch.skillPoints)) : c.skillPoints,
         unspentStatPoints:
@@ -3726,16 +3688,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     get().updateCharacter((c) => {
       const adv = c.adventurer ?? createInitialAdventurerState();
-      let exp = c.exp + qDef.rewardExp;
-      let level = c.level;
-      let expToNext = c.expToNext;
-      let gainedLevels = 0;
-      while (exp >= expToNext) {
-        exp -= expToNext;
-        level++;
-        gainedLevels++;
-        expToNext = computeNextLevelExp(expToNext);
-      }
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, qDef.rewardExp);
       const dailyDone = adv.lastDailyKey === dailyKey ? [...adv.dailyCompletedIds] : [];
       const monthlyDone = adv.lastMonthlyKey === monthlyKey ? [...adv.monthlyCompletedIds] : [];
       const oneDone = [...(adv.oneTimeCompletedIds ?? [])];
@@ -4100,16 +4053,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     get().updateCharacter((c) => {
       const t = c.tutorial ?? createInitialTutorialState();
       if (t.claimedIds.includes(stepId)) return c;
-      let exp = c.exp + q.rewardExp;
-      let level = c.level;
-      let expToNext = c.expToNext;
-      let gainedLevels = 0;
-      while (exp >= expToNext) {
-        exp -= expToNext;
-        level++;
-        gainedLevels++;
-        expToNext = computeNextLevelExp(expToNext);
-      }
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, q.rewardExp);
       const nextTitles = q.rewardTitleId
         ? Array.from(new Set([...(c.unlockedTitleIds ?? []), q.rewardTitleId]))
         : c.unlockedTitleIds ?? [];
@@ -4187,16 +4131,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     get().updateCharacter((c) => {
       const curH = c.hiddenQuests ?? createInitialHiddenQuestState();
       if (curH.claimedIds.includes(hqId)) return c;
-      let exp = c.exp + hq.rewardExp;
-      let level = c.level;
-      let expToNext = c.expToNext;
-      let gainedLevels = 0;
-      while (exp >= expToNext) {
-        exp -= expToNext;
-        level++;
-        gainedLevels++;
-        expToNext = computeNextLevelExp(expToNext);
-      }
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, hq.rewardExp);
       const nextTitles = Array.from(new Set([...(c.unlockedTitleIds ?? []), hq.rewardTitleId]));
       return {
         ...c,

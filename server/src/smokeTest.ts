@@ -7,7 +7,17 @@ import { rollRandomSystem, SYSTEMS, SYSTEM_GENRE_META } from '../../shared/syste
 import { getTalentRank, TALENTS, rollRandomTalents } from '../../shared/talents';
 import { SKILL_MAP, SKILLS } from '../../shared/skills';
 import { MONSTERS } from '../../shared/monsters';
-import { computeDerivedStats, computeNextLevelExp, INITIAL_EXP_TO_NEXT, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
+import {
+  applyExpGain,
+  computeDerivedStats,
+  computeNextLevelExp,
+  getExpToNextForLevel,
+  getRealmName,
+  INITIAL_EXP_TO_NEXT,
+  MAX_LEVEL,
+  rollAllStatsWithCoins,
+  STAT_KEYS,
+} from '../../shared/stats';
 import { computeOfflineSleepReward, getSystemCheatConfig } from '../../shared/systemCheats';
 import { createStaticItem, generateRandomEquipment, openTreasureChest, SEEDS, STATIC_ITEMS } from '../../shared/items';
 import { canAccessModal, getCharacterCapabilities } from '../../shared/capabilities';
@@ -131,6 +141,12 @@ async function runSmokeTest() {
     assert.ok(threats[0].hpMult >= 1.7 && threats[0].atkMult >= 1.5, 'Starter wild monsters must be genuinely dangerous');
     assert.ok(RANK_ORDER.indexOf(threats[threats.length - 1].rank) >= 5, 'Far edge should reach S or SSS');
     assert.ok(INITIAL_EXP_TO_NEXT >= 300 && computeNextLevelExp(INITIAL_EXP_TO_NEXT) > 650, 'Hardcore EXP curve must be steep');
+    assert.equal(MAX_LEVEL, 9999, 'Max level cap must be 9999');
+    const req9999 = getExpToNextForLevel(9999);
+    assert.ok(Number.isFinite(req9999) && req9999 < Number.MAX_SAFE_INTEGER, 'Lv.9999 EXP req must be finite and safe');
+    const capped = applyExpGain(9998, 0, getExpToNextForLevel(9998), 1e12);
+    assert.equal(capped.level, 9999, 'applyExpGain must reach and cap cleanly at Lv.9999');
+    assert.ok(getRealmName(9999) !== getRealmName(1), 'Lv.9999 realm must differ from Lv.1');
 
     // Verify WASD 8-way & diagonal Dash direction calculation
     const eps = 1e-6;

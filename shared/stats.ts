@@ -17,10 +17,48 @@ import { TITLE_MAP } from './titles';
 
 export const STAT_KEYS: StatKey[] = ['atk', 'def', 'int', 'agi', 'vit', 'luk', 'spi', 'cha'];
 
+export const MAX_LEVEL = 9999;
 export const INITIAL_EXP_TO_NEXT = 360;
 
-export function computeNextLevelExp(currentReq: number): number {
-  return Math.round(currentReq * 1.52 + 160);
+export function getExpToNextForLevel(level: number): number {
+  const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level || 1)));
+  return Math.round(360 + (lvl - 1) * 350 + Math.pow(lvl - 1, 2.35) * 18);
+}
+
+export function computeNextLevelExp(currentReq: number, nextLevel?: number): number {
+  if (typeof nextLevel === 'number') {
+    return getExpToNextForLevel(nextLevel);
+  }
+  if (currentReq < 50_000) return Math.round(currentReq * 1.52 + 160);
+  if (currentReq < 5_000_000) return Math.round(currentReq * 1.12 + 4500);
+  return Math.min(50_000_000_000, Math.round(currentReq * 1.015 + 250_000));
+}
+
+export function applyExpGain(
+  level: number,
+  exp: number,
+  expToNext: number,
+  expGain: number
+): { level: number; exp: number; expToNext: number; gainedLevels: number } {
+  let nextLevel = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level || 1)));
+  let nextExp = Math.max(0, (Number.isFinite(exp) ? exp : 0) + Math.max(0, Number.isFinite(expGain) ? expGain : 0));
+  let nextReq = Number.isFinite(expToNext) && expToNext > 0 ? expToNext : getExpToNextForLevel(nextLevel);
+  let gainedLevels = 0;
+
+  while (nextExp >= nextReq && nextLevel < MAX_LEVEL) {
+    nextExp -= nextReq;
+    nextLevel += 1;
+    gainedLevels += 1;
+    nextReq = getExpToNextForLevel(nextLevel);
+  }
+
+  if (nextLevel >= MAX_LEVEL) {
+    nextLevel = MAX_LEVEL;
+    nextExp = 0;
+    nextReq = getExpToNextForLevel(MAX_LEVEL);
+  }
+
+  return { level: nextLevel, exp: nextExp, expToNext: nextReq, gainedLevels };
 }
 
 export const STAT_META: Record<
@@ -109,9 +147,30 @@ export const REALMS = [
   'Hồng Mông Chí Tôn',
 ];
 
+export const HIGH_REALMS = [
+  'Hỗn Độn Chúa Tể',
+  'Thái Cổ Đạo Tổ',
+  'Chư Thiên Đế Tôn',
+  'Vạn Giới Sáng Thế Thần',
+  'Vô Thượng Đại Đạo',
+  'Siêu Thoát Hư Vô',
+  'Vĩnh Hằng Chí Cao',
+  'Vạn Giới Độc Tôn',
+];
+
 export function getRealmName(level: number): string {
-  const idx = Math.min(REALMS.length - 1, Math.floor((level - 1) / 3));
-  return REALMS[idx];
+  const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level || 1)));
+  if (lvl <= REALMS.length * 3) {
+    const idx = Math.min(REALMS.length - 1, Math.floor((lvl - 1) / 3));
+    return REALMS[idx];
+  }
+  if (lvl >= MAX_LEVEL) {
+    return 'Vạn Giới Độc Tôn · Cực Hạn Lv.9999';
+  }
+  const offset = lvl - REALMS.length * 3 - 1;
+  const highIdx = Math.min(HIGH_REALMS.length - 1, Math.floor(offset / 1245));
+  const subTier = 1 + Math.floor((offset % 1245) / 138);
+  return `${HIGH_REALMS[highIdx]} · Tầng ${subTier}`;
 }
 
 export const COIN_VALUE: Record<CoinFace, number> = {

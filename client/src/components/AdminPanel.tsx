@@ -145,11 +145,11 @@ export const AdminPanel: React.FC = () => {
         <div className="space-y-4 text-xs">
           <div className="grid gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
-              <label className="block text-[10px] font-bold text-slate-400 mb-1">Cấp Độ (Level)</label>
+              <label className="block text-[10px] font-bold text-slate-400 mb-1">Cấp Độ (1–9999)</label>
               <input
                 type="number"
                 min={1}
-                max={999}
+                max={9999}
                 value={levelVal}
                 onChange={(e) => setLevelVal(Number(e.target.value) || 1)}
                 className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-white"

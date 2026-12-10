@@ -14,7 +14,6 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { getCharacterCapabilities } from '../../../shared/capabilities';
-import { RANK_META, toRankTier } from '../../../shared/ranks';
 import { SKILL_MAP } from '../../../shared/skills';
 import { SYSTEM_MAP } from '../../../shared/systems';
 import { useGameStore } from '../store/useGameStore';
@@ -258,17 +257,13 @@ export const MobileControls: React.FC<Props> = ({
             <div className="flex items-center gap-1.5">
               {([0, 1, 2, 3] as const).map((idx) => {
                 const sk = SKILL_MAP[char.equippedSkills[idx]];
-                const prog = sk ? char.skillMastery?.[sk.id] : null;
-                const rank = prog?.rank ?? (sk ? toRankTier(sk.rarity) : 'F');
-                const meta = RANK_META[rank];
                 const cd = hudCds.skillCds[idx];
                 return (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => onCastSkill(idx)}
-                    className="relative flex h-12 w-12 flex-col items-center justify-center rounded-full border bg-[#1c1a18]/92 px-1 text-center active:scale-95 overflow-hidden"
-                    style={{ borderColor: meta.color }}
+                    className="relative flex h-12 w-12 flex-col items-center justify-center rounded-full border border-[rgba(239,233,222,0.22)] bg-[#1c1a18]/92 px-1 text-center active:scale-95 overflow-hidden"
                   >
                     <span className="text-[9px] font-semibold text-[#efe9de] line-clamp-2 leading-tight">
                       {sk?.name?.split(' ').slice(0, 2).join(' ') ?? `S${idx + 1}`}

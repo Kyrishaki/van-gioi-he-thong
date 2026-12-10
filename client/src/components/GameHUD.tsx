@@ -1145,14 +1145,11 @@ export const GameHUD: React.FC<Props> = ({
                 style={{ borderColor: isAiming ? '#d4a853' : 'rgba(239,233,222,0.12)' }}
               >
                 <span className="font-mono-num absolute left-1.5 top-0.5 text-[10px] font-medium text-[#d4a853]">{keyLabel}</span>
-                <span className="absolute right-1 top-0.5">
-                  <RankBadge rank={rank} />
-                </span>
-                <span className="text-[11px] font-medium text-[#efe9de] truncate w-full mt-3">
+                <span className="text-[11px] font-medium text-[#efe9de] truncate w-full mt-2">
                   {sk?.name ?? 'Trống'}
                 </span>
                 <div className="absolute bottom-0 left-0 right-0 h-1 bg-[#12110f]">
-                  <div className="h-full" style={{ width: `${mastPct}%`, backgroundColor: meta.color }} />
+                  <div className="h-full bg-[#d4a853]" style={{ width: `${mastPct}%` }} />
                 </div>
                 {cd > 0 && (
                   <div className="font-mono-num absolute inset-0 flex items-center justify-center bg-[#12110f]/85 text-xs font-medium text-[#efe9de]">

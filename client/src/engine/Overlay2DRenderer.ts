@@ -17,27 +17,39 @@ function drawNameplateBar(
   hpRatio: number | null,
   barColor: string,
   textColor = '#efe9de',
-  width = 56
+  width = 58
 ) {
   ctx.save();
   ctx.font = '700 11px "Be Vietnam Pro", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
 
-  // Subtle dark text shadow for crispness over 3D world
-  ctx.fillStyle = 'rgba(10, 9, 8, 0.9)';
-  ctx.fillText(label, sx + 1, sy - (hpRatio !== null ? 6 : 0) + 1);
+  const textY = sy - (hpRatio !== null ? 8 : 0);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(10, 9, 8, 0.92)';
+  ctx.strokeText(label, sx, textY);
   ctx.fillStyle = textColor;
-  ctx.fillText(label, sx, sy - (hpRatio !== null ? 6 : 0));
+  ctx.fillText(label, sx, textY);
 
   if (hpRatio !== null) {
     const r = Math.max(0, Math.min(1, hpRatio));
     const bx = sx - width / 2;
-    const by = sy - 4;
-    ctx.fillStyle = 'rgba(18, 17, 15, 0.85)';
-    ctx.fillRect(bx - 1, by - 1, width + 2, 7);
-    ctx.fillStyle = barColor;
-    ctx.fillRect(bx, by, width * r, 5);
+    const by = sy - 5;
+    ctx.fillStyle = 'rgba(14, 13, 11, 0.9)';
+    ctx.strokeStyle = 'rgba(239, 233, 222, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx - 1, by - 1, width + 2, 7, 3.5);
+    ctx.fill();
+    ctx.stroke();
+
+    if (r > 0) {
+      ctx.fillStyle = barColor;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, Math.max(3, width * r), 5, 2.5);
+      ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -51,6 +63,26 @@ export function renderOverlay2D(
 ): void {
   const now = Date.now();
   ctx.clearRect(0, 0, w, h);
+
+  // Subtle non-intrusive atmospheric edge vignette (night tint + low-HP alert)
+  const worldMin = snap.char.survival?.worldTimeMinutes ?? 540;
+  const isNight = worldMin >= 1140 || worldMin < 330;
+  const hpRatio = snap.char.hp / Math.max(1, snap.derived.maxHp);
+  if (isNight || hpRatio < 0.25) {
+    ctx.save();
+    const outerR = Math.hypot(w, h) * 0.56;
+    const g = ctx.createRadialGradient(w / 2, h / 2, outerR * 0.52, w / 2, h / 2, outerR);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    if (hpRatio < 0.25) {
+      const pulse = 0.18 + Math.sin(now * 0.01) * 0.08;
+      g.addColorStop(1, `rgba(229, 72, 77, ${pulse.toFixed(3)})`);
+    } else {
+      g.addColorStop(1, 'rgba(12, 18, 36, 0.28)');
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
 
   const inScreen = (p: { x: number; y: number; visible: boolean }, pad = 80) =>
     p.visible && p.x >= -pad && p.x <= w + pad && p.y >= -pad && p.y <= h + pad;
@@ -315,13 +347,17 @@ export function renderOverlay2D(
     const progress = 1 - t.life / Math.max(0.05, t.maxLife);
     const p = project(t.x, 38 + progress * 28, t.y);
     if (!inScreen(p)) continue;
+    const isBig = t.text.includes('!') || t.text.includes('BẠO') || t.text.includes('HACK');
+    const popScale = isBig && progress < 0.25 ? 1.2 : 1;
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, t.life / Math.max(0.05, t.maxLife)));
-    ctx.font = `800 ${t.size}px "Be Vietnam Pro", sans-serif`;
+    ctx.font = `800 ${Math.round(t.size * popScale)}px "Be Vietnam Pro", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(10, 9, 8, 0.9)';
-    ctx.fillText(t.text, p.x + 1, p.y + 1);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = isBig ? 3.5 : 2.8;
+    ctx.strokeStyle = 'rgba(10, 9, 8, 0.94)';
+    ctx.strokeText(t.text, p.x, p.y);
     ctx.fillStyle = t.color;
     ctx.fillText(t.text, p.x, p.y);
     ctx.restore();

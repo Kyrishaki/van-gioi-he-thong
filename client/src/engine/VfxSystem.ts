@@ -103,6 +103,26 @@ export class VfxSystem {
     };
   }
 
+  public getParticles(): readonly VfxParticle[] {
+    return this.particles;
+  }
+
+  public getShockwaves(): readonly VfxShockwave[] {
+    return this.shockwaves;
+  }
+
+  public getLightnings(): readonly VfxLightning[] {
+    return this.lightnings;
+  }
+
+  public getDecals(): readonly VfxDecal[] {
+    return this.decals;
+  }
+
+  public getAfterimages(): readonly VfxAfterimage[] {
+    return this.afterimages;
+  }
+
   private pushParticle(p: VfxParticle) {
     if (this.particles.length >= MAX_PARTICLES) {
       this.particles.shift();

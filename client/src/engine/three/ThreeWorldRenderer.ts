@@ -4,10 +4,14 @@ import {
   createSkyDomeTexture,
   disposeMaterialCaches,
   getArchTextureSet,
+  getRuneCircleTexture,
+  getSoftGlowTexture,
   getWaterBumpTexture,
   getZoneTheme3D,
   makeFlatMat,
+  type ZoneTheme3D,
 } from './AlbionMaterials';
+import type { VfxSystem } from '../VfxSystem';
 import {
   buildZoneStaticScene,
   createAllyRig,
@@ -64,6 +68,16 @@ export class ThreeWorldRenderer {
   private cachedLayout: ZoneLayout | null = null;
   private cachedZone: ZoneId | null = null;
   private cachedDungeonBg: string | undefined = undefined;
+  private currentTheme: ZoneTheme3D = getZoneTheme3D('open_world');
+
+  // Reusable color scratchpads for zero-alloc day/night blending
+  private tmpColorA = new THREE.Color();
+  private tmpColorB = new THREE.Color();
+  private tmpColorC = new THREE.Color();
+  private nightSkyColor = new THREE.Color('#1c2a4a');
+  private twilightColor = new THREE.Color('#d97d54');
+  private nightSunColor = new THREE.Color('#8fb8f0');
+  private twilightSunColor = new THREE.Color('#ffaa66');
 
   // Dynamic entity pools
   private playerRig: CharacterRig3D;
@@ -72,7 +86,7 @@ export class ThreeWorldRenderer {
   private onlineRigs = new Map<string, CharacterRig3D>();
   private monsterRigs = new Map<string, MonsterRig3D>();
   private allyRigs = new Map<string, { group: THREE.Group; kind: string }>();
-  private projectileMeshes = new Map<string, { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>();
+  private projectileMeshes = new Map<string, { group: THREE.Group; trail: THREE.Mesh | null; mat: THREE.MeshBasicMaterial }>();
   private dropGroups = new Map<string, THREE.Group>();
   private fxGroups = new Map<string, THREE.Group>();
   private shrineGroups = new Map<string, { group: THREE.Group; mat: THREE.MeshStandardMaterial }>();
@@ -81,6 +95,18 @@ export class ThreeWorldRenderer {
   private tombstoneGroups = new Map<string, THREE.Group>();
   private farmPlotMeshes: THREE.Group[] = [];
   private farmPlotsGroup = new THREE.Group();
+
+  // Pre-allocated 3D VFX Pools (particles, shockwaves, decals, lightning, afterimages)
+  private vfxParticleMax = 420;
+  private vfxParticlePos: Float32Array;
+  private vfxParticleCol: Float32Array;
+  private vfxParticleGeo: THREE.BufferGeometry;
+  private vfxParticleMat: THREE.PointsMaterial;
+  private vfxParticlePoints: THREE.Points;
+  private vfxRingPool: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }> = [];
+  private vfxDecalPool: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }> = [];
+  private vfxAfterimagePool: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }> = [];
+  private vfxLightningGroup = new THREE.Group();
 
   private worldBossGroup: THREE.Group | null = null;
   private worldRelicGroup: THREE.Group | null = null;
@@ -95,6 +121,8 @@ export class ThreeWorldRenderer {
   private sharedCircleGeo = new THREE.CircleGeometry(1, 28);
   private sharedBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   private sharedConeGeo = new THREE.ConeGeometry(1, 2, 6);
+  private sharedPlaneGeo = new THREE.PlaneGeometry(1, 1);
+  private sharedCapsuleGeo = new THREE.CapsuleGeometry(7, 18, 4, 8);
 
   constructor(canvas: HTMLCanvasElement) {
     const isCoarseMobile =
@@ -208,6 +236,75 @@ export class ThreeWorldRenderer {
     this.scene.add(this.playerRig.root);
     this.scene.add(this.farmPlotsGroup);
     this.scene.add(this.aimPreviewGroup);
+    this.scene.add(this.vfxLightningGroup);
+
+    // Pre-allocated 3D VFX Pools
+    this.vfxParticlePos = new Float32Array(this.vfxParticleMax * 3);
+    this.vfxParticleCol = new Float32Array(this.vfxParticleMax * 3);
+    this.vfxParticleGeo = new THREE.BufferGeometry();
+    this.vfxParticleGeo.setAttribute('position', new THREE.BufferAttribute(this.vfxParticlePos, 3));
+    this.vfxParticleGeo.setAttribute('color', new THREE.BufferAttribute(this.vfxParticleCol, 3));
+    this.vfxParticleGeo.setDrawRange(0, 0);
+    this.vfxParticleMat = new THREE.PointsMaterial({
+      size: 13,
+      map: getSoftGlowTexture(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.vfxParticlePoints = new THREE.Points(this.vfxParticleGeo, this.vfxParticleMat);
+    this.vfxParticlePoints.frustumCulled = false;
+    this.scene.add(this.vfxParticlePoints);
+
+    for (let i = 0; i < 40; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.7,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.sharedRingGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.vfxRingPool.push({ mesh, mat });
+    }
+
+    const softGlowTex = getSoftGlowTexture();
+    const runeTex = getRuneCircleTexture();
+    for (let i = 0; i < 28; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: i % 2 === 0 ? runeTex : softGlowTex,
+        color: '#f97316',
+        transparent: true,
+        opacity: 0.5,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.sharedPlaneGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.vfxDecalPool.push({ mesh, mat });
+    }
+
+    for (let i = 0; i < 18; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0.4,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.sharedCapsuleGeo, mat);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.vfxAfterimagePool.push({ mesh, mat });
+    }
   }
 
   public adjustZoom(deltaY: number): void {
@@ -306,8 +403,12 @@ export class ThreeWorldRenderer {
     this.hearthLight.position.set(snap.playerX, 75, snap.playerY);
 
     const now = Date.now();
+    const worldMin = Number.isFinite(snap.char.survival?.worldTimeMinutes)
+      ? snap.char.survival!.worldTimeMinutes
+      : 540;
+    this.updateDayNightAtmosphere(worldMin, now);
 
-    // 3. Animate Portals, Water Ripples, Banners, Flames & Atmospheric Particles
+    // 3. Animate Portals, Water Ripples, Banners, Flames, NPCs, Jets & Atmospheric Particles
     const waterBump = getWaterBumpTexture();
     waterBump.offset.x = (now * 0.000045) % 1;
     waterBump.offset.y = (now * 0.00003) % 1;
@@ -332,6 +433,14 @@ export class ThreeWorldRenderer {
         const f = this.staticZone.animatedFlames[i];
         const flicker = 0.9 + Math.sin(now * 0.018 + i * 2.3) * 0.16;
         f.scale.set(flicker, 0.85 + Math.cos(now * 0.02 + i) * 0.22, flicker);
+      }
+      for (const npc of this.staticZone.animatedNpcs) {
+        npc.group.position.y = npc.baseY + Math.sin(now * 0.0035 + npc.phase) * 0.9;
+      }
+      for (let i = 0; i < this.staticZone.animatedWaterJets.length; i++) {
+        const jet = this.staticZone.animatedWaterJets[i];
+        const sy = 0.85 + Math.sin(now * 0.009 + i * 1.5) * 0.22;
+        jet.scale.set(1, sy, 1);
       }
     }
 
@@ -359,7 +468,7 @@ export class ThreeWorldRenderer {
     }
     posAttr.needsUpdate = true;
 
-    // 4. Sync Local Player
+    // 4. Sync Local Player (with race, gender, and ranked weapon aura)
     updateCharacterRig(this.playerRig, {
       x: snap.playerX,
       y: snap.playerY,
@@ -371,12 +480,16 @@ export class ThreeWorldRenderer {
       shieldActive: snap.shieldUntil > now,
       cloakColor: snap.char.avatar.cloakColor || '#3b82f6',
       weaponStyle: snap.char.equipment.weapon?.weaponStyle ?? 'melee',
+      weaponRank: snap.char.equipment.weapon?.rank,
+      weaponEnhance: snap.char.equipment.weapon?.enhanceLevel,
+      raceId: snap.char.raceId,
+      gender: snap.char.bio?.gender,
       relicCarrierActive: snap.relicCarrierActive,
       isSleeping: Boolean(snap.char.systemState?.isSleeping),
       now,
     });
 
-    // 5. Sync Dynamic World Elements
+    // 5. Sync Dynamic World Elements & 3D VFX
     this.syncShrines(snap, now);
     this.syncResourceNodes(snap, now);
     this.syncFarmPlots(snap, now);
@@ -392,9 +505,54 @@ export class ThreeWorldRenderer {
     this.syncDrops(snap.drops, now);
     this.syncProjectiles(snap.projectiles, now);
     this.syncZoneFx(snap.fxList, now);
+    this.syncVfx3D(snap.vfx, now);
     this.syncAimPreview(snap.aimPreview, now);
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateDayNightAtmosphere(worldMin: number, now: number): void {
+    const t = ((worldMin % 1440) + 1440) % 1440;
+    const solarPhase = ((t - 360) / 1440) * Math.PI * 2; // 06:00 = 0, 12:00 = PI/2, 18:00 = PI
+    const sinSun = Math.sin(solarPhase);
+    const dayFactor = Math.max(0, Math.min(1, (sinSun + 0.18) / 1.18));
+    const twilightFactor = Math.max(0, 1 - Math.abs(sinSun) * 3.6);
+    const nightFactor = 1 - dayFactor;
+
+    // Orbit directional sunlight/moonlight across sky
+    const sunElev = 260 + Math.max(0, sinSun) * 440;
+    const sunOrbitX = Math.cos(solarPhase) * 520;
+    this.sunLight.position.set(this.camTargetX - sunOrbitX, sunElev, this.camTargetZ + 310);
+
+    const theme = this.currentTheme;
+    this.tmpColorA.set(theme.skyColor);
+    this.tmpColorB.copy(this.tmpColorA).lerp(this.twilightColor, twilightFactor * 0.42);
+    this.tmpColorB.lerp(this.nightSkyColor, nightFactor * 0.72);
+    (this.scene.background as THREE.Color).copy(this.tmpColorB);
+
+    this.tmpColorC.set(theme.fogColor).lerp(this.twilightColor, twilightFactor * 0.35);
+    this.tmpColorC.lerp(this.nightSkyColor, nightFactor * 0.7);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.copy(this.tmpColorC);
+      this.scene.fog.density = theme.fogDensity * (1 + nightFactor * 0.28);
+    }
+
+    this.tmpColorA.set(theme.sunColor).lerp(this.twilightSunColor, twilightFactor * 0.55);
+    this.tmpColorA.lerp(this.nightSunColor, nightFactor * 0.75);
+    this.sunLight.color.copy(this.tmpColorA);
+    this.sunLight.intensity = theme.sunIntensity * (0.48 + dayFactor * 0.52);
+
+    this.hemiLight.intensity = theme.hemiIntensity * (0.58 + dayFactor * 0.42);
+    this.rimLight.intensity = theme.rimIntensity * (0.7 + nightFactor * 0.45);
+    this.hearthLight.intensity =
+      theme.hearthIntensity * (1 + nightFactor * 1.15) + Math.sin(now * 0.01) * 0.08;
+    this.hearthLight.distance = 420 + nightFactor * 220;
+
+    if (this.staticZone) {
+      for (const m of this.staticZone.nightGlowMats) {
+        m.emissiveIntensity = 0.85 + nightFactor * 1.25 + twilightFactor * 0.45;
+      }
+    }
   }
 
   private clearDynamicZonePools(): void {
@@ -412,9 +570,16 @@ export class ThreeWorldRenderer {
     clearMap(this.onlineRigs, (v) => v.root);
     clearMap(this.monsterRigs, (v) => v.root);
     clearMap(this.allyRigs, (v) => v.group);
-    clearMap(this.projectileMeshes, (v) => v.mesh);
+    clearMap(this.projectileMeshes, (v) => v.group);
     clearMap(this.dropGroups, (v) => v);
     clearMap(this.fxGroups, (v) => v);
+    for (const r of this.vfxRingPool) r.mesh.visible = false;
+    for (const d of this.vfxDecalPool) d.mesh.visible = false;
+    for (const a of this.vfxAfterimagePool) a.mesh.visible = false;
+    this.vfxParticleGeo.setDrawRange(0, 0);
+    while (this.vfxLightningGroup.children.length > 0) {
+      this.vfxLightningGroup.remove(this.vfxLightningGroup.children[0]);
+    }
 
     if (this.worldBossGroup) {
       this.scene.remove(this.worldBossGroup);
@@ -447,6 +612,7 @@ export class ThreeWorldRenderer {
     this.clearDynamicZonePools();
 
     const theme = getZoneTheme3D(snap.zone, snap.dungeonBgColor);
+    this.currentTheme = theme;
     this.scene.background = new THREE.Color(theme.skyColor);
     this.scene.fog = new THREE.FogExp2(theme.fogColor, theme.fogDensity);
     this.skyMat.map = createSkyDomeTexture(theme.skyZenith, theme.skyColor);
@@ -864,13 +1030,21 @@ export class ThreeWorldRenderer {
         const glowMat = makeFlatMat('#fde047', { emissive: '#f59e0b', emissiveIntensity: 1.2 });
 
         const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(36, 0), bodyMat);
-        torso.scale.set(1.1, 1.35, 1.0);
+        torso.scale.set(1.15, 1.38, 1.0);
         torso.position.y = 56;
         torso.castShadow = true;
+
+        const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(12, 1), glowMat);
+        chestCore.position.set(0, 62, 34);
 
         const head = new THREE.Mesh(new THREE.BoxGeometry(30, 28, 32), makeFlatMat('#1e293b'));
         head.position.set(0, 102, 8);
         head.castShadow = true;
+
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(3.4, 8, 6), glowMat);
+        eyeL.position.set(-7, 104, 24);
+        const eyeR = eyeL.clone();
+        eyeR.position.x = 7;
 
         const hornL = new THREE.Mesh(new THREE.ConeGeometry(8, 38, 5), glowMat);
         hornL.position.set(-18, 126, 6);
@@ -879,20 +1053,58 @@ export class ThreeWorldRenderer {
         hornR.position.x = 18;
         hornR.rotation.z = -0.42;
 
+        // Articulated Colossus Dragon Wings (indices 6 & 7)
+        const wingMat = makeFlatMat(col, { roughness: 0.45, side: THREE.DoubleSide, emissive: col, emissiveIntensity: 0.25 });
+        const wingGeo = new THREE.BoxGeometry(62, 36, 3);
+        wingGeo.translate(31, 0, 0);
+        const wingL = new THREE.Mesh(wingGeo, wingMat);
+        wingL.position.set(-20, 74, -22);
+        wingL.rotation.y = Math.PI + 0.35;
+        wingL.castShadow = true;
+        const wingR = new THREE.Mesh(wingGeo, wingMat);
+        wingR.position.set(20, 74, -22);
+        wingR.rotation.y = -0.35;
+        wingR.castShadow = true;
+
         const auraRing = new THREE.Mesh(
-          new THREE.RingGeometry(Math.max(46, wb.radius), Math.max(54, wb.radius + 8), 32),
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+          new THREE.RingGeometry(Math.max(46, wb.radius), Math.max(58, wb.radius + 10), 36),
+          new THREE.MeshBasicMaterial({
+            map: getRuneCircleTexture(),
+            color: col,
+            transparent: true,
+            opacity: 0.78,
+            side: THREE.DoubleSide,
+          })
         );
         auraRing.rotation.x = -Math.PI / 2;
         auraRing.position.y = 1.6;
 
-        g.add(torso, head, hornL, hornR, auraRing);
+        // Tilted Orbiting Crown Halo
+        const crownRing = new THREE.Mesh(
+          new THREE.TorusGeometry(Math.max(36, wb.radius * 0.72), 2.5, 8, 28),
+          glowMat
+        );
+        crownRing.position.y = 74;
+        crownRing.rotation.x = 0.9;
+
+        g.add(torso, chestCore, head, eyeL, eyeR, hornL, hornR, wingL, wingR, auraRing, crownRing);
         this.scene.add(g);
         this.worldBossGroup = g;
       }
       this.worldBossGroup.visible = true;
       this.worldBossGroup.position.set(wb.x, Math.sin(now * 0.004) * 3, wb.y);
       this.worldBossGroup.rotation.y = Math.PI / 2 - Math.atan2(snap.playerY - wb.y, snap.playerX - wb.x);
+      const wingL = this.worldBossGroup.children[7];
+      const wingR = this.worldBossGroup.children[8];
+      const auraRing = this.worldBossGroup.children[9];
+      const crownRing = this.worldBossGroup.children[10];
+      const flap = Math.sin(now * 0.0055) * 0.36;
+      if (wingL && wingR) {
+        wingL.rotation.z = -flap;
+        wingR.rotation.z = flap;
+      }
+      if (auraRing) auraRing.rotation.z = now * 0.0012;
+      if (crownRing) crownRing.rotation.y = now * 0.003;
     } else if (this.worldBossGroup) {
       this.worldBossGroup.visible = false;
     }
@@ -1093,30 +1305,75 @@ export class ThreeWorldRenderer {
 
   private syncProjectiles(projectiles: SimProjectile[], now: number): void {
     const active = new Set<string>();
+    const glowTex = getSoftGlowTexture();
     for (const pr of projectiles) {
       active.add(pr.id);
       let entry = this.projectileMeshes.get(pr.id);
       if (!entry) {
         const col = pr.isCaptureOrb ? '#34d399' : pr.color || '#38bdf8';
+        const group = new THREE.Group();
         const mat = new THREE.MeshBasicMaterial({ color: col });
-        const mesh = new THREE.Mesh(pr.boomerang ? this.sharedBoxGeo : this.sharedSphereGeo, mat);
+        let trail: THREE.Mesh | null = null;
+
         if (pr.boomerang) {
+          const mesh = new THREE.Mesh(this.sharedBoxGeo, mat);
           mesh.scale.set(pr.radius * 2.2, 4, pr.radius * 0.8);
+          group.add(mesh);
         } else {
-          mesh.scale.setScalar(Math.max(4.5, pr.radius));
+          const core = new THREE.Mesh(this.sharedSphereGeo, mat);
+          core.scale.setScalar(Math.max(4.5, pr.radius));
+          const sprite = new THREE.Sprite(
+            new THREE.SpriteMaterial({
+              map: glowTex,
+              color: col,
+              transparent: true,
+              opacity: 0.85,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            })
+          );
+          const sSize = Math.max(18, pr.radius * 4.2);
+          sprite.scale.set(sSize, sSize, 1);
+
+          trail = new THREE.Mesh(
+            this.sharedConeGeo,
+            new THREE.MeshBasicMaterial({
+              color: col,
+              transparent: true,
+              opacity: 0.48,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            })
+          );
+          trail.rotation.x = Math.PI / 2;
+          const trLen = Math.max(10, pr.radius * 2.6);
+          trail.scale.set(Math.max(3, pr.radius * 0.72), trLen, Math.max(3, pr.radius * 0.72));
+          trail.position.z = -trLen * 0.7;
+
+          group.add(core, sprite, trail);
+          if (pr.isCaptureOrb) {
+            const band = new THREE.Mesh(
+              this.sharedRingGeo,
+              new THREE.MeshBasicMaterial({ color: '#fde047', side: THREE.DoubleSide })
+            );
+            band.scale.setScalar(Math.max(6, pr.radius * 1.35));
+            group.add(band);
+          }
         }
-        this.scene.add(mesh);
-        entry = { mesh, mat };
+        this.scene.add(group);
+        entry = { group, trail, mat };
         this.projectileMeshes.set(pr.id, entry);
       }
-      entry.mesh.position.set(pr.x, 18, pr.y);
+      entry.group.position.set(pr.x, 18, pr.y);
       if (pr.boomerang) {
-        entry.mesh.rotation.y = now * 0.025;
+        entry.group.rotation.y = now * 0.025;
+      } else if (Math.hypot(pr.vx, pr.vy) > 1) {
+        entry.group.rotation.y = Math.PI / 2 - Math.atan2(pr.vy, pr.vx);
       }
     }
     for (const [id, entry] of this.projectileMeshes) {
       if (!active.has(id)) {
-        this.scene.remove(entry.mesh);
+        this.scene.remove(entry.group);
         entry.mat.dispose();
         this.projectileMeshes.delete(id);
       }
@@ -1125,6 +1382,7 @@ export class ThreeWorldRenderer {
 
   private syncZoneFx(fxList: SimZoneFx[], now: number): void {
     const active = new Set<string>();
+    const runeTex = getRuneCircleTexture();
     for (const fx of fxList) {
       active.add(fx.id);
       let g = this.fxGroups.get(fx.id);
@@ -1134,23 +1392,49 @@ export class ThreeWorldRenderer {
         const col = fx.color || '#38bdf8';
 
         if (fx.kind === 'slash') {
-          const arcGeo = new THREE.RingGeometry(Math.max(12, fx.radius * 0.45), fx.radius, 18, 1, -0.9, 1.8);
+          const arcGeo = new THREE.RingGeometry(Math.max(12, fx.radius * 0.45), fx.radius, 22, 1, -0.95, 1.9);
           const arc = new THREE.Mesh(
             arcGeo,
-            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+            new THREE.MeshBasicMaterial({
+              color: col,
+              transparent: true,
+              opacity: 0.78,
+              side: THREE.DoubleSide,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            })
           );
           arc.rotation.x = -Math.PI / 2;
           arc.rotation.z = -fx.angle;
           arc.position.y = 14;
-          g.add(arc);
-        } else if (fx.kind === 'beam') {
-          const beam = new THREE.Mesh(
-            new THREE.BoxGeometry(fx.radius, 10, 26),
-            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.75 })
+          const coreArc = new THREE.Mesh(
+            new THREE.RingGeometry(Math.max(14, fx.radius * 0.8), fx.radius, 20, 1, -0.85, 1.7),
+            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.72, side: THREE.DoubleSide })
           );
-          beam.position.set(Math.cos(fx.angle) * (fx.radius / 2), 18, Math.sin(fx.angle) * (fx.radius / 2));
-          beam.rotation.y = -fx.angle;
-          g.add(beam);
+          coreArc.rotation.x = -Math.PI / 2;
+          coreArc.rotation.z = -fx.angle;
+          coreArc.position.y = 14.5;
+          g.add(arc, coreArc);
+        } else if (fx.kind === 'beam') {
+          const outer = new THREE.Mesh(
+            new THREE.BoxGeometry(fx.radius, 12, 30),
+            new THREE.MeshBasicMaterial({
+              color: col,
+              transparent: true,
+              opacity: 0.65,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            })
+          );
+          outer.position.set(Math.cos(fx.angle) * (fx.radius / 2), 18, Math.sin(fx.angle) * (fx.radius / 2));
+          outer.rotation.y = -fx.angle;
+          const inner = new THREE.Mesh(
+            new THREE.BoxGeometry(fx.radius, 6, 12),
+            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 })
+          );
+          inner.position.copy(outer.position);
+          inner.rotation.copy(outer.rotation);
+          g.add(outer, inner);
         } else if (fx.kind === 'sword_orbit') {
           for (let i = 0; i < 4; i++) {
             const blade = new THREE.Mesh(
@@ -1163,49 +1447,88 @@ export class ThreeWorldRenderer {
             g.add(blade);
           }
         } else if (fx.kind === 'meteor_rain') {
-          const groundRing = new THREE.Mesh(
-            this.sharedRingGeo,
-            new THREE.MeshBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.7, side: THREE.DoubleSide })
-          );
-          groundRing.rotation.x = -Math.PI / 2;
-          groundRing.scale.setScalar(fx.radius);
-          groundRing.position.y = 2;
-          const meteor = new THREE.Mesh(
-            this.sharedSphereGeo,
-            makeFlatMat('#f97316', { emissive: '#ef4444', emissiveIntensity: 1.4 })
-          );
-          meteor.scale.setScalar(20);
-          meteor.position.y = 240;
-          g.add(groundRing, meteor);
-        } else {
-          // AOE, formation, trap, black_hole, time_freeze, blood_nova
-          const disc = new THREE.Mesh(
-            this.sharedCircleGeo,
+          const groundRune = new THREE.Mesh(
+            this.sharedPlaneGeo,
             new THREE.MeshBasicMaterial({
-              color: col,
+              map: runeTex,
+              color: '#f97316',
               transparent: true,
-              opacity: fx.kind === 'black_hole' ? 0.55 : 0.24,
+              opacity: 0.75,
               side: THREE.DoubleSide,
               depthWrite: false,
             })
           );
-          disc.rotation.x = -Math.PI / 2;
-          disc.scale.setScalar(fx.radius);
-          disc.position.y = 2.2;
+          groundRune.rotation.x = -Math.PI / 2;
+          groundRune.scale.setScalar(fx.radius * 2);
+          groundRune.position.y = 2.2;
+          const meteor = new THREE.Mesh(
+            this.sharedSphereGeo,
+            makeFlatMat('#f97316', { emissive: '#ef4444', emissiveIntensity: 1.5 })
+          );
+          meteor.scale.setScalar(20);
+          meteor.position.y = 240;
+          g.add(groundRune, meteor);
+        } else if (fx.kind === 'black_hole') {
+          const core = new THREE.Mesh(this.sharedSphereGeo, new THREE.MeshBasicMaterial({ color: '#05040a' }));
+          core.scale.setScalar(Math.max(16, fx.radius * 0.25));
+          core.position.y = 22;
+          const acc = new THREE.Mesh(
+            new THREE.TorusGeometry(Math.max(24, fx.radius * 0.48), 4.5, 8, 28),
+            new THREE.MeshBasicMaterial({
+              color: col,
+              transparent: true,
+              opacity: 0.85,
+              blending: THREE.AdditiveBlending,
+            })
+          );
+          acc.rotation.x = Math.PI * 0.38;
+          acc.position.y = 22;
+          const runeDisc = new THREE.Mesh(
+            this.sharedPlaneGeo,
+            new THREE.MeshBasicMaterial({
+              map: runeTex,
+              color: col,
+              transparent: true,
+              opacity: 0.72,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            })
+          );
+          runeDisc.rotation.x = -Math.PI / 2;
+          runeDisc.scale.setScalar(fx.radius * 2);
+          runeDisc.position.y = 2.4;
+          g.add(core, acc, runeDisc);
+        } else {
+          // AOE, formation, trap, time_freeze, blood_nova with ornate rotating rune circle
+          const runeDisc = new THREE.Mesh(
+            this.sharedPlaneGeo,
+            new THREE.MeshBasicMaterial({
+              map: runeTex,
+              color: col,
+              transparent: true,
+              opacity: 0.75,
+              side: THREE.DoubleSide,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            })
+          );
+          runeDisc.rotation.x = -Math.PI / 2;
+          runeDisc.scale.setScalar(fx.radius * 2);
+          runeDisc.position.y = 2.4;
 
           const ring = new THREE.Mesh(
             this.sharedRingGeo,
             new THREE.MeshBasicMaterial({
               color: col,
               transparent: true,
-              opacity: 0.8,
+              opacity: 0.82,
               side: THREE.DoubleSide,
             })
           );
           ring.rotation.x = -Math.PI / 2;
           ring.scale.setScalar(fx.radius);
-          ring.position.y = 2.6;
-          g.add(disc, ring);
+          ring.position.y = 2.8;
+          g.add(runeDisc, ring);
         }
         this.scene.add(g);
         this.fxGroups.set(fx.id, g);
@@ -1216,8 +1539,14 @@ export class ThreeWorldRenderer {
         g.rotation.y = now * 0.008;
       } else if (fx.kind === 'meteor_rain' && g.children[1]) {
         g.children[1].position.y = 14 + ratio * 230;
+        g.children[0].rotation.z = now * 0.002;
+      } else if (fx.kind === 'black_hole') {
+        if (g.children[1]) g.children[1].rotation.z = now * 0.008;
+        if (g.children[2]) g.children[2].rotation.z = -now * 0.003;
       } else if (fx.kind === 'slash' || fx.kind === 'beam') {
         g.scale.setScalar(0.85 + (1 - ratio) * 0.35);
+      } else if (g.children[0]) {
+        g.children[0].rotation.z = now * 0.0015;
       }
     }
     for (const [id, g] of this.fxGroups) {
@@ -1225,6 +1554,113 @@ export class ThreeWorldRenderer {
         this.scene.remove(g);
         this.fxGroups.delete(id);
       }
+    }
+  }
+
+  private syncVfx3D(vfx: VfxSystem, now: number): void {
+    // 1. 3D Additive Particles (zero per-frame alloc)
+    const particles = vfx.getParticles();
+    const pLen = Math.min(this.vfxParticleMax, particles.length);
+    for (let i = 0; i < pLen; i++) {
+      const p = particles[i];
+      const idx = i * 3;
+      const age = 1 - Math.max(0, Math.min(1, p.life / Math.max(0.04, p.maxLife)));
+      this.vfxParticlePos[idx] = p.x;
+      this.vfxParticlePos[idx + 1] = (p.shape === 'smoke' ? 14 : 18) + age * 28;
+      this.vfxParticlePos[idx + 2] = p.y;
+      this.tmpColorA.set(p.color || '#ffffff');
+      const alpha = Math.max(0.08, Math.min(1, p.alpha * (1 - age * 0.85)));
+      this.vfxParticleCol[idx] = this.tmpColorA.r * alpha;
+      this.vfxParticleCol[idx + 1] = this.tmpColorA.g * alpha;
+      this.vfxParticleCol[idx + 2] = this.tmpColorA.b * alpha;
+    }
+    (this.vfxParticleGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    (this.vfxParticleGeo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
+    this.vfxParticleGeo.setDrawRange(0, pLen);
+
+    // 2. 3D Expanding Shockwave Rings
+    const shockwaves = vfx.getShockwaves();
+    for (let i = 0; i < this.vfxRingPool.length; i++) {
+      const slot = this.vfxRingPool[i];
+      if (i < shockwaves.length) {
+        const sw = shockwaves[i];
+        const t = 1 - Math.max(0, Math.min(1, sw.life / Math.max(0.05, sw.maxLife)));
+        const r = Math.max(2, sw.startRadius + (sw.endRadius - sw.startRadius) * t);
+        slot.mesh.visible = true;
+        slot.mesh.position.set(sw.x, 3.0, sw.y);
+        slot.mesh.scale.setScalar(r);
+        slot.mat.color.set(sw.color || '#38bdf8');
+        slot.mat.opacity = Math.max(0, 0.85 * (1 - t));
+      } else {
+        slot.mesh.visible = false;
+      }
+    }
+
+    // 3. 3D Ground Decals (Scorch / Frost / Poison / Runes)
+    const decals = vfx.getDecals();
+    const runeTex = getRuneCircleTexture();
+    const glowTex = getSoftGlowTexture();
+    for (let i = 0; i < this.vfxDecalPool.length; i++) {
+      const slot = this.vfxDecalPool[i];
+      if (i < decals.length) {
+        const dc = decals[i];
+        const fade = Math.max(0, Math.min(1, dc.life / Math.max(0.1, dc.maxLife)));
+        slot.mesh.visible = true;
+        slot.mesh.position.set(dc.x, 1.4, dc.y);
+        slot.mesh.scale.setScalar(dc.radius * 2);
+        slot.mesh.rotation.z = dc.rotation + (dc.kind === 'rune' ? now * 0.001 : 0);
+        const targetTex = dc.kind === 'rune' ? runeTex : glowTex;
+        if (slot.mat.map !== targetTex) {
+          slot.mat.map = targetTex;
+          slot.mat.needsUpdate = true;
+        }
+        slot.mat.color.set(dc.color || '#f97316');
+        slot.mat.opacity = fade * 0.55;
+      } else {
+        slot.mesh.visible = false;
+      }
+    }
+
+    // 4. 3D Dash Afterimages
+    const afters = vfx.getAfterimages();
+    for (let i = 0; i < this.vfxAfterimagePool.length; i++) {
+      const slot = this.vfxAfterimagePool[i];
+      if (i < afters.length) {
+        const af = afters[i];
+        const fade = Math.max(0, Math.min(1, af.life / Math.max(0.05, af.maxLife)));
+        slot.mesh.visible = true;
+        slot.mesh.position.set(af.x, 18, af.y);
+        slot.mesh.rotation.y = Math.PI / 2 - af.aimAngle;
+        slot.mat.color.set(af.auraColor || af.cloakColor || '#38bdf8');
+        slot.mat.opacity = fade * 0.42;
+      } else {
+        slot.mesh.visible = false;
+      }
+    }
+
+    // 5. 3D Lightning Bolts
+    while (this.vfxLightningGroup.children.length > 0) {
+      const ch = this.vfxLightningGroup.children[0];
+      this.vfxLightningGroup.remove(ch);
+      if (ch instanceof THREE.Line) {
+        ch.geometry.dispose();
+        (ch.material as THREE.Material).dispose();
+      }
+    }
+    const bolts = vfx.getLightnings();
+    for (const lb of bolts) {
+      if (lb.points.length < 2) continue;
+      const pts = lb.points.map((pt, idx) => {
+        const arcY = idx === 0 || idx === lb.points.length - 1 ? 18 : 24 + (idx % 2) * 8;
+        return new THREE.Vector3(pt.x, arcY, pt.y);
+      });
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({
+        color: lb.color || '#7dd3fc',
+        transparent: true,
+        opacity: Math.max(0.1, lb.life / Math.max(0.04, lb.maxLife)),
+      });
+      this.vfxLightningGroup.add(new THREE.Line(geo, mat));
     }
   }
 
@@ -1347,6 +1783,25 @@ export class ThreeWorldRenderer {
     this.sharedCircleGeo.dispose();
     this.sharedBoxGeo.dispose();
     this.sharedConeGeo.dispose();
+    this.sharedPlaneGeo.dispose();
+    this.sharedCapsuleGeo.dispose();
+    this.vfxParticleGeo.dispose();
+    this.vfxParticleMat.dispose();
+    for (const r of this.vfxRingPool) {
+      this.scene.remove(r.mesh);
+      r.mat.dispose();
+    }
+    for (const d of this.vfxDecalPool) {
+      this.scene.remove(d.mesh);
+      d.mat.dispose();
+    }
+    for (const a of this.vfxAfterimagePool) {
+      this.scene.remove(a.mesh);
+      a.mat.dispose();
+    }
+    this.vfxRingPool = [];
+    this.vfxDecalPool = [];
+    this.vfxAfterimagePool = [];
     this.skyDome.geometry.dispose();
     this.skyMat.dispose();
     this.atmoGeo.dispose();

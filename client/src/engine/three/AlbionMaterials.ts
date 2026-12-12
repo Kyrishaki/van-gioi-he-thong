@@ -471,6 +471,8 @@ const pbrGroundCache = new Map<string, PbrTextureSet>();
 const pbrArchCache = new Map<ArchTextureKind, PbrTextureSet>();
 const skyTexCache = new Map<string, THREE.CanvasTexture>();
 let cachedWaterBumpTex: THREE.CanvasTexture | null = null;
+let cachedSoftGlowTex: THREE.CanvasTexture | null = null;
+let cachedRuneCircleTex: THREE.CanvasTexture | null = null;
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -865,6 +867,106 @@ export function getWaterBumpTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export function getSoftGlowTexture(): THREE.CanvasTexture {
+  if (cachedSoftGlowTex) return cachedSoftGlowTex;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const half = size / 2;
+  const grad = ctx.createRadialGradient(half, half, 2, half, half, half);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.24, 'rgba(255, 255, 255, 0.85)');
+  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.28)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedSoftGlowTex = tex;
+  return tex;
+}
+
+export function getRuneCircleTexture(): THREE.CanvasTexture {
+  if (cachedRuneCircleTex) return cachedRuneCircleTex;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const c = size / 2;
+
+  ctx.clearRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+
+  // Outer double circle
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(c, c, 118, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(c, c, 104, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Radial runic ticks around outer rim
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const r0 = i % 3 === 0 ? 96 : 104;
+    const r1 = 117;
+    ctx.lineWidth = i % 3 === 0 ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
+    ctx.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+
+  // Bagua / Daoist 8-point star geometry (two rotated squares)
+  ctx.lineWidth = 2.5;
+  for (const offset of [0, Math.PI / 4]) {
+    ctx.beginPath();
+    for (let i = 0; i <= 4; i++) {
+      const a = offset + (i / 4) * Math.PI * 2;
+      const px = c + Math.cos(a) * 92;
+      const py = c + Math.sin(a) * 92;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  // Segmented inner arc ring + center seal
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 6; i++) {
+    const a0 = (i / 6) * Math.PI * 2 + 0.08;
+    const a1 = ((i + 1) / 6) * Math.PI * 2 - 0.08;
+    ctx.beginPath();
+    ctx.arc(c, c, 54, a0, a1);
+    ctx.stroke();
+  }
+
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(c, c, 24, 0, Math.PI * 2);
+  ctx.stroke();
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(c + Math.cos(a) * 76, c + Math.sin(a) * 76, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedRuneCircleTex = tex;
+  return tex;
+}
+
 export function createSkyDomeTexture(
   zenithHex: string,
   horizonHex: string
@@ -873,16 +975,39 @@ export function createSkyDomeTexture(
   const existing = skyTexCache.get(key);
   if (existing) return existing;
 
+  const size = 256;
   const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 256;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  const zRgb = hexToRgb(zenithHex);
+  const hRgb = hexToRgb(horizonHex);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
   grad.addColorStop(0, zenithHex);
-  grad.addColorStop(0.55, horizonHex);
+  grad.addColorStop(0.36, rgbaStr([(zRgb[0] + hRgb[0]) * 0.5, (zRgb[1] + hRgb[1]) * 0.5, (zRgb[2] + hRgb[2]) * 0.5], 1));
+  grad.addColorStop(0.58, horizonHex);
+  grad.addColorStop(0.75, rgbaStr(hRgb, 1, 14));
   grad.addColorStop(1, horizonHex);
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 32, 256);
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle wispy high-altitude cloud streaks
+  let seed = (zenithHex.charCodeAt(1) || 65) * 197 + (horizonHex.charCodeAt(1) || 70) * 53;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 28; i++) {
+    const cx = rand() * size;
+    const cy = 52 + rand() * 88;
+    const rx = 20 + rand() * 44;
+    const ry = 3 + rand() * 6;
+    ctx.fillStyle = `rgba(255, 250, 240, ${0.04 + rand() * 0.08})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -950,5 +1075,13 @@ export function disposeMaterialCaches(): void {
   if (cachedWaterBumpTex) {
     cachedWaterBumpTex.dispose();
     cachedWaterBumpTex = null;
+  }
+  if (cachedSoftGlowTex) {
+    cachedSoftGlowTex.dispose();
+    cachedSoftGlowTex = null;
+  }
+  if (cachedRuneCircleTex) {
+    cachedRuneCircleTex.dispose();
+    cachedRuneCircleTex = null;
   }
 }

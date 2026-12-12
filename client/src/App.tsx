@@ -49,6 +49,10 @@ export const App: React.FC = () => {
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const [renderMode, setRenderMode] = useState<'3d' | '2d'>('3d');
+  const [graphicsQuality, setGraphicsQuality] = useState<'high' | 'medium'>(() => {
+    if (typeof window === 'undefined') return 'high';
+    return window.matchMedia?.('(pointer: coarse)').matches ? 'medium' : 'high';
+  });
   const [mobileControls, setMobileControls] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return Boolean(window.matchMedia?.('(pointer: coarse)').matches) || window.innerWidth < 900;
@@ -367,6 +371,16 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleToggleGraphicsQuality = () => {
+    const next: 'high' | 'medium' = graphicsQuality === 'high' ? 'medium' : 'high';
+    engineRef.current?.setGraphicsQuality(next);
+    if (engineRef.current) {
+      setGraphicsQuality(engineRef.current.getGraphicsQuality());
+    } else {
+      setGraphicsQuality(next);
+    }
+  };
+
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#12110f] touch-none-game">
       <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair touch-none-game" />
@@ -376,6 +390,8 @@ export const App: React.FC = () => {
         hudCds={hudCds}
         renderMode={renderMode}
         onToggleRenderMode={handleToggleRenderMode}
+        graphicsQuality={graphicsQuality}
+        onToggleGraphicsQuality={handleToggleGraphicsQuality}
         mobileControls={mobileControls}
         onToggleMobileControls={() => setMobileControls((v) => !v)}
         onBeginAim={(slot) => engineRef.current?.beginAimSlot(slot)}

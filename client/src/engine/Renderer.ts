@@ -1577,45 +1577,92 @@ void drawCultivator;
 
 export function drawMinimap(ctx: CanvasRenderingContext2D, w: number, h: number, snap: RenderSnapshot) {
   const isCompact = w < 768;
-  const mw = isCompact ? 132 : 172;
-  const mh = isCompact ? 96 : 126;
-  const mx = w - mw - (isCompact ? 10 : 14);
-  const my = isCompact ? 56 : 62;
+  const radius = isCompact ? 50 : 64;
+  const cx = w - radius - (isCompact ? 14 : 18);
+  const cy = (isCompact ? 56 : 62) + radius;
   const isOpenWorld = Boolean(ZONES[snap.zone]?.isOpenWorld);
   const hasMap = !isOpenWorld || Boolean(snap.char.unlockedMaps?.includes(snap.zone));
+  const viewWorldRadius = snap.zone === 'hub' ? 1200 : 1550;
+  const scale = radius / viewWorldRadius;
+
+  const toMini = (wx: number, wy: number) => ({
+    x: cx + (wx - snap.playerX) * scale,
+    y: cy + (wy - snap.playerY) * scale,
+  });
 
   ctx.save();
-  ctx.fillStyle = 'rgba(4, 12, 28, 0.9)';
-  ctx.fillRect(mx, my, mw, mh);
-
+  // Soft drop shadow behind circular compass
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
   ctx.beginPath();
-  ctx.rect(mx, my, mw, mh);
+  ctx.arc(cx, cy + 2, radius + 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Warm Obsidian circular backdrop
+  const bgGrad = ctx.createRadialGradient(cx, cy, radius * 0.15, cx, cy, radius);
+  bgGrad.addColorStop(0, '#1e1b18');
+  bgGrad.addColorStop(1, '#12110f');
+  ctx.fillStyle = bgGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Clip map layers inside compass glass
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 1, 0, Math.PI * 2);
   ctx.clip();
 
-  const sx = mw / snap.layout.width;
-  const sy = mh / snap.layout.height;
+  // Map playable bounds backdrop
+  const tl = toMini(0, 0);
+  ctx.strokeStyle = 'rgba(212, 168, 83, 0.2)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(tl.x, tl.y, snap.layout.width * scale, snap.layout.height * scale);
+
+  // Subtle range ring & crosshairs
+  ctx.strokeStyle = 'rgba(212, 168, 83, 0.08)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2);
+  ctx.moveTo(cx - radius, cy);
+  ctx.lineTo(cx + radius, cy);
+  ctx.moveTo(cx, cy - radius);
+  ctx.lineTo(cx, cy + radius);
+  ctx.stroke();
 
   if (snap.layout.biomePatches) {
     for (const bp of snap.layout.biomePatches) {
+      const p = toMini(bp.x, bp.y);
       ctx.fillStyle = bp.color;
       ctx.beginPath();
-      ctx.arc(mx + bp.x * sx, my + bp.y * sy, Math.max(4, bp.radius * sx), 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, Math.max(3.5, bp.radius * scale), 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   // Winding Roads on minimap
   if (snap.layout.roads) {
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+    ctx.strokeStyle = 'rgba(214, 203, 184, 0.34)';
     ctx.lineWidth = 1.6;
     for (const rd of snap.layout.roads) {
       if (rd.points.length < 2) continue;
+      const p0 = toMini(rd.points[0].x, rd.points[0].y);
       ctx.beginPath();
-      ctx.moveTo(mx + rd.points[0].x * sx, my + rd.points[0].y * sy);
+      ctx.moveTo(p0.x, p0.y);
       for (let i = 1; i < rd.points.length; i++) {
-        ctx.lineTo(mx + rd.points[i].x * sx, my + rd.points[i].y * sy);
+        const pi = toMini(rd.points[i].x, rd.points[i].y);
+        ctx.lineTo(pi.x, pi.y);
       }
       ctx.stroke();
+    }
+  }
+
+  // Hub NPC Stations
+  if (snap.zone === 'hub') {
+    for (const st of HUB_STATIONS) {
+      if (st.id === 'dummy') continue;
+      const p = toMini(st.x, st.y);
+      ctx.fillStyle = st.color || '#d4a853';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.7, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -1624,17 +1671,12 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, w: number, h: number,
     const disc = new Set(snap.char.discoveredSettlements ?? []);
     for (const st of snap.layout.settlements) {
       if (!hasMap && st.tier !== 'capital' && !disc.has(st.id)) continue;
-      ctx.fillStyle = st.tier === 'capital' ? 'rgba(74, 222, 128, 0.3)' : 'rgba(250, 204, 21, 0.28)';
-      ctx.strokeStyle = st.tier === 'capital' ? '#4ade80' : '#facc15';
+      const p = toMini(st.x, st.y);
+      ctx.fillStyle = st.tier === 'capital' ? 'rgba(76, 195, 138, 0.32)' : 'rgba(212, 168, 83, 0.28)';
+      ctx.strokeStyle = st.tier === 'capital' ? '#4cc38a' : '#d4a853';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(
-        mx + st.x * sx,
-        my + st.y * sy,
-        st.tier === 'capital' ? 6.5 : st.tier === 'town' ? 4.5 : 3,
-        0,
-        Math.PI * 2
-      );
+      ctx.arc(p.x, p.y, st.tier === 'capital' ? 6 : st.tier === 'town' ? 4.2 : 2.8, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -1643,137 +1685,165 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, w: number, h: number,
   if (snap.layout.worldPortals) {
     for (const wp of snap.layout.worldPortals) {
       if (!hasMap && Math.hypot(wp.x - snap.playerX, wp.y - snap.playerY) > 1300) continue;
+      const p = toMini(wp.x, wp.y);
       ctx.fillStyle = wp.color;
-      ctx.fillRect(mx + wp.x * sx - 3, my + wp.y * sy - 3, 6, 6);
+      ctx.fillRect(p.x - 2.5, p.y - 2.5, 5, 5);
     }
   }
 
   if (snap.char.activeTreasureMarker && snap.char.activeTreasureMarker.zone === snap.zone) {
+    const p = toMini(snap.char.activeTreasureMarker.x, snap.char.activeTreasureMarker.y);
     ctx.fillStyle = '#fde047';
     ctx.beginPath();
-    ctx.arc(
-      mx + snap.char.activeTreasureMarker.x * sx,
-      my + snap.char.activeTreasureMarker.y * sy,
-      4,
-      0,
-      Math.PI * 2
-    );
+    ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.fillStyle = '#facc15';
+  ctx.fillStyle = '#d4a853';
   for (const sh of snap.layout.shrines) {
     if (!sh.used) {
       if (!hasMap && Math.hypot(sh.x - snap.playerX, sh.y - snap.playerY) > 1100) continue;
-      ctx.fillRect(mx + sh.x * sx - 1.5, my + sh.y * sy - 1.5, 3, 3);
+      const p = toMini(sh.x, sh.y);
+      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
     }
   }
 
   for (const m of snap.monsters) {
     if (!hasMap && Math.hypot(m.x - snap.playerX, m.y - snap.playerY) > 1100) continue;
-    ctx.fillStyle = m.isBoss ? '#fde047' : '#ef4444';
-    const sz = m.isBoss ? 5 : 2.5;
-    ctx.fillRect(mx + m.x * sx - sz / 2, my + m.y * sy - sz / 2, sz, sz);
-  }
-
-  // Fog-of-War mask when player hasn't bought this zone's integrated map
-  if (!hasMap) {
-    const pxm = mx + snap.playerX * sx;
-    const pym = my + snap.playerY * sy;
-    const visionR = 1100 * sx;
-    ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
-    ctx.beginPath();
-    ctx.rect(mx, my, mw, mh);
-    ctx.arc(pxm, pym, Math.max(18, visionR), 0, Math.PI * 2, true);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.32)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(mx + snap.camX * sx, my + snap.camY * sy, w * sx, h * sy);
-
-  ctx.fillStyle = '#22d3ee';
-  ctx.beginPath();
-  ctx.arc(mx + snap.playerX * sx, my + snap.playerY * sy, 3.8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  if (snap.worldEvent && !snap.worldEvent.claimedByCharId && snap.worldEvent.zone === snap.zone) {
-    const ex = mx + snap.worldEvent.x * sx;
-    const ey = my + snap.worldEvent.y * sy;
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.arc(ex, ey, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
-
-  if (snap.worldBoss && snap.worldBoss.active && snap.worldBoss.zone === snap.zone) {
-    ctx.fillStyle = '#f43f5e';
-    ctx.beginPath();
-    ctx.arc(mx + snap.worldBoss.x * sx, my + snap.worldBoss.y * sy, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    const p = toMini(m.x, m.y);
+    ctx.fillStyle = m.isBoss ? '#fde047' : '#e5484d';
+    const sz = m.isBoss ? 4.8 : 2.4;
+    ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
   }
 
   if (snap.worldCities) {
     for (const c of snap.worldCities) {
       if (c.isAutonomous || c.zone !== snap.zone) continue;
-      ctx.fillStyle = '#facc15';
-      ctx.fillRect(mx + c.x * sx - 3.5, my + c.y * sy - 3.5, 7, 7);
+      const p = toMini(c.x, c.y);
+      ctx.fillStyle = '#d4a853';
+      ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
     }
   }
 
   if (snap.worldTombstones) {
     for (const tb of snap.worldTombstones) {
       if (tb.zone !== snap.zone) continue;
+      const p = toMini(tb.x, tb.y);
       ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(mx + tb.x * sx - 2, my + tb.y * sy - 2, 4, 4);
+      ctx.fillRect(p.x - 1.8, p.y - 1.8, 3.6, 3.6);
     }
   }
 
   if (snap.caravanPos) {
-    ctx.fillStyle = '#4ade80';
+    const p = toMini(snap.caravanPos.targetX, snap.caravanPos.targetY);
+    ctx.fillStyle = '#4cc38a';
     ctx.beginPath();
-    ctx.arc(mx + snap.caravanPos.targetX * sx, my + snap.caravanPos.targetY * sy, 4.2, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 3.8, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  // Fog-of-War dusk mask outside explored local sight when zone map isn't purchased
+  if (!hasMap) {
+    const visionR = 1100 * scale;
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 13, 12, 0.72)';
+    ctx.beginPath();
+    ctx.rect(cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.arc(cx, cy, Math.max(18, visionR), 0, Math.PI * 2, true);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Helper to draw beacons clamped cleanly onto the compass perimeter when out of radar range
+  const drawRimOrDot = (wx: number, wy: number, fill: string, stroke: string, rDot: number) => {
+    const dx = (wx - snap.playerX) * scale;
+    const dy = (wy - snap.playerY) * scale;
+    const dist = Math.hypot(dx, dy);
+    const maxR = radius - 6;
+    const clamped = dist > maxR ? maxR / dist : 1;
+    const px = cx + dx * clamped;
+    const py = cy + dy * clamped;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.arc(px, py, rDot, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  };
+
+  if (snap.worldEvent && !snap.worldEvent.claimedByCharId && snap.worldEvent.zone === snap.zone) {
+    drawRimOrDot(snap.worldEvent.x, snap.worldEvent.y, '#fde047', '#e5484d', 4.5);
+  }
+
+  if (snap.worldBoss && snap.worldBoss.active && snap.worldBoss.zone === snap.zone) {
+    drawRimOrDot(snap.worldBoss.x, snap.worldBoss.y, '#e5484d', '#fde047', 4.8);
   }
 
   if (snap.questWaypoint) {
-    const qx = mx + snap.questWaypoint.x * sx;
-    const qy = my + snap.questWaypoint.y * sy;
-    ctx.fillStyle = snap.questWaypoint.color;
-    ctx.beginPath();
-    ctx.arc(qx, qy, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    drawRimOrDot(snap.questWaypoint.x, snap.questWaypoint.y, snap.questWaypoint.color, '#efe9de', 4.2);
   }
 
-  if (!hasMap) {
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.8)';
-    ctx.fillRect(mx + 4, my + mh - 16, mw - 8, 13);
-    ctx.font = '700 9px "Be Vietnam Pro", sans-serif';
-    ctx.fillStyle = '#fbbf24';
-    ctx.textAlign = 'center';
-    ctx.fillText('🌫️ Chưa có Bản Đồ ([M] Mua)', mx + mw / 2, my + mh - 6);
-  }
+  // Directional gold player chevron at center
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(snap.aimAngle || 0);
+  ctx.fillStyle = '#fde047';
+  ctx.strokeStyle = '#12110f';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(6.5, 0);
+  ctx.lineTo(-4.2, 4.2);
+  ctx.lineTo(-2.2, 0);
+  ctx.lineTo(-4.2, -4.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 
   ctx.restore();
 
-  // Hologram corner frame on minimap
+  // Gilded double compass bezel & cardinal ticks
   ctx.save();
-  ctx.strokeStyle = hasMap ? 'rgba(34, 211, 238, 0.55)' : 'rgba(251, 191, 36, 0.45)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(mx, my, mw, mh);
+  ctx.strokeStyle = hasMap ? 'rgba(212, 168, 83, 0.72)' : 'rgba(212, 168, 83, 0.45)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(239, 233, 222, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius - 3, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const cardinals: Array<[string, number, number]> = [
+    ['B', cx, cy - radius + 1],
+    ['N', cx, cy + radius + 5],
+    ['Đ', cx + radius + 4, cy + 3],
+    ['T', cx - radius - 4, cy + 3],
+  ];
+  ctx.font = '700 8.5px "Be Vietnam Pro", sans-serif';
+  ctx.textAlign = 'center';
+  for (const [lbl, lx, ly] of cardinals) {
+    ctx.fillStyle = lbl === 'B' ? '#fde047' : '#d6cbb8';
+    ctx.fillText(lbl, lx, ly);
+  }
+
+  if (!hasMap) {
+    const labelW = isCompact ? 104 : 124;
+    const lx = cx - labelW / 2;
+    const ly = cy + radius + 9;
+    ctx.fillStyle = 'rgba(18, 17, 15, 0.92)';
+    ctx.strokeStyle = 'rgba(212, 168, 83, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(lx, ly, labelW, 15, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '600 9px "Be Vietnam Pro", sans-serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText('Chưa có Bản Đồ [M]', cx, ly + 10.5);
+  }
   ctx.restore();
 }

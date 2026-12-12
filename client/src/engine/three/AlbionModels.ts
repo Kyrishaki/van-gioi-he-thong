@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CharacterGender, RaceId, RankTier, WeaponStyle, ZoneId } from '../../../../shared/types';
 import { RANK_META } from '../../../../shared/ranks';
-import { DANGER_RINGS, HUB_STATIONS, STARTER_SAFE_RADIUS, ZONES } from '../../../../shared/zones';
+import { HUB_STATIONS, STARTER_SAFE_RADIUS, ZONES } from '../../../../shared/zones';
 import type {
   ObstacleRect,
   WorldRoad,
@@ -14,11 +14,24 @@ import {
   getArchTextureSet,
   getRuneCircleTexture,
   getSoftGlowTexture,
-  getWaterBumpTexture,
+  getSoftSelectionRingTexture,
   getZoneTheme3D,
   makeFlatMat,
   type ObstacleTheme,
 } from './AlbionMaterials';
+import {
+  applyFoliageShader,
+  applyMacroTerrainShader,
+  createArmorTorsoGeo,
+  createCurvedCapeGeo,
+  createDragonWingGeo,
+  createGabledRoofGeo,
+  createOrganicLakeGeo,
+  createOrganicRockGeo,
+  createPagodaRoofGeo,
+  createSculptedBladeGeo,
+  createStylizedWaterMaterial,
+} from './AlbionShaders';
 
 function seededRand(seed: number): () => number {
   let s = (seed ^ 0x9e3779b9) >>> 0;
@@ -163,18 +176,14 @@ function buildWeaponMesh(style: WeaponStyle): { group: THREE.Group; aura: THREE.
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.45, 8, 8), handleMat);
     grip.rotation.x = Math.PI / 2;
     grip.position.set(0, 1, 4);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 2.4), goldMat);
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(10.5, 2.2, 2.6), goldMat);
     guard.position.set(0, 1, 8.5);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.0, 23), steelMat);
-    blade.position.set(0, 1, 20.5);
+    const blade = new THREE.Mesh(createSculptedBladeGeo(25, 4.2), steelMat);
+    blade.position.set(0, 0.5, 9.5);
     blade.castShadow = true;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(2.1, 5.5, 4), steelMat);
-    tip.rotation.x = Math.PI / 2;
-    tip.rotation.z = Math.PI / 4;
-    tip.position.set(0, 1, 34);
-    aura = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.4, 27), auraMat);
-    aura.position.set(0, 1, 21.5);
-    g.add(grip, guard, blade, tip, aura);
+    aura = new THREE.Mesh(createSculptedBladeGeo(27, 6.2), auraMat);
+    aura.position.set(0, 0.3, 9.0);
+    g.add(grip, guard, blade, aura);
   }
 
   aura.visible = false;
@@ -251,36 +260,40 @@ export function createCharacterRig(
   const cloakMat = makeFlatMat(cloakColor || '#3b82f6', { roughness: 0.78, metalness: 0.06 });
 
   const groundRingMat = new THREE.MeshBasicMaterial({
-    color: isLocalPlayer ? '#38bdf8' : cloakColor || '#94a3b8',
+    map: getSoftSelectionRingTexture(),
+    color: isLocalPlayer ? '#d4a853' : cloakColor || '#94a3b8',
     transparent: true,
-    opacity: isLocalPlayer ? 0.68 : 0.42,
+    opacity: isLocalPlayer ? 0.48 : 0.3,
     side: THREE.DoubleSide,
+    depthWrite: false,
   });
-  const groundRing = new THREE.Mesh(new THREE.RingGeometry(15.5, 19, 28), groundRingMat);
+  const groundRing = new THREE.Mesh(new THREE.PlaneGeometry(38, 38), groundRingMat);
   groundRing.rotation.x = -Math.PI / 2;
-  groundRing.position.y = 1.2;
+  groundRing.position.y = 0.85;
   root.add(groundRing);
 
-  // Legs + cuffed leather boots
+  // Legs + cuffed leather boots + knee guards
   const legGeo = new THREE.CylinderGeometry(2.5, 2.7, 12.2, 10);
   const leftLeg = new THREE.Mesh(legGeo, leatherMat);
   leftLeg.position.set(-4, 6.2, 0);
   leftLeg.castShadow = true;
-  const bootL = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.2, 4.6, 10), bootMat);
-  bootL.position.y = -3.8;
-  leftLeg.add(bootL);
+  const bootL = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.3, 5.0, 10), bootMat);
+  bootL.position.y = -3.6;
+  const kneeL = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6), armorMat);
+  kneeL.position.set(0, 0.2, 2.1);
+  leftLeg.add(bootL, kneeL);
 
   const rightLeg = new THREE.Mesh(legGeo, leatherMat);
   rightLeg.position.set(4, 6.2, 0);
   rightLeg.castShadow = true;
-  const bootR = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.2, 4.6, 10), bootMat);
-  bootR.position.y = -3.8;
-  rightLeg.add(bootR);
+  const bootR = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.3, 5.0, 10), bootMat);
+  bootR.position.y = -3.6;
+  const kneeR = kneeL.clone();
+  rightLeg.add(bootR, kneeR);
   bodyGroup.add(leftLeg, rightLeg);
 
-  // Layered chestplate + collar + belt + front sash
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(6.9, 5.6, 15, 12), armorMat);
-  torso.scale.set(1.1, 1, 0.78);
+  // Sculpted anatomical cuirass + collar + belt + front sash
+  const torso = new THREE.Mesh(createArmorTorsoGeo(1.0), armorMat);
   torso.position.set(0, 19.2, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
@@ -297,11 +310,12 @@ export function createCharacterRig(
   sash.rotation.x = -0.14;
   bodyGroup.add(torso, collar, belt, buckle, sash);
 
-  // Tapered flowing cloak
-  const cloak = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 9.2, 19.5, 8, 1, false), cloakMat);
-  cloak.scale.set(1.15, 1, 0.25);
-  cloak.position.set(0, 17, -5.6);
-  cloak.rotation.x = 0.18;
+  // Curved sculpted billowing cloak
+  const cloakMatDouble = cloakMat.clone();
+  cloakMatDouble.side = THREE.DoubleSide;
+  const cloak = new THREE.Mesh(createCurvedCapeGeo(10.5, 16.5, 19.5), cloakMatDouble);
+  cloak.position.set(0, 17, -5.0);
+  cloak.rotation.x = 0.16;
   cloak.castShadow = true;
   bodyGroup.add(cloak);
 
@@ -580,14 +594,16 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
   });
 
   const ringMat = new THREE.MeshBasicMaterial({
-    color: m.isBoss ? '#f59e0b' : m.isElite ? '#c084fc' : '#ef4444',
+    map: getSoftSelectionRingTexture(),
+    color: m.isBoss ? '#d4a853' : m.isElite ? '#a855f7' : '#dc2626',
     transparent: true,
-    opacity: m.isBoss ? 0.68 : 0.36,
+    opacity: m.isBoss ? 0.62 : m.isElite ? 0.45 : 0.26,
     side: THREE.DoubleSide,
+    depthWrite: false,
   });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.06, 26), ringMat);
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 2.15), ringMat);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 1.0;
+  ring.position.y = 0.75;
   root.add(ring);
 
   let telegraphMesh: THREE.Mesh | undefined;
@@ -675,43 +691,53 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
     pR.position.x = 1.18;
 
     const wingMat = regMat(mainColor, { roughness: 0.48, side: THREE.DoubleSide, emissive: mainColor, emissiveIntensity: 0.22 });
-    const wingGeo = new THREE.BoxGeometry(1.45, 0.9, 0.08);
-    wingGeo.translate(0.75, 0, 0);
+    const wingGeo = createDragonWingGeo(1.55, 0.95);
     wingL = new THREE.Mesh(wingGeo, wingMat);
-    wingL.position.set(-0.5, 2.2, -0.55);
-    wingL.rotation.y = Math.PI + 0.35;
+    wingL.position.set(-0.48, 2.2, -0.55);
+    wingL.rotation.y = Math.PI + 0.32;
     wingL.castShadow = true;
     wingR = new THREE.Mesh(wingGeo, wingMat);
-    wingR.position.set(0.5, 2.2, -0.55);
-    wingR.rotation.y = -0.35;
+    wingR.position.set(0.48, 2.2, -0.55);
+    wingR.rotation.y = -0.32;
     wingR.castShadow = true;
 
     bodyGroup.add(torso, head, eyeL, eyeR, hornL, hornR, chestGem, pL, pR, wingL, wingR);
   } else if (isTreant) {
     const bark = regMat('#5c3c24', { pbrSet: getArchTextureSet('bark'), bumpScale: 1.4 });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.75, 1.75, 9), bark);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.8, 1.75, 9), bark);
     trunk.position.y = 0.9;
     trunk.castShadow = true;
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 1), bodyMat);
+    applyFoliageShader(bodyMat);
+    const crown = new THREE.Mesh(createOrganicRockGeo(0.96, 1, 31, 0.9), bodyMat);
     crown.position.y = 2.05;
     crown.castShadow = true;
     const blossom = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), glowMat);
     blossom.position.set(0, 2.95, 0.25);
     bodyGroup.add(trunk, crown, blossom);
   } else if (m.behavior === 'ranged' || sp.includes('ma') || sp.includes('hu_khong')) {
-    const robe = new THREE.Mesh(new THREE.ConeGeometry(0.76, 2.15, 12), bodyMat);
+    const robePts = [
+      new THREE.Vector2(0.84, -1.05),
+      new THREE.Vector2(0.7, -0.45),
+      new THREE.Vector2(0.42, 0.25),
+      new THREE.Vector2(0.56, 0.82),
+      new THREE.Vector2(0.28, 1.05),
+    ];
+    const robe = new THREE.Mesh(new THREE.LatheGeometry(robePts, 14), bodyMat);
     robe.position.y = 1.65;
     robe.castShadow = true;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 10), armorMat);
-    head.position.y = 2.9;
-    const orbit = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.09, 8, 20), glowMat);
+    const cowl = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.14, 8, 14), bodyMat);
+    cowl.rotation.x = Math.PI / 2;
+    cowl.position.y = 2.66;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 14, 12), armorMat);
+    head.position.y = 2.95;
+    const orbit = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 8, 22), glowMat);
     orbit.rotation.x = Math.PI * 0.4;
     orbit.position.y = 2.0;
     const shardL = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), glowMat);
     shardL.position.set(-1.05, 1.9, 0);
     const shardR = shardL.clone();
     shardR.position.x = 1.05;
-    bodyGroup.add(robe, head, orbit, shardL, shardR);
+    bodyGroup.add(robe, cowl, head, orbit, shardL, shardR);
   } else if (m.behavior === 'exploder') {
     const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 1), bodyMat);
     sphere.position.y = 1.25;
@@ -767,20 +793,23 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
       root.add(telegraphMesh);
     }
   } else if (isGolem) {
-    const legs = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.7), armorMat);
-    legs.position.y = 0.45;
+    const legs = new THREE.Mesh(createOrganicRockGeo(0.68, 1, 13, 0.72), armorMat);
+    legs.position.y = 0.52;
+    legs.scale.set(1.2, 0.85, 0.9);
     legs.castShadow = true;
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.35, 0.95), bodyMat);
-    torso.position.y = 1.5;
+    const torso = new THREE.Mesh(createOrganicRockGeo(0.88, 1, 29, 0.95), bodyMat);
+    torso.position.y = 1.52;
+    torso.scale.set(1.15, 1.05, 0.86);
     torso.castShadow = true;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.56, 0.65), armorMat);
-    head.position.y = 2.45;
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), glowMat);
-    core.position.set(0, 1.55, 0.5);
-    const padL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, 0.65), armorMat);
-    padL.position.set(-0.98, 2.0, 0);
+    const head = new THREE.Mesh(createOrganicRockGeo(0.4, 1, 47, 0.85), armorMat);
+    head.position.y = 2.48;
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 1), glowMat);
+    core.position.set(0, 1.55, 0.62);
+    const padL = new THREE.Mesh(createOrganicRockGeo(0.42, 1, 61, 0.82), armorMat);
+    padL.position.set(-1.02, 2.0, 0);
+    padL.castShadow = true;
     const padR = padL.clone();
-    padR.position.x = 0.98;
+    padR.position.x = 1.02;
     bodyGroup.add(legs, torso, head, core, padL, padR);
   } else {
     const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 0.85, 10), armorMat);
@@ -1034,16 +1063,21 @@ function buildGatehouse(
   const ironMat = makeFlatMat('#334155', { roughness: 0.45, metalness: 0.72 });
   const flameMat = makeFlatMat('#fb923c', { emissive: '#f97316', emissiveIntensity: 1.8 });
 
-  // Twin flanking bastion towers
+  // Twin flanking bastion towers with sculpted stepped roofs & stone rings
   for (const side of [-1, 1]) {
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(24, 28, 84, 12), wallMat);
-    tower.position.set(side * 58, 42, 0);
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(28, 32, 10, 14), wallMat);
+    plinth.position.set(side * 58, 5, 0);
+    plinth.receiveShadow = true;
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(24, 27, 76, 14), wallMat);
+    tower.position.set(side * 58, 46, 0);
     tower.castShadow = true;
     tower.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(30, 32, 12), roofMat);
-    roof.position.set(side * 58, 100, 0);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(27, 25, 6, 14), ironMat);
+    collar.position.set(side * 58, 84, 0);
+    const roof = new THREE.Mesh(createPagodaRoofGeo(32, 32), roofMat);
+    roof.position.set(side * 58, 87, 0);
     roof.castShadow = true;
-    g.add(tower, roof);
+    g.add(plinth, tower, collar, roof);
 
     // Torch sconce
     const flame = new THREE.Mesh(new THREE.ConeGeometry(4.5, 11, 7), flameMat);
@@ -1105,16 +1139,23 @@ function buildMedievalHouse(
   upper.castShadow = true;
   upper.receiveShadow = true;
 
-  // Pitched prism roof (4-sided pyramid roof rotated slightly looks crisp and realistic)
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(46, 28, 4), roofMat);
-  roof.position.y = 56;
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(1.1, 1, 0.9);
+  // Exposed medieval half-timber belt & corner posts
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(64, 3.2, 52), timberMat);
+  belt.position.y = 18.5;
+  belt.castShadow = true;
+
+  // Pitched gabled medieval roof with overhanging eaves
+  const roof = new THREE.Mesh(createGabledRoofGeo(68, 28, 56), roofMat);
+  roof.position.y = 42;
   roof.castShadow = true;
   roof.receiveShadow = true;
 
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(9, 22, 9), stoneMat);
-  chimney.position.set(16, 56, -8);
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(70, 3.5, 4), timberMat);
+  ridge.position.y = 69.5;
+  ridge.castShadow = true;
+
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(9, 24, 9), stoneMat);
+  chimney.position.set(17, 56, -10);
   chimney.castShadow = true;
 
   const door = new THREE.Mesh(new THREE.BoxGeometry(11, 15, 2.5), timberMat);
@@ -1125,7 +1166,7 @@ function buildMedievalHouse(
   const winR = winL.clone();
   winR.position.x = 16;
 
-  g.add(base, upper, roof, chimney, door, winL, winR);
+  g.add(base, upper, belt, roof, ridge, chimney, door, winL, winR);
   return g;
 }
 
@@ -1188,17 +1229,23 @@ function buildOrganicTree(
         : ['#466134', '#55753d'];
   const leafColor = leafPalette[Math.floor(rng() * leafPalette.length)];
   const leafMat = makeFlatMat(leafColor, { roughness: 0.78 });
+  applyFoliageShader(leafMat);
 
-  // Flared bark trunk
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(3.6 * scale, 6.8 * scale, 26 * scale, 9), barkMat);
-  trunk.position.y = 13 * scale;
+  // Root-flared gnarled trunk
+  const trunkPts = [
+    new THREE.Vector2(8.2 * scale, 0),
+    new THREE.Vector2(5.4 * scale, 5 * scale),
+    new THREE.Vector2(4.1 * scale, 16 * scale),
+    new THREE.Vector2(3.3 * scale, 26 * scale),
+  ];
+  const trunk = new THREE.Mesh(new THREE.LatheGeometry(trunkPts, 9), barkMat);
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   g.add(trunk);
 
   // Two angled upper limbs
   for (let b = 0; b < 2; b++) {
-    const branch = new THREE.Mesh(new THREE.CylinderGeometry(1.8 * scale, 3.0 * scale, 15 * scale, 7), barkMat);
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(1.6 * scale, 2.9 * scale, 15 * scale, 7), barkMat);
     branch.position.set((b === 0 ? -5 : 5) * scale, 24 * scale, (b === 0 ? 3 : -3) * scale);
     branch.rotation.z = b === 0 ? 0.52 : -0.52;
     branch.castShadow = true;
@@ -1206,10 +1253,10 @@ function buildOrganicTree(
   }
 
   if (rng() > 0.42) {
-    // Rich multi-tier alpine evergreen pine
+    // Rich multi-tier alpine evergreen pine with shader-displaced foliage
     for (let t = 0; t < 4; t++) {
       const cone = new THREE.Mesh(
-        new THREE.ConeGeometry((20 - t * 3.8) * scale, (25 - t * 2.5) * scale, 10),
+        new THREE.ConeGeometry((20 - t * 3.8) * scale, (24 - t * 2.2) * scale, 11),
         leafMat
       );
       cone.position.y = (28 + t * 13) * scale;
@@ -1219,7 +1266,7 @@ function buildOrganicTree(
       g.add(cone);
     }
   } else {
-    // Lush multi-lobe oak canopy
+    // Sculpted multi-lobe organic oak canopy
     const lobes: Array<[number, number, number, number]> = [
       [0, 38, 0, 17],
       [-9, 32, 6, 12],
@@ -1227,8 +1274,12 @@ function buildOrganicTree(
       [2, 42, -6, 11],
       [-4, 30, -8, 10],
     ];
-    for (const [lx, ly, lz, r] of lobes) {
-      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r * scale, 1), leafMat);
+    for (let li = 0; li < lobes.length; li++) {
+      const [lx, ly, lz, r] = lobes[li];
+      const crown = new THREE.Mesh(
+        createOrganicRockGeo(r * scale, 1, Math.round((x + z) * 0.1) + li * 17, 0.85),
+        leafMat
+      );
       crown.position.set(lx * scale, ly * scale, lz * scale);
       crown.castShadow = true;
       crown.receiveShadow = true;
@@ -1258,10 +1309,12 @@ function buildObstacleProps(
       if (rng() > 0.25) {
         g.add(buildOrganicTree(ox, oz, 0.9 + rng() * 0.45, theme, rng, barkMat));
       } else {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(15 + rng() * 8, 1), stoneMat);
+        const rock = new THREE.Mesh(
+          createOrganicRockGeo(16 + rng() * 8, 1, Math.round(ox * 3 + oz), 0.72),
+          stoneMat
+        );
         rock.position.set(ox, 8, oz);
-        rock.scale.set(1.2, 0.72, 1.0);
-        rock.rotation.set(rng() * 0.4, rng() * Math.PI, 0);
+        rock.rotation.set(rng() * 0.3, rng() * Math.PI, 0);
         rock.castShadow = true;
         rock.receiveShadow = true;
         g.add(rock);
@@ -1276,12 +1329,15 @@ function buildObstacleProps(
     for (let i = 0; i < count; i++) {
       const ox = ob.x + 14 + rng() * Math.max(8, ob.w - 28);
       const oz = ob.y + 14 + rng() * Math.max(8, ob.h - 28);
+      const isIce = i % 2 === 0;
       const shard = new THREE.Mesh(
-        new THREE.ConeGeometry(13 + rng() * 8, 46 + rng() * 34, 6),
-        i % 2 === 0 ? iceMat : snowRockMat
+        isIce
+          ? createOrganicRockGeo(18 + rng() * 8, 1, Math.round(ox + oz), 1.8)
+          : createOrganicRockGeo(17 + rng() * 7, 1, Math.round(ox * 2 + oz), 0.85),
+        isIce ? iceMat : snowRockMat
       );
-      shard.position.set(ox, 22, oz);
-      shard.rotation.set((rng() - 0.5) * 0.22, rng() * Math.PI, (rng() - 0.5) * 0.22);
+      shard.position.set(ox, isIce ? 20 : 11, oz);
+      shard.rotation.set((rng() - 0.5) * 0.2, rng() * Math.PI, (rng() - 0.5) * 0.2);
       shard.castShadow = true;
       shard.receiveShadow = true;
       g.add(shard);
@@ -1293,11 +1349,11 @@ function buildObstacleProps(
     const obsidianMat = makeFlatMat(ob.color || '#291d24', { roughness: 0.55, metalness: 0.22, pbrSet: getArchTextureSet('stoneWall'), bumpScale: 2.0 });
     const emberMat = makeFlatMat(theme === 'volcano' ? '#f97316' : '#a855f7', {
       emissive: theme === 'volcano' ? '#ea580c' : '#9333ea',
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 0.95,
     });
-    const h = 42 + rng() * 26;
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(Math.min(ob.w, ob.h) * 0.48, h, 7), obsidianMat);
-    spire.position.set(cx, h * 0.48, cz);
+    const rad = Math.max(18, Math.min(ob.w, ob.h) * 0.45);
+    const spire = new THREE.Mesh(createOrganicRockGeo(rad, 1, Math.round(cx + cz), 1.65), obsidianMat);
+    spire.position.set(cx, rad * 0.72, cz);
     spire.rotation.y = rng() * Math.PI;
     spire.castShadow = true;
     spire.receiveShadow = true;
@@ -1309,12 +1365,17 @@ function buildObstacleProps(
 
   if (theme === 'desert') {
     const mesaMat = makeFlatMat('#a86e3b', { roughness: 0.9, pbrSet: getArchTextureSet('stoneWall'), bumpScale: 1.6 });
-    const h = 30 + rng() * 24;
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(Math.min(ob.w, ob.h) * 0.38, Math.min(ob.w, ob.h) * 0.56, h, 9),
-      mesaMat
-    );
-    base.position.set(cx, h / 2, cz);
+    const rad = Math.max(18, Math.min(ob.w, ob.h) * 0.52);
+    const h = 32 + rng() * 24;
+    const mesaPts = [
+      new THREE.Vector2(rad * 1.05, 0),
+      new THREE.Vector2(rad * 0.92, h * 0.35),
+      new THREE.Vector2(rad * 0.72, h * 0.72),
+      new THREE.Vector2(rad * 0.56, h),
+      new THREE.Vector2(0.01, h),
+    ];
+    const base = new THREE.Mesh(new THREE.LatheGeometry(mesaPts, 9), mesaMat);
+    base.position.set(cx, 0, cz);
     base.castShadow = true;
     base.receiveShadow = true;
     g.add(base);
@@ -1327,14 +1388,28 @@ function buildObstacleProps(
   );
   const trimMat = makeFlatMat(theme === 'heaven' ? '#e5b44c' : '#737c8a', { roughness: 0.55, metalness: 0.2 });
   const height = 28 + Math.min(48, (ob.w + ob.h) * 0.16);
-  const block = new THREE.Mesh(new THREE.BoxGeometry(ob.w * 0.88, height, ob.h * 0.88), blockMat);
-  block.position.set(cx, height / 2, cz);
-  block.castShadow = true;
-  block.receiveShadow = true;
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(ob.w * 0.94, 5, ob.h * 0.94), trimMat);
-  cap.position.set(cx, height + 2, cz);
-  cap.castShadow = true;
-  g.add(block, cap);
+  const rad = Math.max(16, Math.min(ob.w, ob.h) * 0.44);
+  if (theme === 'heaven') {
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.05, rad * 1.15, 10, 8), trimMat);
+    plinth.position.set(cx, 5, cz);
+    plinth.castShadow = true;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.52, rad * 0.62, height, 10), blockMat);
+    col.position.set(cx, 10 + height / 2, cz);
+    col.castShadow = true;
+    col.receiveShadow = true;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.85, rad * 0.65, 7, 8), trimMat);
+    cap.position.set(cx, 10 + height + 3, cz);
+    g.add(plinth, col, cap);
+  } else {
+    const ruinRock = new THREE.Mesh(createOrganicRockGeo(rad, 1, Math.round(cx * 2 + cz), height / Math.max(1, rad)), blockMat);
+    ruinRock.position.set(cx, height * 0.42, cz);
+    ruinRock.castShadow = true;
+    ruinRock.receiveShadow = true;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.65, rad * 0.78, 5, 7), trimMat);
+    cap.position.set(cx, height * 0.82, cz);
+    cap.castShadow = true;
+    g.add(ruinRock, cap);
+  }
   return g;
 }
 
@@ -1440,31 +1515,35 @@ function buildStationMesh3D(
   if (idStr.startsWith('portal') || idStr === 'rift') {
     const pMat = makeFlatMat('#474f5e', { pbrSet: getArchTextureSet('stoneWall'), bumpScale: 2.0, roughness: 0.75 });
     const runeColor = st.color || '#38bdf8';
-    const runeMat = makeFlatMat(runeColor, { emissive: runeColor, emissiveIntensity: 1.25, roughness: 0.25 });
+    const runeMat = makeFlatMat(runeColor, { emissive: runeColor, emissiveIntensity: 1.35, roughness: 0.25 });
 
-    const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(13, 62, 15), pMat);
-    leftPillar.position.set(-28, 31, 0);
+    const leftPlinth = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 11.5, 8, 8), pMat);
+    leftPlinth.position.set(-28, 4, 0);
+    const rightPlinth = leftPlinth.clone();
+    rightPlinth.position.x = 28;
+    const leftPillar = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 7.8, 36, 8), pMat);
+    leftPillar.position.set(-28, 22, 0);
     leftPillar.castShadow = true;
     const rightPillar = leftPillar.clone();
     rightPillar.position.x = 28;
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(76, 13, 18), pMat);
-    lintel.position.set(0, 64, 0);
-    lintel.castShadow = true;
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(28, 5.8, 10, 20, Math.PI), pMat);
+    arch.position.set(0, 38, 0);
+    arch.castShadow = true;
 
-    const torus = new THREE.Mesh(new THREE.TorusGeometry(22, 2.8, 10, 28), runeMat);
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(21, 2.5, 10, 28), runeMat);
     torus.position.set(0, 34, 0);
-    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(15, 1.8, 8, 22), runeMat);
+    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(14.5, 1.6, 8, 22), runeMat);
     outerRing.position.set(0, 34, 0);
     const core = new THREE.Mesh(
-      new THREE.OctahedronGeometry(10, 1),
-      makeFlatMat('#ffffff', { emissive: runeColor, emissiveIntensity: 1.6, transparent: true, opacity: 0.92 })
+      new THREE.OctahedronGeometry(9.5, 1),
+      makeFlatMat('#ffffff', { emissive: runeColor, emissiveIntensity: 1.65, transparent: true, opacity: 0.92 })
     );
     core.position.set(0, 34, 0);
-    g.add(leftPillar, rightPillar, lintel, torus, outerRing, core);
+    g.add(leftPlinth, rightPlinth, leftPillar, rightPillar, arch, torus, outerRing, core);
     animatedPortals.push({ torus, outerRing, core, baseY: 34 });
   } else if (idStr === 'market') {
-    const canopy = new THREE.Mesh(new THREE.ConeGeometry(46, 26, 8), roofMat);
-    canopy.position.set(0, 44, 0);
+    const canopy = new THREE.Mesh(createGabledRoofGeo(66, 22, 54), roofMat);
+    canopy.position.set(0, 32, 0);
     canopy.castShadow = true;
     const counter = new THREE.Mesh(new THREE.BoxGeometry(46, 12, 16), timberMat);
     counter.position.set(0, 7, 6);
@@ -1507,11 +1586,11 @@ function buildStationMesh3D(
       col.castShadow = true;
       g.add(col);
     }
-    const pagodaLower = new THREE.Mesh(new THREE.ConeGeometry(50, 18, 6), roofMat);
-    pagodaLower.position.set(0, 44, 0);
+    const pagodaLower = new THREE.Mesh(createPagodaRoofGeo(52, 20), roofMat);
+    pagodaLower.position.set(0, 35, 0);
     pagodaLower.castShadow = true;
-    const pagodaUpper = new THREE.Mesh(new THREE.ConeGeometry(30, 16, 6), jadeMat);
-    pagodaUpper.position.set(0, 56, 0);
+    const pagodaUpper = new THREE.Mesh(createPagodaRoofGeo(32, 17), jadeMat);
+    pagodaUpper.position.set(0, 49, 0);
     pagodaUpper.castShadow = true;
     const flameMat = makeFlatMat('#34d399', { emissive: '#10b981', emissiveIntensity: 1.4 });
     const brazierFlame = new THREE.Mesh(new THREE.OctahedronGeometry(4.2, 0), flameMat);
@@ -1520,8 +1599,8 @@ function buildStationMesh3D(
     g.add(pagodaLower, pagodaUpper, brazierFlame);
     g.add(buildNpcFigure3D('mentor', st.color, 6, 12, 0, animatedNpcs));
   } else if (idStr === 'craft') {
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(22, 54, 22), stoneMat);
-    chimney.position.set(-14, 27, -12);
+    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 13.5, 56, 8), stoneMat);
+    chimney.position.set(-14, 28, -12);
     chimney.castShadow = true;
     const furnaceGlow = new THREE.Mesh(
       new THREE.BoxGeometry(12, 11, 6),
@@ -1529,9 +1608,8 @@ function buildStationMesh3D(
     );
     furnaceGlow.position.set(-14, 10, -1);
     animatedFlames.push(furnaceGlow);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(42, 18, 4), roofMatDefault);
-    roof.position.set(8, 40, 2);
-    roof.rotation.y = Math.PI / 4;
+    const roof = new THREE.Mesh(createGabledRoofGeo(58, 22, 48), roofMatDefault);
+    roof.position.set(8, 29, 2);
     roof.castShadow = true;
     const anvil = new THREE.Mesh(
       new THREE.BoxGeometry(15, 8, 8),
@@ -1543,8 +1621,8 @@ function buildStationMesh3D(
     g.add(buildNpcFigure3D('craft', st.color, -6, 20, 0.3, animatedNpcs));
   } else if (idStr === 'fishing') {
     const waterDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(st.radius - 6, 28),
-      makeFlatMat('#0ea5e9', { roughness: 0.14, metalness: 0.35, envMapIntensity: 1.4, transparent: true, opacity: 0.86 })
+      createOrganicLakeGeo(st.radius - 5, 19),
+      createStylizedWaterMaterial('#0e7490', '#38bdf8')
     );
     waterDisc.rotation.x = -Math.PI / 2;
     waterDisc.position.y = 3.4;
@@ -1565,9 +1643,8 @@ function buildStationMesh3D(
     const barn = new THREE.Mesh(new THREE.BoxGeometry(36, 26, 30), plasterMat);
     barn.position.set(-18, 14, -18);
     barn.castShadow = true;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(28, 18, 4), roofMat);
-    roof.position.set(-18, 36, -18);
-    roof.rotation.y = Math.PI / 4;
+    const roof = new THREE.Mesh(createGabledRoofGeo(42, 20, 36), roofMat);
+    roof.position.set(-18, 27, -18);
     roof.castShadow = true;
     g.add(barn, roof);
     g.add(buildNpcFigure3D('farm', st.color, 18, 18, -0.4, animatedNpcs));
@@ -1593,9 +1670,8 @@ function buildStationMesh3D(
     body.position.set(0, 15, 0);
     body.castShadow = true;
     body.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(38, 22, 4), roofMat);
-    roof.position.set(0, 40, 0);
-    roof.rotation.y = Math.PI / 4;
+    const roof = new THREE.Mesh(createGabledRoofGeo(52, 24, 44), roofMat);
+    roof.position.set(0, 29, 0);
     roof.castShadow = true;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 32, 6), timberMat);
     pole.position.set(0, 52, 0);
@@ -1702,25 +1778,41 @@ function buildHubRoyalCity3D(
   // Grand Royal Fountain slightly north of spawn (so spawn at 1500,1100 stays clear!)
   const ftnX = cx;
   const ftnZ = cz - 140;
+  const ftnTerrace = new THREE.Mesh(new THREE.CylinderGeometry(86, 94, 5, 8), stoneMat);
+  ftnTerrace.position.set(ftnX, 2.5, ftnZ);
+  ftnTerrace.receiveShadow = true;
+  const compassSigil = new THREE.Mesh(
+    new THREE.PlaneGeometry(162, 162),
+    new THREE.MeshBasicMaterial({
+      map: getRuneCircleTexture(),
+      color: '#c9a354',
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  compassSigil.rotation.x = -Math.PI / 2;
+  compassSigil.position.set(ftnX, 5.2, ftnZ);
   const ftnBasin = new THREE.Mesh(new THREE.CylinderGeometry(58, 66, 12, 24), stoneMat);
-  ftnBasin.position.set(ftnX, 6, ftnZ);
+  ftnBasin.position.set(ftnX, 8, ftnZ);
   ftnBasin.castShadow = true;
   ftnBasin.receiveShadow = true;
   const ftnWater = new THREE.Mesh(
-    new THREE.CircleGeometry(52, 24),
-    makeFlatMat('#38bdf8', { roughness: 0.12, metalness: 0.35, envMapIntensity: 1.5 })
+    createOrganicLakeGeo(51, 91),
+    createStylizedWaterMaterial('#0e7490', '#38bdf8')
   );
   ftnWater.rotation.x = -Math.PI / 2;
-  ftnWater.position.set(ftnX, 12.4, ftnZ);
+  ftnWater.position.set(ftnX, 14.4, ftnZ);
   const ftnSpire = new THREE.Mesh(new THREE.CylinderGeometry(8, 16, 44, 12), stoneMat);
-  ftnSpire.position.set(ftnX, 24, ftnZ);
+  ftnSpire.position.set(ftnX, 26, ftnZ);
   ftnSpire.castShadow = true;
   const ftnOrb = new THREE.Mesh(
     new THREE.SphereGeometry(9, 14, 12),
     makeFlatMat('#7dd3fc', { emissive: '#38bdf8', emissiveIntensity: 1.2, roughness: 0.15 })
   );
-  ftnOrb.position.set(ftnX, 50, ftnZ);
-  g.add(ftnBasin, ftnWater, ftnSpire, ftnOrb);
+  ftnOrb.position.set(ftnX, 52, ftnZ);
+  g.add(ftnTerrace, compassSigil, ftnBasin, ftnWater, ftnSpire, ftnOrb);
 
   // 4 Animated Crystal Water Jets inside Royal Fountain
   const jetMat = makeFlatMat('#bae6fd', {
@@ -2233,6 +2325,7 @@ export function buildZoneStaticScene(
     roughness: 0.88,
     metalness: 0.04,
   });
+  applyMacroTerrainShader(groundMat, theme.groundAccent);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(gw, gh), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(layout.width / 2, 0, layout.height / 2);
@@ -2257,48 +2350,33 @@ export function buildZoneStaticScene(
   east.position.x = layout.width + wallT / 2;
   group.add(north, south, west, east);
 
-  // 3. Biome Terrain Patches (Specular Rippling Lakes, Lava Pools, Swamps)
+  // 3. Biome Terrain Patches (Organic Lakes with Animated Fresnel Shader, Lava Pools, Swamps)
   if (layout.biomePatches) {
-    const waterBump = getWaterBumpTexture();
     for (const bp of layout.biomePatches) {
       const isWater = bp.terrain === 'water';
       const isLava = bp.terrain === 'lava';
       if (isWater) {
+        const seed = Math.round(bp.x + bp.y);
         const shore = new THREE.Mesh(
-          new THREE.RingGeometry(bp.radius * 0.9, bp.radius * 1.07, 36),
-          makeFlatMat('#bfa373', { roughness: 0.9 })
+          createOrganicLakeGeo(bp.radius * 1.07, seed),
+          makeFlatMat('#b69b6c', { roughness: 0.92 })
         );
         shore.rotation.x = -Math.PI / 2;
-        shore.position.set(bp.x, 0.35, bp.y);
+        shore.position.set(bp.x, 0.25, bp.y);
         shore.receiveShadow = true;
 
-        const waterMat = new THREE.MeshStandardMaterial({
-          color: '#0d8bc4',
-          bumpMap: waterBump,
-          bumpScale: 1.5,
-          roughness: 0.12,
-          metalness: 0.38,
-          envMapIntensity: 1.6,
-          emissive: '#0369a1',
-          emissiveIntensity: 0.22,
-          transparent: true,
-          opacity: 0.88,
-        });
-        const water = new THREE.Mesh(new THREE.CircleGeometry(bp.radius * 0.96, 36), waterMat);
+        const water = new THREE.Mesh(
+          createOrganicLakeGeo(bp.radius * 0.96, seed),
+          createStylizedWaterMaterial('#0c4a6e', '#22a6c9')
+        );
         water.rotation.x = -Math.PI / 2;
         water.position.set(bp.x, 0.52, bp.y);
         water.receiveShadow = true;
-        const foam = new THREE.Mesh(
-          new THREE.RingGeometry(bp.radius * 0.89, bp.radius * 0.96, 36),
-          new THREE.MeshBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.38, side: THREE.DoubleSide })
-        );
-        foam.rotation.x = -Math.PI / 2;
-        foam.position.set(bp.x, 0.56, bp.y);
         animatedWaters.push(water);
-        group.add(shore, water, foam);
+        group.add(shore, water);
       } else if (isLava) {
         const lava = new THREE.Mesh(
-          new THREE.CircleGeometry(bp.radius, 28),
+          createOrganicLakeGeo(bp.radius, Math.round(bp.x + bp.y)),
           makeFlatMat('#f97316', { emissive: '#ea580c', emissiveIntensity: 0.95, roughness: 0.35 })
         );
         lava.rotation.x = -Math.PI / 2;
@@ -2306,7 +2384,7 @@ export function buildZoneStaticScene(
         group.add(lava);
       } else {
         const disc = new THREE.Mesh(
-          new THREE.CircleGeometry(bp.radius, 28),
+          createOrganicLakeGeo(bp.radius, Math.round(bp.x + bp.y)),
           makeFlatMat(bp.color || '#3b4a32', { roughness: 0.92, transparent: true, opacity: 0.68 })
         );
         disc.rotation.x = -Math.PI / 2;
@@ -2317,30 +2395,18 @@ export function buildZoneStaticScene(
     }
   }
 
-  // 4. Open-World Albion Danger Ring Borders & Safe Zone Ring
+  // 4. Open-World Subtle Safe Zone Stone Boundary Ring (neon danger rings removed)
   if (zoneDef?.isOpenWorld && layout.starterZone) {
     const sx = layout.starterZone.x;
     const sz = layout.starterZone.y;
-    const maxDist = Math.max(layout.starterZone.maxCornerDist || 3200, 1200);
 
     const safeRing = new THREE.Mesh(
-      new THREE.RingGeometry(STARTER_SAFE_RADIUS - 6, STARTER_SAFE_RADIUS + 6, 56),
-      new THREE.MeshBasicMaterial({ color: '#4cc38a', transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+      new THREE.RingGeometry(STARTER_SAFE_RADIUS - 5, STARTER_SAFE_RADIUS + 5, 64),
+      new THREE.MeshBasicMaterial({ color: '#9c958a', transparent: true, opacity: 0.16, side: THREE.DoubleSide })
     );
     safeRing.rotation.x = -Math.PI / 2;
-    safeRing.position.set(sx, 1.1, sz);
+    safeRing.position.set(sx, 0.9, sz);
     group.add(safeRing);
-
-    for (const dr of DANGER_RINGS) {
-      const r = STARTER_SAFE_RADIUS + dr.maxT * (maxDist - STARTER_SAFE_RADIUS);
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(r - 5, r + 5, 64),
-        new THREE.MeshBasicMaterial({ color: dr.color, transparent: true, opacity: 0.24, side: THREE.DoubleSide })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(sx, 0.95, sz);
-      group.add(ring);
-    }
   }
 
   // 5. Winding Medieval Cobblestone Roads

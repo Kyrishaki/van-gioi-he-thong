@@ -87,11 +87,11 @@ export function renderOverlay2D(
   const inScreen = (p: { x: number; y: number; visible: boolean }, pad = 80) =>
     p.visible && p.x >= -pad && p.x <= w + pad && p.y >= -pad && p.y <= h + pad;
 
-  // 1. Nearby Hub / Settlement / Portal Labels (keep readable within range)
+  // 1. Nearby Hub / Settlement / Portal Labels (limit range to prevent crowding)
   if (snap.zone === 'hub') {
     for (const st of HUB_STATIONS) {
       if (st.id === 'dummy') continue;
-      if (Math.hypot(st.x - snap.playerX, st.y - snap.playerY) > 680) continue;
+      if (Math.hypot(st.x - snap.playerX, st.y - snap.playerY) > 440) continue;
       const p = project(st.x, 58, st.y);
       if (!inScreen(p)) continue;
       drawNameplateBar(ctx, p.x, p.y, `${st.icon} ${st.label}`, null, st.color, '#efe9de');
@@ -243,6 +243,9 @@ export function renderOverlay2D(
     const p = project(m.x, hOffset, m.y);
     if (!inScreen(p)) continue;
     const appraised = Boolean(snap.appraisedMonsterUids?.has(m.uid));
+    if (!m.isDummy && !m.isBoss && !m.isElite && !appraised && m.hp >= m.maxHp) {
+      continue;
+    }
     const title = m.isDummy
       ? m.name
       : appraised

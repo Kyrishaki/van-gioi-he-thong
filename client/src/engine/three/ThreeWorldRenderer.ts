@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { ZoneId } from '../../../../shared/types';
 import {
   createSkyDomeTexture,
@@ -11,6 +15,7 @@ import {
   makeFlatMat,
   type ZoneTheme3D,
 } from './AlbionMaterials';
+import { createDragonWingGeo, createOrganicRockGeo, sharedShaderUniforms } from './AlbionShaders';
 import type { VfxSystem } from '../VfxSystem';
 import {
   buildZoneStaticScene,
@@ -39,6 +44,10 @@ const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 export class ThreeWorldRenderer {
   private renderer: THREE.WebGLRenderer;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private outputPass: OutputPass | null = null;
+  private graphicsQuality: 'high' | 'medium' = 'high';
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
@@ -136,7 +145,8 @@ export class ThreeWorldRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.02;
+    this.graphicsQuality = isCoarseMobile ? 'medium' : 'high';
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#8db8d9');
@@ -171,7 +181,17 @@ export class ThreeWorldRenderer {
     (envGround.material as THREE.Material).dispose();
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 25, 6200);
+    this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 25, 6200);
+
+    // Post-processing pipeline (Selective Bloom + ACES OutputPass)
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarseMobile ? 1.5 : 2));
+    this.composer.setSize(1280, 720);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.34, 0.45, 0.86);
+    this.composer.addPass(this.bloomPass);
+    this.outputPass = new OutputPass();
+    this.composer.addPass(this.outputPass);
 
     // Atmospheric Gradient Sky Dome
     this.skyMat = new THREE.MeshBasicMaterial({
@@ -199,6 +219,7 @@ export class ThreeWorldRenderer {
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.bias = -0.0006;
+    this.sunLight.shadow.normalBias = 1.6;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -316,6 +337,14 @@ export class ThreeWorldRenderer {
     return this.zoom;
   }
 
+  public setGraphicsQuality(q: 'high' | 'medium'): void {
+    this.graphicsQuality = q;
+  }
+
+  public getGraphicsQuality(): 'high' | 'medium' {
+    return this.graphicsQuality;
+  }
+
   public screenToWorld(sx: number, sy: number): { x: number; y: number } {
     const w = Math.max(1, this.viewWidth);
     const h = Math.max(1, this.viewHeight);
@@ -351,6 +380,7 @@ export class ThreeWorldRenderer {
       this.viewWidth = w;
       this.viewHeight = h;
       this.renderer.setSize(w, h, false);
+      this.composer?.setSize(w, h);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
     }
@@ -376,8 +406,8 @@ export class ThreeWorldRenderer {
       this.camTargetZ += (snap.playerY - this.camTargetZ) * lerp;
     }
 
-    const camH = 520 * this.zoom;
-    const camZOffset = 465 * this.zoom;
+    const camH = 570 * this.zoom;
+    const camZOffset = 510 * this.zoom;
     this.camera.position.set(
       this.camTargetX + shake.x * 0.65,
       camH,
@@ -403,6 +433,7 @@ export class ThreeWorldRenderer {
     this.hearthLight.position.set(snap.playerX, 75, snap.playerY);
 
     const now = Date.now();
+    sharedShaderUniforms.uTime.value = now * 0.001;
     const worldMin = Number.isFinite(snap.char.survival?.worldTimeMinutes)
       ? snap.char.survival!.worldTimeMinutes
       : 540;
@@ -508,7 +539,11 @@ export class ThreeWorldRenderer {
     this.syncVfx3D(snap.vfx, now);
     this.syncAimPreview(snap.aimPreview, now);
 
-    this.renderer.render(this.scene, this.camera);
+    if (this.graphicsQuality === 'high' && this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   private updateDayNightAtmosphere(worldMin: number, now: number): void {
@@ -523,6 +558,7 @@ export class ThreeWorldRenderer {
     const sunElev = 260 + Math.max(0, sinSun) * 440;
     const sunOrbitX = Math.cos(solarPhase) * 520;
     this.sunLight.position.set(this.camTargetX - sunOrbitX, sunElev, this.camTargetZ + 310);
+    sharedShaderUniforms.uSunDir.value.set(-sunOrbitX, sunElev, 310).normalize();
 
     const theme = this.currentTheme;
     this.tmpColorA.set(theme.skyColor);
@@ -1029,15 +1065,15 @@ export class ThreeWorldRenderer {
         const bodyMat = makeFlatMat(col, { roughness: 0.65 });
         const glowMat = makeFlatMat('#fde047', { emissive: '#f59e0b', emissiveIntensity: 1.2 });
 
-        const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(36, 0), bodyMat);
-        torso.scale.set(1.15, 1.38, 1.0);
+        const torso = new THREE.Mesh(createOrganicRockGeo(34, 1, 77, 1.15), bodyMat);
+        torso.scale.set(1.15, 1.25, 0.96);
         torso.position.y = 56;
         torso.castShadow = true;
 
         const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(12, 1), glowMat);
         chestCore.position.set(0, 62, 34);
 
-        const head = new THREE.Mesh(new THREE.BoxGeometry(30, 28, 32), makeFlatMat('#1e293b'));
+        const head = new THREE.Mesh(createOrganicRockGeo(17, 1, 88, 0.95), makeFlatMat('#1e293b', { roughness: 0.55 }));
         head.position.set(0, 102, 8);
         head.castShadow = true;
 
@@ -1046,17 +1082,16 @@ export class ThreeWorldRenderer {
         const eyeR = eyeL.clone();
         eyeR.position.x = 7;
 
-        const hornL = new THREE.Mesh(new THREE.ConeGeometry(8, 38, 5), glowMat);
+        const hornL = new THREE.Mesh(new THREE.ConeGeometry(8, 38, 7), glowMat);
         hornL.position.set(-18, 126, 6);
         hornL.rotation.z = 0.42;
         const hornR = hornL.clone();
         hornR.position.x = 18;
         hornR.rotation.z = -0.42;
 
-        // Articulated Colossus Dragon Wings (indices 6 & 7)
+        // Articulated Sculpted Dragon Wings (indices 7 & 8 unchanged; 6th child is eyes etc.)
         const wingMat = makeFlatMat(col, { roughness: 0.45, side: THREE.DoubleSide, emissive: col, emissiveIntensity: 0.25 });
-        const wingGeo = new THREE.BoxGeometry(62, 36, 3);
-        wingGeo.translate(31, 0, 0);
+        const wingGeo = createDragonWingGeo(58, 36);
         const wingL = new THREE.Mesh(wingGeo, wingMat);
         wingL.position.set(-20, 74, -22);
         wingL.rotation.y = Math.PI + 0.35;
@@ -1810,6 +1845,12 @@ export class ThreeWorldRenderer {
       this.envRT.dispose();
       this.envRT = null;
     }
+    this.bloomPass?.dispose();
+    this.bloomPass = null;
+    this.outputPass?.dispose();
+    this.outputPass = null;
+    this.composer?.dispose();
+    this.composer = null;
     disposeMaterialCaches();
     this.renderer.dispose();
   }

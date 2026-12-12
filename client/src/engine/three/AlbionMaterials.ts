@@ -57,56 +57,56 @@ const ZONE_THEMES: Partial<Record<ZoneId, ZoneTheme3D>> = {
     skyColor: '#8db8d9',
     skyZenith: '#386291',
     fogColor: '#8aaec9',
-    fogDensity: 0.00038,
-    sunColor: '#fff0d4',
-    sunIntensity: 2.3,
-    rimColor: '#9ec7f0',
-    rimIntensity: 0.58,
-    hemiSky: '#b7dcf7',
-    hemiGround: '#594b3b',
-    hemiIntensity: 1.0,
+    fogDensity: 0.00042,
+    sunColor: '#ffe7c2',
+    sunIntensity: 2.55,
+    rimColor: '#8bb8e0',
+    rimIntensity: 0.52,
+    hemiSky: '#a8cbe8',
+    hemiGround: '#4a3d2e',
+    hemiIntensity: 0.78,
     hearthColor: '#ffb969',
-    hearthIntensity: 1.15,
+    hearthIntensity: 1.25,
     particleColor: '#fff5d6',
     particleKind: 'dust',
     groundKind: 'cobble',
-    groundBase: '#5d584e',
-    groundAccent: '#736c5e',
+    groundBase: '#524d44',
+    groundAccent: '#665f52',
     obstacleTheme: 'ruins',
   },
   open_world: {
     skyColor: '#98c4b8',
     skyZenith: '#3d6e7a',
     fogColor: '#83ab9f',
-    fogDensity: 0.00042,
-    sunColor: '#ffeed1',
-    sunIntensity: 2.35,
-    rimColor: '#9cd0de',
-    rimIntensity: 0.55,
-    hemiSky: '#bde6dc',
-    hemiGround: '#4d412c',
-    hemiIntensity: 1.02,
+    fogDensity: 0.00044,
+    sunColor: '#ffe9c4',
+    sunIntensity: 2.55,
+    rimColor: '#92c4d4',
+    rimIntensity: 0.5,
+    hemiSky: '#a8d4c8',
+    hemiGround: '#3f3524',
+    hemiIntensity: 0.8,
     hearthColor: '#ffc880',
-    hearthIntensity: 0.8,
+    hearthIntensity: 0.85,
     particleColor: '#f6f0c4',
     particleKind: 'dust',
     groundKind: 'grass',
-    groundBase: '#496e39',
-    groundAccent: '#365429',
+    groundBase: '#426633',
+    groundAccent: '#2f4c24',
     obstacleTheme: 'forest',
   },
   forest: {
     skyColor: '#5c8572',
     skyZenith: '#254a45',
     fogColor: '#436656',
-    fogDensity: 0.00052,
-    sunColor: '#e8f7cc',
-    sunIntensity: 2.05,
+    fogDensity: 0.00054,
+    sunColor: '#e2f2bd',
+    sunIntensity: 2.35,
     rimColor: '#7cb8a5',
-    rimIntensity: 0.52,
-    hemiSky: '#8cc4ae',
-    hemiGround: '#2f3822',
-    hemiIntensity: 1.05,
+    rimIntensity: 0.48,
+    hemiSky: '#7ab09b',
+    hemiGround: '#242b1a',
+    hemiIntensity: 0.78,
     hearthColor: '#d9f99d',
     hearthIntensity: 0.7,
     particleColor: '#bbf7d0',
@@ -120,14 +120,14 @@ const ZONE_THEMES: Partial<Record<ZoneId, ZoneTheme3D>> = {
     skyColor: '#697585',
     skyZenith: '#323c4a',
     fogColor: '#545f6e',
-    fogDensity: 0.0005,
-    sunColor: '#f5dfb8',
-    sunIntensity: 2.05,
-    rimColor: '#93aec9',
-    rimIntensity: 0.52,
-    hemiSky: '#98adc2',
-    hemiGround: '#3d3a34',
-    hemiIntensity: 0.96,
+    fogDensity: 0.00052,
+    sunColor: '#f2d7ad',
+    sunIntensity: 2.35,
+    rimColor: '#86a2bd',
+    rimIntensity: 0.48,
+    hemiSky: '#8498ad',
+    hemiGround: '#2e2b26',
+    hemiIntensity: 0.76,
     hearthColor: '#f5d08a',
     hearthIntensity: 0.85,
     particleColor: '#e2e8f0',
@@ -141,14 +141,14 @@ const ZONE_THEMES: Partial<Record<ZoneId, ZoneTheme3D>> = {
     skyColor: '#d4a674',
     skyZenith: '#667a99',
     fogColor: '#c49664',
-    fogDensity: 0.00046,
-    sunColor: '#ffe3a8',
-    sunIntensity: 2.45,
-    rimColor: '#f7d29c',
-    rimIntensity: 0.55,
-    hemiSky: '#fae0b9',
-    hemiGround: '#754f2b',
-    hemiIntensity: 1.04,
+    fogDensity: 0.00048,
+    sunColor: '#ffdda1',
+    sunIntensity: 2.65,
+    rimColor: '#f2c88d',
+    rimIntensity: 0.5,
+    hemiSky: '#ebcf9f',
+    hemiGround: '#5e3d1e',
+    hemiIntensity: 0.8,
     hearthColor: '#ffd485',
     hearthIntensity: 0.7,
     particleColor: '#fde68a',
@@ -183,14 +183,14 @@ const ZONE_THEMES: Partial<Record<ZoneId, ZoneTheme3D>> = {
     skyColor: '#663426',
     skyZenith: '#291512',
     fogColor: '#4f241a',
-    fogDensity: 0.00056,
+    fogDensity: 0.00058,
     sunColor: '#ffba82',
-    sunIntensity: 2.15,
+    sunIntensity: 2.4,
     rimColor: '#ff7b47',
     rimIntensity: 0.62,
-    hemiSky: '#d97a54',
-    hemiGround: '#2b130d',
-    hemiIntensity: 0.92,
+    hemiSky: '#c76c48',
+    hemiGround: '#210d08',
+    hemiIntensity: 0.72,
     hearthColor: '#fb923c',
     hearthIntensity: 1.45,
     particleColor: '#fb923c',
@@ -473,6 +473,7 @@ const skyTexCache = new Map<string, THREE.CanvasTexture>();
 let cachedWaterBumpTex: THREE.CanvasTexture | null = null;
 let cachedSoftGlowTex: THREE.CanvasTexture | null = null;
 let cachedRuneCircleTex: THREE.CanvasTexture | null = null;
+let cachedSelectionRingTex: THREE.CanvasTexture | null = null;
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -967,6 +968,42 @@ export function getRuneCircleTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export function getSoftSelectionRingTexture(): THREE.CanvasTexture {
+  if (cachedSelectionRingTex) return cachedSelectionRingTex;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const c = size / 2;
+
+  ctx.clearRect(0, 0, size, size);
+  const grad = ctx.createRadialGradient(c, c, c * 0.56, c, c, c * 0.98);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+  grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.22)');
+  grad.addColorStop(0.78, 'rgba(255, 255, 255, 0.85)');
+  grad.addColorStop(0.92, 'rgba(255, 255, 255, 0.3)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(c, c, c, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle 4 cardinal ticks
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(c + Math.cos(a) * (c * 0.78), c + Math.sin(a) * (c * 0.78), 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedSelectionRingTex = tex;
+  return tex;
+}
+
 export function createSkyDomeTexture(
   zenithHex: string,
   horizonHex: string
@@ -1083,5 +1120,9 @@ export function disposeMaterialCaches(): void {
   if (cachedRuneCircleTex) {
     cachedRuneCircleTex.dispose();
     cachedRuneCircleTex = null;
+  }
+  if (cachedSelectionRingTex) {
+    cachedSelectionRingTex.dispose();
+    cachedSelectionRingTex = null;
   }
 }

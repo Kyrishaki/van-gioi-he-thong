@@ -236,6 +236,14 @@ export class GameEngine {
     return this.renderMode;
   }
 
+  public setGraphicsQuality(q: 'high' | 'medium') {
+    this.renderer3d?.setGraphicsQuality(q);
+  }
+
+  public getGraphicsQuality(): 'high' | 'medium' {
+    return this.renderer3d?.getGraphicsQuality() ?? 'high';
+  }
+
   private onKeyDown = (e: KeyboardEvent) => {
     if (isTypingFocused()) return;
     const code = e.code;

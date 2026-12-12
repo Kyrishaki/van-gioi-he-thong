@@ -96,6 +96,8 @@ interface Props {
   };
   renderMode?: '3d' | '2d';
   onToggleRenderMode?: () => void;
+  graphicsQuality?: 'high' | 'medium';
+  onToggleGraphicsQuality?: () => void;
   mobileControls?: boolean;
   onToggleMobileControls?: () => void;
   onBeginAim: (slot: 0 | 1 | 2 | 3 | 'system') => void;
@@ -112,6 +114,8 @@ export const GameHUD: React.FC<Props> = ({
   hudCds,
   renderMode = '3d',
   onToggleRenderMode,
+  graphicsQuality = 'high',
+  onToggleGraphicsQuality,
   mobileControls = false,
   onToggleMobileControls,
   onBeginAim,
@@ -923,6 +927,33 @@ export const GameHUD: React.FC<Props> = ({
             >
               <Box className="h-3.5 w-3.5 stroke-[1.5]" />
               <span>{renderMode === '3d' ? '3D' : '2D'}</span>
+            </button>
+          )}
+
+          {renderMode === '3d' && onToggleGraphicsQuality && (
+            <button
+              type="button"
+              onClick={onToggleGraphicsQuality}
+              {...sysTipHandlers(
+                {
+                  category: 'Chất lượng đồ họa 3D',
+                  title: graphicsQuality === 'high' ? 'Đồ họa Cao (Bloom + Shaders)' : 'Đồ họa Mượt (Tiết kiệm GPU)',
+                  accentColor: '#4cc38a',
+                  description:
+                    graphicsQuality === 'high'
+                      ? 'Bật hiệu ứng hậu kỳ Selective Bloom, đổ bóng mềm PCF và phản xạ môi trường.'
+                      : 'Tắt hậu kỳ Bloom để giữ FPS ổn định trên máy yếu hoặc điện thoại.',
+                  hint: 'Nhấn để chuyển đổi Cao / Mượt.',
+                },
+                'hud_graphics_quality'
+              )}
+              className={`sys-panel inline-flex items-center gap-1 rounded-[8px] px-2 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                graphicsQuality === 'high'
+                  ? '!border-[#4cc38a]/45 text-[#4cc38a] hover:bg-[#16211c]'
+                  : 'text-[#aaa398] hover:text-[#efe9de] hover:bg-[#1c1a18]'
+              }`}
+            >
+              <span>{graphicsQuality === 'high' ? '✨ Cao' : '⚡ Mượt'}</span>
             </button>
           )}
 

@@ -22,6 +22,7 @@ import {
   getNpcBuyPrice,
   getNpcSellPrice,
   getSystemSellAfterTax,
+  scaleStrictGoldReward,
 } from '../../../shared/economyConfig';
 import { RankBadge } from './RankBadge';
 import { api } from '../api/http';
@@ -153,10 +154,10 @@ export const MarketPanel: React.FC = () => {
   };
 
   const handleBlindBox = () => {
-    const cost = Math.round(110 * derived.tradeBuyMult);
+    const cost = getNpcBuyPrice(110, derived.tradeBuyMult);
     if (!store.spendGold(cost, 'Đổ thạch')) return;
     const res = openBlindBox(char.level, char.baseStats.luk + char.permBonusStats.luk);
-    if (res.gold) store.grantGold(res.gold, 'Đổ thạch');
+    if (res.gold) store.grantGold(scaleStrictGoldReward(res.gold, 'chest'), 'Đổ thạch');
     if (res.item) store.addItemToInventory(res.item);
     if (res.permStat) {
       store.updateCharacter((c) => ({
@@ -233,7 +234,7 @@ export const MarketPanel: React.FC = () => {
       });
       store.updateCharacter((c) => ({ ...c, gold: res.sellerGold, pets: c.pets.filter((p) => p.uid !== uid) }));
       sfx.playTrade();
-      store.pushToast('Đã đăng bán Linh thú', `${pet.name} · ${Math.floor(price)} LT`, 'loot');
+      store.pushToast('Đã đăng bán Linh thú', `${pet.name} · ${Math.floor(price)} LT (phí ký gửi -${res.listingFee} LT)`, 'loot');
       await loadMarketData();
     } catch (e) {
       store.pushToast('Lỗi', e instanceof Error ? e.message : 'Lỗi', 'warn');
@@ -782,7 +783,7 @@ export const MarketPanel: React.FC = () => {
               onClick={handleBlindBox}
               className="lg-btn-primary font-mono-num rounded-[8px] px-4 py-2 font-medium cursor-pointer"
             >
-              Đổ thạch bí ẩn ({Math.round(110 * derived.tradeBuyMult)} LT)
+              Đổ thạch bí ẩn ({getNpcBuyPrice(110, derived.tradeBuyMult)} LT)
             </button>
           </div>
 
@@ -993,9 +994,10 @@ export const MarketPanel: React.FC = () => {
                         <button
                           disabled={p.active}
                           onClick={() => handleListPet(p.uid)}
+                          title="Phí ký gửi 5% (tối thiểu 10 LT), thuế bán 15%"
                           className="lg-btn-primary rounded-[6px] px-2.5 py-1 font-medium disabled:opacity-35 cursor-pointer"
                         >
-                          Rao
+                          Rao (-{getAuctionListingFee(Number(sellPrice[p.uid] || 250))} LT)
                         </button>
                       </div>
                     </div>

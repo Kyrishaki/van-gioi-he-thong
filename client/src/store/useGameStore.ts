@@ -4051,7 +4051,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const car = get().caravan;
     if (!car?.active) return;
     set({ caravan: null });
-    get().grantGold(scaleStrictGoldReward(car.rewardGold, 'quest'), `Hoàn thành Áp Tiêu Cấp ${car.tier}`);
+    const gainedGold = get().grantGold(scaleStrictGoldReward(car.rewardGold, 'quest'), `Hoàn thành Áp Tiêu Cấp ${car.tier}`);
     get().updateCharacter((c) => {
       if (!c.adventurer) return c;
       const pts = (c.adventurer.points ?? 0) + car.rewardAdvPoints;
@@ -4063,7 +4063,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     sfx.playLevelUp();
     get().pushToast(
       `🏆 Áp Tiêu Thành Công Tới ${car.targetName}!`,
-      `Nhận +${car.rewardGold} LT & +${car.rewardAdvPoints} Điểm Thành Tích Công Hội!`,
+      `Nhận +${gainedGold} LT & +${car.rewardAdvPoints} Điểm Thành Tích Công Hội!`,
       'loot'
     );
   },
@@ -4191,7 +4191,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const tut = cur.tutorial ?? createInitialTutorialState();
     if (!tut.completedIds.includes(stepId) || tut.claimedIds.includes(stepId)) return;
 
-    get().grantGold(scaleStrictGoldReward(q.rewardGold, 'quest'), `Thưởng Tân Thủ: ${q.title}`);
+    const tutGold = get().grantGold(scaleStrictGoldReward(q.rewardGold, 'quest'), `Thưởng Tân Thủ: ${q.title}`);
     if (q.rewardItemId) {
       get().addItemToInventory(createStaticItem(q.rewardItemId, 1));
     }
@@ -4221,7 +4221,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     sfx.playLevelUp();
     get().pushToast(
       `🎁 Đã Nhận Thưởng Bước ${q.step}!`,
-      `+${q.rewardGold} LT, +${q.rewardExp} EXP${q.rewardTitleId ? `, Danh hiệu [${TITLE_MAP[q.rewardTitleId]?.name}]` : ''}!`,
+      `+${tutGold} LT, +${q.rewardExp} EXP${q.rewardTitleId ? `, Danh hiệu [${TITLE_MAP[q.rewardTitleId]?.name}]` : ''}!`,
       'loot'
     );
   },
@@ -4269,7 +4269,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const hs = cur.hiddenQuests ?? createInitialHiddenQuestState();
     if (!hs.discoveredIds.includes(hqId) || hs.claimedIds.includes(hqId)) return;
 
-    get().grantGold(scaleStrictGoldReward(hq.rewardGold, 'quest'), `NV Ẩn: ${hq.title}`);
+    const hqGold = get().grantGold(scaleStrictGoldReward(hq.rewardGold, 'quest'), `NV Ẩn: ${hq.title}`);
     if (hq.rewardItemId) {
       get().addItemToInventory(createStaticItem(hq.rewardItemId, 1));
     }
@@ -4298,7 +4298,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const tDef = TITLE_MAP[hq.rewardTitleId];
     get().pushToast(
       `🏅 Mở Khóa Danh Hiệu Hiếm!`,
-      `+${hq.rewardGold} LT, +${hq.rewardExp} EXP & Danh hiệu [${tDef?.name ?? hq.rewardTitleId}]!`,
+      `+${hqGold} LT, +${hq.rewardExp} EXP & Danh hiệu [${tDef?.name ?? hq.rewardTitleId}]!`,
       'loot'
     );
   },

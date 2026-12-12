@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { DUNGEONS } from '../../../shared/dungeons';
-import { getDungeonEntryFee, getTeleportFee } from '../../../shared/economyConfig';
+import { getDungeonEntryFee, getTeleportFee, scaleStrictGoldReward } from '../../../shared/economyConfig';
 import { RANK_META } from '../../../shared/ranks';
 import { getMapItemIdForZone, getRealmForZone, REALM_ORDER, REALMS } from '../../../shared/realms';
 import { checkZoneAccess, RACES, ZONE_ENTRY_GATES } from '../../../shared/races';
 import { canAccessWorldService } from '../../../shared/worldInteraction';
-import { OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
+import { HUB_STATIONS, OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
 import type { RealmId } from '../../../shared/types';
 import { generateZoneLayout } from '../engine/ProceduralMap';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
@@ -42,6 +42,7 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
   const hasCurrentZoneMap =
     !ZONES[currentZone]?.isOpenWorld || Boolean(char.unlockedMaps?.includes(currentZone));
   const portalAccess = canAccessWorldService('rift', store.nearbyInteraction, store.adminGodMode);
+  const svgScale = Math.max(0.28, tacticalLayout.width / 10000);
 
   return (
     <ModalShell
@@ -355,17 +356,101 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
                 </text>
               )}
 
+              {/* Vạn Giới Thành (Hub) layout stations & avenues */}
+              {currentZone === 'hub' && (
+                <g>
+                  <rect
+                    x={140}
+                    y={140}
+                    width={tacticalLayout.width - 280}
+                    height={tacticalLayout.height - 280}
+                    rx={60}
+                    fill="#141820"
+                    fillOpacity={0.65}
+                    stroke="#d4a853"
+                    strokeOpacity={0.35}
+                    strokeWidth={14}
+                  />
+                  <line
+                    x1={180}
+                    y1={tacticalLayout.height / 2}
+                    x2={tacticalLayout.width - 180}
+                    y2={tacticalLayout.height / 2}
+                    stroke="#3a3329"
+                    strokeWidth={75}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={tacticalLayout.width / 2}
+                    y1={180}
+                    x2={tacticalLayout.width / 2}
+                    y2={tacticalLayout.height - 180}
+                    stroke="#3a3329"
+                    strokeWidth={75}
+                    strokeLinecap="round"
+                  />
+                  {HUB_STATIONS.map((st) => (
+                    <g key={st.id}>
+                      <circle
+                        cx={st.x}
+                        cy={st.y}
+                        r={Math.max(48, Math.round(st.radius * 0.85))}
+                        fill={st.color}
+                        fillOpacity={0.25}
+                        stroke={st.color}
+                        strokeWidth={10}
+                      />
+                      <text x={st.x} y={st.y + 18} textAnchor="middle" fontSize={72}>
+                        {st.icon}
+                      </text>
+                      <text
+                        x={st.x}
+                        y={st.y - Math.max(66, Math.round(st.radius * 0.95))}
+                        textAnchor="middle"
+                        fill="#efe9de"
+                        fontSize={62}
+                        fontWeight="bold"
+                      >
+                        {st.label.replace(/\s*\[[A-Z0-9]+\]\s*$/i, '')}
+                      </text>
+                    </g>
+                  ))}
+                </g>
+              )}
+
               {/* Fog overlay if map not bought yet */}
               {!hasCurrentZoneMap && (
                 <rect x={0} y={0} width={tacticalLayout.width} height={tacticalLayout.height} fill="rgba(2, 6, 23, 0.72)" />
               )}
 
-              {/* Live Player Marker (always visible even under fog-of-war) */}
+              {/* Live Player Marker (always visible even under fog-of-war and in Hub) */}
               {playerPos && (
                 <g>
-                  <circle cx={playerPos.x} cy={playerPos.y} r={220} fill="#d4a853" fillOpacity={0.2} stroke="#d4a853" strokeWidth={24} />
-                  <circle cx={playerPos.x} cy={playerPos.y} r={95} fill="#ef4444" stroke="#ffffff" strokeWidth={24} />
-                  <text x={playerPos.x} y={playerPos.y - 250} textAnchor="middle" fill="#fde68a" fontSize={230} fontWeight="bold">
+                  <circle
+                    cx={playerPos.x}
+                    cy={playerPos.y}
+                    r={Math.round(220 * svgScale)}
+                    fill="#d4a853"
+                    fillOpacity={0.22}
+                    stroke="#d4a853"
+                    strokeWidth={Math.max(8, Math.round(24 * svgScale))}
+                  />
+                  <circle
+                    cx={playerPos.x}
+                    cy={playerPos.y}
+                    r={Math.round(95 * svgScale)}
+                    fill="#ef4444"
+                    stroke="#ffffff"
+                    strokeWidth={Math.max(8, Math.round(24 * svgScale))}
+                  />
+                  <text
+                    x={playerPos.x}
+                    y={playerPos.y - Math.round(250 * svgScale)}
+                    textAnchor="middle"
+                    fill="#fde68a"
+                    fontSize={Math.max(68, Math.round(220 * svgScale))}
+                    fontWeight="bold"
+                  >
                     📍 Bạn ({playerPos.x}, {playerPos.y})
                   </text>
                 </g>
@@ -425,7 +510,7 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
                         🧰 Rương {d.chestRank}
                       </span>
                       <span className="rounded bg-slate-950/70 px-1.5 py-0.5 text-yellow-300">
-                        +{d.rewardGold} LT
+                        +{scaleStrictGoldReward(d.rewardGold, 'dungeon')} LT
                       </span>
                       {d.statPointBonus && (
                         <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300">
@@ -497,10 +582,10 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
               </div>
             )}
             <button
-              onClick={() => store.travelToZone('hub')}
-              className="mt-3 w-full rounded-xl border border-amber-400/50 bg-amber-400/15 py-2 font-extrabold text-amber-200 hover:bg-amber-400/25 cursor-pointer"
+              onClick={() => store.recallToHub()}
+              className="mt-3 w-full rounded-[8px] border border-[#d4a853]/50 bg-[#d4a853]/15 py-2 font-semibold text-[#d4a853] hover:bg-[#d4a853]/25 cursor-pointer"
             >
-              Về Vạn Giới Thành
+              Về Vạn Giới Thành (30 LT)
             </button>
           </div>
         </div>

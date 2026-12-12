@@ -8,6 +8,7 @@ import {
   getRodForRank,
 } from '../../../shared/fishing';
 import { createStaticItem } from '../../../shared/items';
+import { getStrictCraftFee, getSystemSellAfterTax } from '../../../shared/economyConfig';
 import { RANK_META } from '../../../shared/ranks';
 import type { ItemInstance, RankTier } from '../../../shared/types';
 import { sfx } from '../audio/sfx';
@@ -265,7 +266,7 @@ export const FishingPanel: React.FC = () => {
               <div className="mt-2.5 rounded-lg border border-slate-800 bg-slate-950/80 p-2">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-bold text-amber-300">Lên [{nextRod.rank}] {nextRod.name}</span>
-                  <span className="font-bold text-yellow-300">{Math.max(15, Math.round(nextRod.upgradeGold * 1.55))} LT</span>
+                  <span className="font-bold text-yellow-300">{getStrictCraftFee(nextRod.upgradeGold)} LT</span>
                 </div>
                 <div className="mt-1 flex flex-wrap gap-2 text-[10px]">
                   {nextRod.upgradeMaterials.map((m) => {
@@ -536,7 +537,7 @@ export const FishingPanel: React.FC = () => {
                       <span>{lastCatch.fishName}</span>
                     </div>
                     <div className="text-[11px] text-slate-300">
-                      Giá Niêm Yết Hệ Thống: <b className="text-emerald-300">{lastCatch.officialPrice} LT</b> • Chợ Đen ước tính:{' '}
+                      Sau thuế Thương Hội 15%: <b className="text-emerald-300">{getSystemSellAfterTax(lastCatch.officialPrice).net} LT</b> (Niêm yết {lastCatch.officialPrice} LT) • Chợ Đen ước tính:{' '}
                       <b className="text-fuchsia-300">~{Math.round(lastCatch.officialPrice * 1.9)} LT</b>
                       {lastCatch.bonusText && <span className="ml-2 text-amber-300 font-bold">{lastCatch.bonusText}</span>}
                     </div>
@@ -548,7 +549,7 @@ export const FishingPanel: React.FC = () => {
                     onClick={() => store.sellToSystemFixed(lastCatch.fishItem.uid, 1)}
                     className="rounded-lg bg-emerald-500/20 border border-emerald-400/50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 cursor-pointer"
                   >
-                    Bán Niêm Yết (+{Math.max(1, lastCatch.officialPrice - Math.round(lastCatch.officialPrice * 0.15))} LT)
+                    Bán Niêm Yết (+{getSystemSellAfterTax(lastCatch.officialPrice).net} LT)
                   </button>
                   <button
                     onClick={() => store.setActiveModal('market')}

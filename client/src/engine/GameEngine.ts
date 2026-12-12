@@ -28,6 +28,7 @@ import {
   SYSTEM_MAP,
 } from '../../../shared/systems';
 import { computeDistanceThreat, HUB_STATIONS, ZONES } from '../../../shared/zones';
+import { scaleStrictGoldReward } from '../../../shared/economyConfig';
 import { computeWasdDashAngle } from '../../../shared/controls';
 import { api } from '../api/http';
 import { wsClient } from '../api/wsClient';
@@ -177,6 +178,7 @@ export class GameEngine {
     aimingLabel: string | null;
     nearbyPrompt: string | null;
     appraisedTarget: AppraisedTargetInfo | null;
+    playerPos: { x: number; y: number };
     worldInfo?: {
       inSafeZone: boolean;
       distanceMeters: number;
@@ -2054,6 +2056,7 @@ export class GameEngine {
         aimingLabel: aimName,
         nearbyPrompt: this.nearbyPrompt,
         appraisedTarget: this.buildAppraisedTargetSnapshot(),
+        playerPos: { x: Math.round(this.playerX), y: Math.round(this.playerY) },
         worldInfo,
       });
     }
@@ -4173,7 +4176,7 @@ export class GameEngine {
     const hasCritCheat = (char.systemState?.cheatHundredCritCharges ?? 0) > 0;
     const cheatKillMult = hasCritCheat ? (Math.random() < 0.15 ? 50 : 10) : 1;
     const rawGold = Math.round((gMin + Math.random() * (gMax - gMin)) * modGoldMult * cheatKillMult);
-    const baseGold = Math.max(1, Math.round(rawGold * 0.42));
+    const baseGold = scaleStrictGoldReward(rawGold, 'monster');
 
     if (hasCritCheat) {
       sfx.playSystemDing();

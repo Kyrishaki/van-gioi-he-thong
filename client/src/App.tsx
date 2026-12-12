@@ -64,6 +64,7 @@ export const App: React.FC = () => {
     aimingLabel: string | null;
     nearbyPrompt?: string | null;
     appraisedTarget: AppraisedTargetInfo | null;
+    playerPos?: { x: number; y: number } | null;
     worldInfo?: {
       inSafeZone: boolean;
       distanceMeters: number;
@@ -89,6 +90,7 @@ export const App: React.FC = () => {
     aimingSlot: null,
     aimingLabel: null,
     appraisedTarget: null,
+    playerPos: null,
     worldInfo: null,
   });
 
@@ -415,9 +417,10 @@ export const App: React.FC = () => {
         {activeModal === 'rift' && (
           <RiftModal
             playerPos={
-              hudCds.worldInfo
+              hudCds.playerPos ??
+              (hudCds.worldInfo
                 ? { x: hudCds.worldInfo.playerX, y: hudCds.worldInfo.playerY }
-                : null
+                : null)
             }
           />
         )}

@@ -9,6 +9,7 @@ import {
   QUEST_NPCS,
 } from '../../../shared/quests';
 import { createStaticItem, LIFE_ARTIFACT_IDS, STATIC_ITEMS } from '../../../shared/items';
+import { scaleStrictGoldReward } from '../../../shared/economyConfig';
 import { RANK_META, RANK_ORDER } from '../../../shared/ranks';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
@@ -207,7 +208,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                       { label: 'Mục tiêu', value: `${active?.progress ?? 0} / ${q.target}`, color: '#fbbf24' },
                       {
                         label: 'Phần thưởng',
-                        value: `+${q.rewardGold} LT • +${q.rewardExp} EXP • +${q.rewardAdvPoints} Thành Tích`,
+                        value: `+${scaleStrictGoldReward(q.rewardGold, 'quest')} LT • +${q.rewardExp} EXP • +${q.rewardAdvPoints} Thành Tích`,
                         color: '#4ade80',
                       },
                     ],
@@ -239,7 +240,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                   <p className="mt-1 text-[11px] text-slate-300 leading-snug">{q.desc}</p>
 
                   <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
-                    <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-300">+{q.rewardGold} LT</span>
+                    <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-300">+{scaleStrictGoldReward(q.rewardGold, 'quest')} LT</span>
                     <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-cyan-300">+{q.rewardExp} EXP</span>
                     {(q.rewardItemIds ?? []).map((rw) => (
                       <span key={rw.id} className="rounded bg-purple-500/15 px-1.5 py-0.5 text-purple-200">
@@ -426,7 +427,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                       <p className="mt-1 text-[11px] text-slate-300 leading-snug">{tq.desc}</p>
                       <div className="mt-1.5 text-[10px] text-amber-200/90">💡 Mẹo: {tq.guideHint}</div>
                       <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
-                        <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-200">+{tq.rewardGold} LT</span>
+                        <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-200">+{scaleStrictGoldReward(tq.rewardGold, 'quest')} LT</span>
                         <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">+{tq.rewardExp} EXP</span>
                         {tq.rewardSkillPoints && (
                           <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-200">+{tq.rewardSkillPoints} SP</span>
@@ -508,7 +509,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                         {discovered ? hq.desc : `Manh mối: “${hq.riddleHint}”`}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
-                        <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-200">+{hq.rewardGold} LT</span>
+                        <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-200">+{scaleStrictGoldReward(hq.rewardGold, 'quest')} LT</span>
                         <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">+{hq.rewardExp} EXP</span>
                         {tDef && (
                           <span

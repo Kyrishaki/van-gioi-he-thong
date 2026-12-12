@@ -15,6 +15,7 @@ import {
 } from '../../../shared/skillTree';
 import { TALENT_MAP } from '../../../shared/talents';
 import { getSystemOfficialPrice } from '../../../shared/fishing';
+import { getNpcSellPrice, getStrictCraftFee } from '../../../shared/economyConfig';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
@@ -541,14 +542,14 @@ export const InventoryPanel: React.FC = () => {
                   )}
                   <button
                     onClick={() => {
-                      const sellGold = Math.max(1, Math.round(selectedItem.basePrice * 0.35 * derived.tradeSellMult));
+                      const sellGold = getNpcSellPrice(selectedItem.basePrice, derived.tradeSellMult);
                       if (store.removeItemFromInventory(selectedItem.uid, 1)) {
                         store.grantGold(sellGold, `Bán ${selectedItem.name}`);
                       }
                     }}
                     className="rounded-xl border border-slate-700 px-3 py-1.5 text-xs font-bold text-slate-300 hover:border-yellow-400 cursor-pointer"
                   >
-                    Bán (+{Math.max(1, Math.round(selectedItem.basePrice * 0.35 * derived.tradeSellMult))} LT)
+                    Bán (+{getNpcSellPrice(selectedItem.basePrice, derived.tradeSellMult)} LT)
                   </button>
                 </div>
               </div>
@@ -700,7 +701,7 @@ export const InventoryPanel: React.FC = () => {
                         onClick={() => store.learnSkillFromMentor(sk.id, 140)}
                         className="w-full rounded-lg border border-amber-400/40 bg-amber-400/10 py-1.5 text-[11px] font-bold text-amber-300 cursor-pointer"
                       >
-                        {mentorProx.allowed ? 'Học Chiêu (217 LT)' : '🔒 Cần Sư Phụ [F] (217 LT)'}
+                        {mentorProx.allowed ? `Học Chiêu (${getStrictCraftFee(140)} LT)` : `🔒 Cần Sư Phụ [F] (${getStrictCraftFee(140)} LT)`}
                       </button>
                     )}
                   </div>

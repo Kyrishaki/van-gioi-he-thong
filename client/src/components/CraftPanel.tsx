@@ -3,6 +3,7 @@ import { ArrowUpCircle, FlaskConical, Hammer, Utensils, Wrench } from 'lucide-re
 import { RECIPES } from '../../../shared/items';
 import { ALCHEMY_RECIPES, createInitialProfessionState } from '../../../shared/alchemy';
 import { getCharacterCapabilities } from '../../../shared/capabilities';
+import { getStrictCraftFee } from '../../../shared/economyConfig';
 import { RANK_META } from '../../../shared/ranks';
 import type { ItemInstance, WeaponStyle } from '../../../shared/types';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
@@ -92,10 +93,10 @@ export const CraftPanel: React.FC = () => {
   const woodCount = store.countTemplateInInventory('mat_linh_moc');
   const ironCount = store.countTemplateInInventory('mat_huyen_thiet');
   const coreCount = store.countTemplateInInventory('mat_quai_hach');
-  const reqWood = forgeTier === 'masterwork' ? 3 : 2;
-  const reqIron = forgeTier === 'masterwork' ? 4 : 2;
-  const reqCore = forgeTier === 'masterwork' ? 3 : 1;
-  const forgeGold = forgeTier === 'masterwork' ? 180 : 65;
+  const reqWood = forgeTier === 'masterwork' ? 7 : 4;
+  const reqIron = forgeTier === 'masterwork' ? 8 : 4;
+  const reqCore = forgeTier === 'masterwork' ? 6 : 2;
+  const forgeGold = getStrictCraftFee(forgeTier === 'masterwork' ? 480 : 160);
   const canCustomForge =
     woodCount >= reqWood && ironCount >= reqIron && coreCount >= reqCore && char.gold >= forgeGold;
 
@@ -217,7 +218,7 @@ export const CraftPanel: React.FC = () => {
               {visibleAlc.map((rec) => {
                 const lvOk = prof.alchemyLevel >= rec.minAlchemyLevel;
                 const matsOk = rec.ingredients.every((ing) => store.countTemplateInInventory(ing.templateId) >= ing.count);
-                const canBrew = lvOk && matsOk && char.gold >= rec.goldCost;
+                const canBrew = lvOk && matsOk && char.gold >= getStrictCraftFee(rec.goldCost);
                 return (
                   <div
                     key={rec.id}
@@ -230,7 +231,7 @@ export const CraftPanel: React.FC = () => {
                         accentColor: '#4cc38a',
                         description: rec.desc,
                         bullets: [
-                          { label: 'Chi phí', value: `${rec.goldCost} LT`, color: '#d4a853' },
+                          { label: 'Chi phí', value: `${getStrictCraftFee(rec.goldCost)} LT`, color: '#d4a853' },
                           { label: 'EXP nghề', value: `+${rec.expGain} EXP`, color: '#5b9bd5' },
                           {
                             label: 'Nguyên liệu',
@@ -251,7 +252,7 @@ export const CraftPanel: React.FC = () => {
                           <RankBadge rank={rec.rarity} />
                           <span>{rec.name}</span>
                         </span>
-                        <span className="font-mono-num font-medium text-[#d4a853]">{rec.goldCost} LT</span>
+                        <span className="font-mono-num font-medium text-[#d4a853]">{getStrictCraftFee(rec.goldCost)} LT</span>
                       </div>
                       <div className="mt-1 text-[11px] text-[#8a847a] font-mono-num">
                         Cấp nghề yêu cầu: {rec.minAlchemyLevel}
@@ -421,7 +422,7 @@ export const CraftPanel: React.FC = () => {
         <div className={`grid gap-3 sm:grid-cols-2 ${effectiveStation === 'forge' ? 'mt-4' : ''}`}>
           {RECIPES.filter((r) => r.station === effectiveStation).map((rec) => {
             const canMake =
-              char.gold >= rec.goldCost &&
+              char.gold >= getStrictCraftFee(rec.goldCost) &&
               rec.ingredients.every((ing) => store.countTemplateInInventory(ing.templateId) >= ing.count);
 
             return (
@@ -432,7 +433,7 @@ export const CraftPanel: React.FC = () => {
                       <RankBadge rank={rec.rarity} />
                       <span>{rec.name}</span>
                     </span>
-                    <span className="font-mono-num font-medium text-[#d4a853]">{rec.goldCost} LT</span>
+                    <span className="font-mono-num font-medium text-[#d4a853]">{getStrictCraftFee(rec.goldCost)} LT</span>
                   </div>
                   {showFull && <p className="mt-1 text-[#aaa398]">{rec.description}</p>}
                   <div className="mt-3 space-y-1">
@@ -478,8 +479,8 @@ export const CraftPanel: React.FC = () => {
             <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
               {allEquips.map((eq) => {
                 const lv = eq.enhanceLevel ?? 0;
-                const needEss = 1 + Math.floor(lv / 3);
-                const needGold = 45 + lv * 35;
+                const needEss = 2 + Math.floor(lv * 0.75);
+                const needGold = getStrictCraftFee(120 + lv * 95);
                 return (
                   <div key={eq.uid} className="flex items-center justify-between rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] p-3">
                     <div>
@@ -504,7 +505,7 @@ export const CraftPanel: React.FC = () => {
           </div>
 
           <div className="lg-card rounded-[12px] p-4 text-xs space-y-3">
-            <div className="text-sm font-medium text-[#efe9de]">Dung hợp 2 trang bị trong túi (90 LT)</div>
+            <div className="text-sm font-medium text-[#efe9de]">Dung hợp 2 trang bị trong túi ({getStrictCraftFee(260)} LT)</div>
             <div className="grid gap-2 sm:grid-cols-3">
               <select
                 value={fusePick1}

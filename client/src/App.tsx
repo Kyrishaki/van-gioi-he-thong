@@ -412,7 +412,15 @@ export const App: React.FC = () => {
         {activeModal === 'craft' && <CraftPanel />}
         {activeModal === 'market' && <MarketPanel />}
         {activeModal === 'pvp' && <PvpPanel />}
-        {activeModal === 'rift' && <RiftModal />}
+        {activeModal === 'rift' && (
+          <RiftModal
+            playerPos={
+              hudCds.worldInfo
+                ? { x: hudCds.worldInfo.playerX, y: hudCds.worldInfo.playerY }
+                : null
+            }
+          />
+        )}
         {activeModal === 'guild' && <AdventurerGuildPanel />}
         {activeModal === 'faction' && <FactionCityPanel />}
         {activeModal === 'leaderboard' && <LeaderboardModal />}

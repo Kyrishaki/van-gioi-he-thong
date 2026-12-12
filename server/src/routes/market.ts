@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CharacterState, ItemInstance, MailboxEntry, MarketListing, PetInstance } from '../../../shared/types';
+import { getAuctionListingFee, getAuctionSellerProceeds } from '../../../shared/economyConfig';
 import { getBlackMarketState, getNpcMarketState, refreshBlackMarket, refreshNpcMarket } from '../economy';
 
 export interface MarketBroadcaster {
@@ -85,39 +86,74 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
       return;
     }
 
-    const seller = db.prepare('SELECT id, name FROM characters WHERE id = ?').get(body.sellerId);
-    if (!seller) {
-      res.status(404).json({ error: 'Không tìm thấy nhân vật đăng bán.' });
-      return;
+    const listingFee = getAuctionListingFee(price);
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const seller = db
+        .prepare('SELECT id, name, gold, state_json FROM characters WHERE id = ?')
+        .get(body.sellerId);
+      if (!seller) {
+        db.exec('ROLLBACK');
+        res.status(404).json({ error: 'Không tìm thấy nhân vật đăng bán.' });
+        return;
+      }
+
+      const sellerGold = Number(seller.gold ?? 0);
+      if (sellerGold < listingFee) {
+        db.exec('ROLLBACK');
+        res.status(400).json({
+          error: `Không đủ phí ký gửi ${listingFee} LT (5% giá niêm yết, tối thiểu 10 LT)! Hiện có ${sellerGold} LT.`,
+        });
+        return;
+      }
+
+      const newSellerGold = sellerGold - listingFee;
+      const sellerState = JSON.parse(String(seller.state_json)) as CharacterState;
+      sellerState.gold = newSellerGold;
+
+      const now = Date.now();
+      const id = `lst_${now}_${Math.random().toString(36).slice(2, 8)}`;
+      const title =
+        body.listingType === 'pet'
+          ? `${(body.payload as PetInstance).name} (Lv.${(body.payload as PetInstance).level})`
+          : (body.payload as ItemInstance).quantity > 1
+            ? `${(body.payload as ItemInstance).name} x${(body.payload as ItemInstance).quantity}`
+            : (body.payload as ItemInstance).name;
+
+      db.prepare('UPDATE characters SET gold = ?, state_json = ?, updated_at = ? WHERE id = ?').run(
+        newSellerGold,
+        JSON.stringify(sellerState),
+        now,
+        String(seller.id)
+      );
+
+      db.prepare(
+        `INSERT INTO market_listings (
+          id, seller_id, seller_name, listing_type, title, rarity, payload_json, price, status, buyer_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, ?)`
+      ).run(
+        id,
+        String(seller.id),
+        String(seller.name),
+        body.listingType,
+        title,
+        body.payload.rarity,
+        JSON.stringify(body.payload),
+        price,
+        now
+      );
+
+      db.exec('COMMIT');
+      broadcaster.broadcastMarketUpdate();
+      res.status(201).json({ id, title, price, listingFee, sellerGold: newSellerGold });
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Listing failed' });
     }
-
-    const now = Date.now();
-    const id = `lst_${now}_${Math.random().toString(36).slice(2, 8)}`;
-    const title =
-      body.listingType === 'pet'
-        ? `${(body.payload as PetInstance).name} (Lv.${(body.payload as PetInstance).level})`
-        : (body.payload as ItemInstance).quantity > 1
-          ? `${(body.payload as ItemInstance).name} x${(body.payload as ItemInstance).quantity}`
-          : (body.payload as ItemInstance).name;
-
-    db.prepare(
-      `INSERT INTO market_listings (
-        id, seller_id, seller_name, listing_type, title, rarity, payload_json, price, status, buyer_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', NULL, ?)`
-    ).run(
-      id,
-      String(seller.id),
-      String(seller.name),
-      body.listingType,
-      title,
-      body.payload.rarity,
-      JSON.stringify(body.payload),
-      price,
-      now
-    );
-
-    broadcaster.broadcastMarketUpdate();
-    res.status(201).json({ id, title, price });
   });
 
   router.post('/listings/:id/buy', (req, res) => {
@@ -190,10 +226,10 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
         buyerId
       );
 
-      // Deliver sale proceeds to seller's mailbox (95% after 5% Thương Hội tax, or 100% if seller is small)
-      const proceeds = Math.max(1, Math.round(price * 0.95));
+      // Deliver sale proceeds to seller's mailbox (85% after strict 15% Thương Hội tax)
+      const { proceeds, tax } = getAuctionSellerProceeds(price);
       const mailId = `mail_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const mailTitle = `${String(buyerRow.name)} đã mua "${String(listing.title)}" (+${proceeds} Linh Thạch)`;
+      const mailTitle = `${String(buyerRow.name)} đã mua "${String(listing.title)}" (+${proceeds} LT, -${tax} LT thuế 15%)`;
 
       db.prepare(
         `INSERT INTO mailbox (id, recipient_id, title, gold, item_json, pet_json, claimed, created_at)

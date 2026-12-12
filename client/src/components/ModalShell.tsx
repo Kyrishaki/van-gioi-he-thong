@@ -41,7 +41,7 @@ const SYSTEM_TABS: TabDef[] = [
   { id: 'system', label: 'Hệ thống', hotkey: 'H', group: 'core', icon: <Sparkles className="h-4 w-4 stroke-[1.5]" /> },
   { id: 'guild', label: 'Nhiệm vụ', hotkey: 'J', group: 'core', icon: <ScrollText className="h-4 w-4 stroke-[1.5]" /> },
   { id: 'market', label: 'Thương hội', hotkey: 'M', group: 'core', icon: <Store className="h-4 w-4 stroke-[1.5]" /> },
-  { id: 'rift', label: 'Thế giới', hotkey: 'B', group: 'core', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
+  { id: 'rift', label: 'Bản đồ', hotkey: 'B', group: 'core', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
 
   { id: 'pets', label: 'Linh thú', hotkey: 'P', group: 'life', icon: <PawPrint className="h-4 w-4 stroke-[1.5]" /> },
   { id: 'farm', label: 'Linh điền', hotkey: 'G', group: 'life', icon: <Sprout className="h-4 w-4 stroke-[1.5]" /> },

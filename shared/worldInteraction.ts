@@ -102,7 +102,6 @@ export const PROXIMITY_GATED_MODALS = new Set<string>([
   'farm',
   'pvp',
   'faction',
-  'rift',
 ]);
 
 export interface StationCoord {

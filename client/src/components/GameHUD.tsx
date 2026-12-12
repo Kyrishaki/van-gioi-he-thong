@@ -20,6 +20,7 @@ import {
   Home,
   Keyboard,
   LogOut,
+  Map as MapIcon,
   Menu,
   Moon,
   PawPrint,
@@ -42,6 +43,7 @@ import {
 } from 'lucide-react';
 import type { AppraisedTargetInfo } from '../engine/Renderer';
 import { LIFE_ARTIFACT_IDS } from '../../../shared/items';
+import { ECONOMY_CONFIG, formatSpiritStones } from '../../../shared/economyConfig';
 import { getRealmName } from '../../../shared/stats';
 import {
   getEffectiveSkillMpCost,
@@ -198,7 +200,7 @@ export const GameHUD: React.FC<Props> = ({
       icon: <Store className="h-4 w-4 stroke-[1.5]" />,
       badge: unclaimedMail || undefined,
     },
-    { id: 'rift', label: 'Thế giới', keyHint: 'B', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
+    { id: 'rift', label: 'Bản đồ', keyHint: 'B', icon: <MapIcon className="h-4 w-4 stroke-[1.5]" /> },
     { id: 'guild', label: 'Nhiệm vụ', keyHint: 'J', icon: <ScrollText className="h-4 w-4 stroke-[1.5]" /> },
   ];
 
@@ -279,7 +281,23 @@ export const GameHUD: React.FC<Props> = ({
                   Lv.{char.level}
                 </span>
               </div>
-              <span className="font-mono-num shrink-0 text-xs font-semibold text-[#d4a853]">
+              <span
+                {...sysTipHandlers(
+                  {
+                    category: 'Hệ thống tiền tệ khắc khe',
+                    title: `${char.gold.toLocaleString()} Linh Thạch`,
+                    accentColor: '#d4a853',
+                    description: `Quy đổi: ${formatSpiritStones(char.gold).breakdown}. 1 Trung Phẩm = 1,000 Hạ Phẩm · 1 Thượng Phẩm = 100,000 Hạ Phẩm.`,
+                    bullets: [
+                      { label: 'Mua Shop NPC', value: `x${ECONOMY_CONFIG.NPC_BUY_MARKUP} niêm yết`, color: '#f2a3a6' },
+                      { label: 'Thuế Thương Hội & Chợ', value: '15% (+5% phí ký gửi)', color: '#d4a853' },
+                      { label: 'Phí hồi thành [X]', value: `${ECONOMY_CONFIG.RECALL_FEE} LT`, color: '#c4bdb2' },
+                    ],
+                  },
+                  'hud_gold'
+                )}
+                className="font-mono-num shrink-0 text-xs font-semibold text-[#d4a853] cursor-help"
+              >
                 {char.gold.toLocaleString()} LT
               </span>
             </div>
@@ -574,9 +592,14 @@ export const GameHUD: React.FC<Props> = ({
           })()}
         </div>
 
-        {/* Center Unified Zone & Event Pill */}
+        {/* Center Unified Zone & Event Pill (click to open Map [B]) */}
         <div className="flex flex-col items-center gap-1.5">
-          <div className="sys-panel pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-[8px] px-3.5 py-1.5 text-xs font-medium text-[#efe9de]">
+          <button
+            type="button"
+            onClick={() => openModalClean('rift')}
+            title="Mở Bản Đồ Thế Giới & Vùng Hiện Tại [B]"
+            className="sys-panel pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-[8px] px-3.5 py-1.5 text-xs font-medium text-[#efe9de] hover:!border-[#d4a853]/55 hover:bg-[#262421] cursor-pointer transition-colors"
+          >
             <span style={{ color: zoneDef.accentColor }}>{zoneDef.name}</span>
             {char.currentZone === 'rift' && (
               <span className="font-mono-num text-[#aaa398]">
@@ -616,7 +639,11 @@ export const GameHUD: React.FC<Props> = ({
                 )}
               </>
             )}
-          </div>
+            <span className="inline-flex items-center gap-1 rounded-[4px] bg-[#262421] px-1.5 py-0.5 text-[10px] text-[#d4a853]">
+              <MapIcon className="h-3 w-3 stroke-[1.5]" />
+              <span>B</span>
+            </span>
+          </button>
 
           {(() => {
             const hasEvent = Boolean(worldEvent && !worldEvent.claimedByCharId);
@@ -823,7 +850,7 @@ export const GameHUD: React.FC<Props> = ({
 
           {[...primaryNavButtons, ...lifeSkillButtons]
             .filter((btn) => {
-              const isAlways = btn.id === 'inventory' || btn.id === 'system' || btn.id === 'pets';
+              const isAlways = btn.id === 'inventory' || btn.id === 'system' || btn.id === 'rift' || btn.id === 'pets';
               if (isAlways) return true;
               const isGated = PROXIMITY_GATED_MODALS.has(btn.id);
               const prox = isGated ? canAccessWorldService(btn.id as WorldServiceId, nearbyInteraction, false) : { allowed: true };
@@ -913,7 +940,7 @@ export const GameHUD: React.FC<Props> = ({
                     craft: { name: 'Lò Rèn & Đan Đỉnh', key: 'K' },
                     farm: { name: 'Linh Điền Trồng Trọt', key: 'G' },
                     fishing: { name: 'Hồ Câu Cá', key: 'N' },
-                    rift: { name: 'Cổng Thế Giới / Bí Cảnh', key: 'B' },
+                    rift: { name: 'Bản Đồ & Bí Cảnh', key: 'B' },
                     pvp: { name: 'Đài Luận Võ PvP', key: 'V' },
                     faction: { name: 'Bang & Thành Trì', key: 'U' },
                   };

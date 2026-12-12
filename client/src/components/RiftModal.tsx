@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { DUNGEONS } from '../../../shared/dungeons';
+import { getDungeonEntryFee, getTeleportFee } from '../../../shared/economyConfig';
 import { RANK_META } from '../../../shared/ranks';
 import { getMapItemIdForZone, getRealmForZone, REALM_ORDER, REALMS } from '../../../shared/realms';
 import { checkZoneAccess, RACES, ZONE_ENTRY_GATES } from '../../../shared/races';
+import { canAccessWorldService } from '../../../shared/worldInteraction';
 import { OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
 import type { RealmId } from '../../../shared/types';
 import { generateZoneLayout } from '../engine/ProceduralMap';
@@ -10,14 +12,18 @@ import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
 
-type RiftTab = 'world' | 'tactical' | 'dungeon' | 'rift';
+type RiftTab = 'tactical' | 'world' | 'dungeon' | 'rift';
 type RealmFilter = 'all' | RealmId;
 
-export const RiftModal: React.FC = () => {
+interface Props {
+  playerPos?: { x: number; y: number } | null;
+}
+
+export const RiftModal: React.FC<Props> = ({ playerPos }) => {
   const char = useGameStore((s) => s.character);
   const store = useGameStore();
   const showFull = useShowFullDetails();
-  const [tab, setTab] = useState<RiftTab>('world');
+  const [tab, setTab] = useState<RiftTab>('tactical');
   const [realmFilter, setRealmFilter] = useState<RealmFilter>('all');
 
   const currentZone = char?.currentZone ?? 'open_world';
@@ -35,44 +41,60 @@ export const RiftModal: React.FC = () => {
 
   const hasCurrentZoneMap =
     !ZONES[currentZone]?.isOpenWorld || Boolean(char.unlockedMaps?.includes(currentZone));
+  const portalAccess = canAccessWorldService('rift', store.nearbyInteraction, store.adminGodMode);
 
   return (
     <ModalShell
-      title="7 Đại Giới Vực, Bản Đồ Hệ Thống & Phó Bản"
-      subtitle="15 bản đồ siêu rộng (8400–10400px) • Thành trì lớn nhỏ theo Giới Vực • Đường mòn dẫn lối"
-      accent="#34d399"
+      title="Bản Đồ Vạn Giới, Giới Vực & Phó Bản"
+      subtitle="Luôn mở được bản đồ [B] ở mọi nơi • Truyền tống cần đứng cạnh Cổng Dịch Chuyển [F] và trả phí Linh Thạch"
+      accent="#d4a853"
     >
+      {/* Portal Proximity Banner */}
+      <div
+        className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-xs ${
+          portalAccess.allowed
+            ? 'border-[#4cc38a]/40 bg-[#16211c] text-[#a7f3d0]'
+            : 'border-[#d4a853]/30 bg-[#1c1a18] text-[#c4bdb2]'
+        }`}
+      >
+        <span>
+          {portalAccess.allowed
+            ? `✓ Đang đứng cạnh ${portalAccess.sourceLabel ?? 'Cổng Dịch Chuyển [F]'} — Có thể truyền tống sang vùng khác, vào Dungeon hoặc Bí Cảnh.`
+            : '🗺️ Đang xem Bản Đồ từ xa — Để truyền tống vùng khác hoặc vào Dungeon/Bí Cảnh, hãy tới gần Cổng Dịch Chuyển [F] trong Thành Trì.'}
+        </span>
+      </div>
+
       {/* Top Tabs */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            onClick={() => setTab('world')}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold cursor-pointer transition ${
-              tab === 'world' ? 'bg-emerald-400 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
-            }`}
-          >
-            🌍 7 Giới Vực ({OPEN_WORLD_ZONE_IDS.length} Map)
-          </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(239,233,222,0.1)] pb-3">
+        <div className="lg-segmented inline-flex flex-wrap gap-1 rounded-[10px] p-1">
           <button
             onClick={() => setTab('tactical')}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold cursor-pointer transition ${
-              tab === 'tactical' ? 'bg-cyan-400 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+            className={`rounded-[8px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition ${
+              tab === 'tactical' ? 'bg-[#262421] text-[#d4a853] border border-[#d4a853]/45' : 'text-[#c4bdb2] hover:text-[#efe9de]'
             }`}
           >
             🗺️ Bản Đồ Vùng Hiện Tại
           </button>
           <button
+            onClick={() => setTab('world')}
+            className={`rounded-[8px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition ${
+              tab === 'world' ? 'bg-[#262421] text-[#4cc38a] border border-[#4cc38a]/45' : 'text-[#c4bdb2] hover:text-[#efe9de]'
+            }`}
+          >
+            🌍 7 Giới Vực ({OPEN_WORLD_ZONE_IDS.length} Map)
+          </button>
+          <button
             onClick={() => setTab('dungeon')}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold cursor-pointer transition ${
-              tab === 'dungeon' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+            className={`rounded-[8px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition ${
+              tab === 'dungeon' ? 'bg-[#262421] text-[#d4a853] border border-[#d4a853]/45' : 'text-[#c4bdb2] hover:text-[#efe9de]'
             }`}
           >
             ⚔️ 7 Dungeon (F → SSS)
           </button>
           <button
             onClick={() => setTab('rift')}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold cursor-pointer transition ${
-              tab === 'rift' ? 'bg-purple-400 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+            className={`rounded-[8px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition ${
+              tab === 'rift' ? 'bg-[#262421] text-[#c084fc] border border-[#c084fc]/45' : 'text-[#c4bdb2] hover:text-[#efe9de]'
             }`}
           >
             🌀 Bí Cảnh Vô Tận
@@ -82,19 +104,17 @@ export const RiftModal: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => store.rerollOpenWorldSpawn()}
-            className="rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
+            className="lg-btn-ghost rounded-[8px] px-3 py-1.5 text-xs font-semibold text-[#4cc38a] cursor-pointer"
           >
             🎲 Đổi Seed Map
           </button>
           <button
-            onClick={() => store.travelToZone('hub')}
-            className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
-              char.currentZone === 'hub'
-                ? 'border-amber-400 bg-amber-400/20 text-amber-200'
-                : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-300'
+            onClick={() => store.recallToHub()}
+            className={`lg-btn-ghost rounded-[8px] px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+              char.currentZone === 'hub' ? '!border-[#d4a853]/60 text-[#d4a853]' : 'text-[#efe9de]'
             }`}
           >
-            🏛️ Vạn Giới Thành
+            🏛️ Về Vạn Giới Thành (30 LT)
           </button>
         </div>
       </div>
@@ -213,21 +233,28 @@ export const RiftModal: React.FC = () => {
                   </div>
 
                   <div className="mt-3 flex gap-1.5">
-                    <button
-                      onClick={() => store.travelToZone(zid)}
-                      className={`flex-1 rounded-xl py-1.5 text-xs font-extrabold cursor-pointer transition ${
-                        isHere
-                          ? 'border border-emerald-400/60 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
-                          : 'border border-white/15 bg-slate-900 text-white hover:border-emerald-400'
-                      }`}
-                    >
-                      {isHere ? 'Đang Ở Đây' : 'Đến Vùng'}
-                    </button>
+                    {(() => {
+                      const tpFee = getTeleportFee(zid, 1, threat);
+                      return (
+                        <button
+                          onClick={() => store.travelToZone(zid)}
+                          disabled={!isHere && !portalAccess.allowed}
+                          title={!portalAccess.allowed ? portalAccess.reason : undefined}
+                          className={`flex-1 rounded-[8px] py-1.5 text-xs font-semibold cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed ${
+                            isHere
+                              ? 'border border-[#4cc38a]/55 bg-[#4cc38a]/15 text-[#a7f3d0]'
+                              : 'border border-[rgba(239,233,222,0.16)] bg-[#1c1a18] text-[#efe9de] hover:border-[#d4a853]'
+                          }`}
+                        >
+                          {isHere ? 'Đang Ở Đây' : `Đến Vùng (${tpFee} LT)`}
+                        </button>
+                      );
+                    })()}
                     {!hasMap && (
                       <button
                         onClick={() => store.buyWorldMap(getMapItemIdForZone(zid))}
-                        title="Mua & tích hợp Bản Đồ vùng này"
-                        className="rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+                        title="Mua & tích hợp Bản Đồ vùng này tại Thương Hội [M]"
+                        className="rounded-[8px] border border-[#38bdf8]/45 bg-[#38bdf8]/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#7dd3fc] hover:bg-[#38bdf8]/25 cursor-pointer"
                       >
                         🗺️ Mua Map
                       </button>
@@ -332,17 +359,36 @@ export const RiftModal: React.FC = () => {
               {!hasCurrentZoneMap && (
                 <rect x={0} y={0} width={tacticalLayout.width} height={tacticalLayout.height} fill="rgba(2, 6, 23, 0.72)" />
               )}
+
+              {/* Live Player Marker (always visible even under fog-of-war) */}
+              {playerPos && (
+                <g>
+                  <circle cx={playerPos.x} cy={playerPos.y} r={220} fill="#d4a853" fillOpacity={0.2} stroke="#d4a853" strokeWidth={24} />
+                  <circle cx={playerPos.x} cy={playerPos.y} r={95} fill="#ef4444" stroke="#ffffff" strokeWidth={24} />
+                  <text x={playerPos.x} y={playerPos.y - 250} textAnchor="middle" fill="#fde68a" fontSize={230} fontWeight="bold">
+                    📍 Bạn ({playerPos.x}, {playerPos.y})
+                  </text>
+                </g>
+              )}
             </svg>
 
             {!hasCurrentZoneMap && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-6">
                 <div className="text-3xl mb-2">🌫️</div>
-                <div className="text-sm font-extrabold text-amber-300">Khu vực này đang bị Sương Mù che phủ!</div>
-                <div className="mt-1 text-[11px] text-slate-300">
-                  Hãy mua Bản Đồ vùng ở nút trên hoặc tại Thương Hội [M] → Bản Đồ Hệ Thống để nhìn rõ toàn bộ 5 Thành Trì & Đường Mòn.
+                <div className="text-sm font-bold text-[#d4a853]">Khu vực này đang bị Sương Mù che phủ!</div>
+                <div className="mt-1 text-[11px] text-[#c4bdb2]">
+                  Bạn vẫn thấy tọa độ của mình (📍). Tới NPC Thương Hội [M] → Bản Đồ để mua bản đồ vùng này và lộ diện 5 Thành Trì & Đường Mòn.
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#c4bdb2] px-1">
+            <span>📍 Vị trí của bạn</span>
+            <span>🏰 Đại Thành</span>
+            <span>🏘️ Thị Trấn</span>
+            <span>⛺ Tiền Đồn</span>
+            <span>🌀 Cổng Chuyển Vùng</span>
           </div>
         </div>
       )}
@@ -393,11 +439,12 @@ export const RiftModal: React.FC = () => {
                   </div>
 
                   <button
-                    disabled={locked}
+                    disabled={locked || !portalAccess.allowed}
+                    title={!portalAccess.allowed ? portalAccess.reason : undefined}
                     onClick={() => store.enterDungeon(d.rank)}
-                    className="mt-3 w-full rounded-xl bg-slate-950/90 border border-white/15 py-1.5 font-extrabold text-white hover:border-amber-300 disabled:opacity-40 cursor-pointer"
+                    className="mt-3 w-full rounded-[8px] bg-[#161513] border border-[rgba(239,233,222,0.16)] py-1.5 font-semibold text-[#efe9de] hover:border-[#d4a853] disabled:opacity-40 cursor-pointer"
                   >
-                    {locked ? `Cần Lv.${d.minLevel}` : 'Vào Dungeon'}
+                    {locked ? `Cần Lv.${d.minLevel}` : `Vào Dungeon (${getDungeonEntryFee(d.rank)} LT)`}
                   </button>
                 </div>
               );
@@ -415,18 +462,30 @@ export const RiftModal: React.FC = () => {
               Tầng hiện tại: <b>Tầng {Math.max(1, char.riftFloor)}</b> • Kỷ lục: <b>Tầng {char.bestRiftFloor}</b>
             </div>
             <div className="mt-3 flex gap-2">
-              <button
-                onClick={() => store.travelToZone('rift', Math.max(1, char.riftFloor))}
-                className="flex-1 rounded-xl bg-purple-500 py-2 font-extrabold text-white hover:bg-purple-400 cursor-pointer"
-              >
-                Vào Tầng {Math.max(1, char.riftFloor)}
-              </button>
-              <button
-                onClick={() => store.travelToZone('rift', Math.max(1, char.riftFloor + 1))}
-                className="flex-1 rounded-xl border border-purple-400/60 bg-slate-950 py-2 font-extrabold text-purple-200 hover:border-purple-300 cursor-pointer"
-              >
-                Lên Tầng {Math.max(1, char.riftFloor + 1)}
-              </button>
+              {(() => {
+                const curFloor = Math.max(1, char.riftFloor);
+                const nextFloor = Math.max(1, char.riftFloor + 1);
+                const feeCur = getTeleportFee('rift', curFloor);
+                const feeNext = getTeleportFee('rift', nextFloor);
+                return (
+                  <>
+                    <button
+                      disabled={!portalAccess.allowed}
+                      onClick={() => store.travelToZone('rift', curFloor)}
+                      className="flex-1 rounded-[8px] bg-purple-600 py-2 font-semibold text-white hover:bg-purple-500 disabled:opacity-40 cursor-pointer"
+                    >
+                      Vào Tầng {curFloor} ({feeCur} LT)
+                    </button>
+                    <button
+                      disabled={!portalAccess.allowed}
+                      onClick={() => store.travelToZone('rift', nextFloor)}
+                      className="flex-1 rounded-[8px] border border-purple-400/50 bg-[#161513] py-2 font-semibold text-purple-200 hover:border-purple-300 disabled:opacity-40 cursor-pointer"
+                    >
+                      Lên Tầng {nextFloor} ({feeNext} LT)
+                    </button>
+                  </>
+                );
+              })()}
             </div>
           </div>
 

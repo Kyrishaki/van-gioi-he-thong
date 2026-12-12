@@ -175,7 +175,7 @@ export const api = {
     payload: ItemInstance | PetInstance;
     price: number;
   }) =>
-    req<{ id: string; title: string; price: number }>('/api/market/listings', {
+    req<{ id: string; title: string; price: number; listingFee: number; sellerGold: number }>('/api/market/listings', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

@@ -133,9 +133,9 @@ export function getNpcMarketState(): NpcMarketState {
 export function refreshBlackMarket(): BlackMarketState {
   const now = Date.now();
   const picked = BLACK_MARKET_HINTS[Math.floor(Math.random() * BLACK_MARKET_HINTS.length)];
-  const hotMultiplier = Number((1.75 + Math.random() * 0.8).toFixed(2));
-  const baseMultiplier = Number((1.35 + Math.random() * 0.3).toFixed(2));
-  const riskChance = Number((0.16 + Math.random() * 0.08).toFixed(2));
+  const hotMultiplier = Number((1.75 + Math.random() * 0.55).toFixed(2));
+  const baseMultiplier = Number((1.15 + Math.random() * 0.25).toFixed(2));
+  const riskChance = Number((0.22 + Math.random() * 0.1).toFixed(2));
 
   const smuggledWeapon = generateRandomEquipment({
     level: 10,
@@ -152,7 +152,7 @@ export function refreshBlackMarket(): BlackMarketState {
       name: `${smuggledWeapon.name} (Hàng Lậu)`,
       icon: smuggledWeapon.icon,
       rank: smuggledWeapon.rank ?? 'A',
-      price: Math.max(420, Math.round(smuggledWeapon.basePrice * 1.45)),
+      price: Math.max(590, Math.round(smuggledWeapon.basePrice * 2.0)),
       desc: smuggledWeapon.description,
     },
     {
@@ -162,7 +162,7 @@ export function refreshBlackMarket(): BlackMarketState {
       name: 'Rương Báu Cấp A (Lậu)',
       icon: '👑',
       rank: 'A',
-      price: 590,
+      price: 830,
       desc: 'Rương lậu giá mềm hơn Thương Hội, có cơ hội nổ đồ S.',
     },
     {
@@ -172,7 +172,7 @@ export function refreshBlackMarket(): BlackMarketState {
       name: 'Rương Báu Cấp S (Cấm Tàng)',
       icon: '💎',
       rank: 'S',
-      price: 1120,
+      price: 1570,
       desc: 'Bảo tàng cấp S tuồn từ Bí Cảnh.',
     },
     {
@@ -182,7 +182,7 @@ export function refreshBlackMarket(): BlackMarketState {
       name: 'Mồi Hoàng Kim Long Vương',
       icon: '✨',
       rank: 'A',
-      price: 135,
+      price: 190,
       desc: '+45 May Mắn câu Giao Long S & Côn Bằng SSS.',
     },
     {
@@ -192,7 +192,7 @@ export function refreshBlackMarket(): BlackMarketState {
       name: 'Cây Giống Huyết Long Cổ Thụ',
       icon: '🎋',
       rank: 'A',
-      price: 185,
+      price: 260,
       desc: 'Trồng thu Huyết Long Quả + 4 Gỗ Linh Mộc.',
     },
     {
@@ -202,7 +202,7 @@ export function refreshBlackMarket(): BlackMarketState {
       name: 'Vảy Long Ngư (Xúc Tác)',
       icon: '🐉',
       rank: 'B',
-      price: 120,
+      price: 170,
       desc: 'Xúc tác rèn vũ khí thêm +6% Hút Máu hoặc nâng cấp cần câu.',
     },
     {
@@ -212,7 +212,7 @@ export function refreshBlackMarket(): BlackMarketState {
       name: 'Đá Ngộ Đạo (Giá Sỉ)',
       icon: '💠',
       rank: 'C',
-      price: 75,
+      price: 105,
       desc: 'Tiến hóa kỹ năng F→SSS.',
     },
   ];

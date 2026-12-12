@@ -21,7 +21,16 @@ import {
 import { computeOfflineSleepReward, getSystemCheatConfig } from '../../shared/systemCheats';
 import { createStaticItem, generateRandomEquipment, openTreasureChest, SEEDS, STATIC_ITEMS } from '../../shared/items';
 import { canAccessModal, getCharacterCapabilities } from '../../shared/capabilities';
-import { canAccessWorldService, evaluateNearbyServices } from '../../shared/worldInteraction';
+import { canAccessWorldService, evaluateNearbyServices, PROXIMITY_GATED_MODALS } from '../../shared/worldInteraction';
+import {
+  ECONOMY_CONFIG,
+  formatSpiritStones,
+  getAuctionListingFee,
+  getAuctionSellerProceeds,
+  getDungeonEntryFee,
+  getNpcBuyPrice,
+  getNpcSellPrice,
+} from '../../shared/economyConfig';
 import {
   computeDistanceThreat,
   HUB_STATIONS,
@@ -378,7 +387,7 @@ async function runSmokeTest() {
     assert.equal(charA.unspentStatPoints, 5, 'New character should start with 5 free stat points');
     assert.ok(charA.allocatedStats && Object.keys(charA.allocatedStats).length === 8, 'Expected allocatedStats');
     assert.ok(Object.keys(charA.skillMastery).length >= 4, 'Expected starter skillMastery entries');
-    assert.ok(charA.inventory.some((i) => i.templateId === 'chest_D'), 'Starter inventory should contain chest_D');
+    assert.ok(!charA.inventory.some((i) => i.templateId === 'chest_D'), 'Strict economy: no free starter chest_D');
     assert.ok(charA.inventory.some((i) => i.templateId === 'mat_ngo_dao'), 'Starter inventory should contain mat_ngo_dao');
     assert.ok(charA.story?.chapters.length === 5 && charA.story.originId === 'phe_sai', 'Char A must have 5-chapter storyline');
     assert.equal(charA.profession?.alchemyLevel, 1, 'Char A starts with Alchemy Lv.1');
@@ -501,7 +510,22 @@ async function runSmokeTest() {
       }),
     });
     assert.equal(createListRes.status, 201);
-    const { id: listingId } = (await createListRes.json()) as { id: string };
+    const { id: listingId, listingFee, sellerGold: sellerGoldAfterFee } = (await createListRes.json()) as {
+      id: string;
+      listingFee: number;
+      sellerGold: number;
+    };
+    assert.equal(listingFee, 10, 'Listing fee 5% (min 10 LT)');
+    assert.equal(sellerGoldAfterFee, charA.gold - 10, 'Seller pays listing fee upfront');
+
+    // Fund buyer so they can afford the listing under strict economy
+    const putB = await fetch(`${base}/api/characters/${charB.id}/state`, {
+      method: 'PUT',
+      headers: authHeaders,
+      body: JSON.stringify({ ...charB, gold: 250 }),
+    });
+    assert.equal(putB.status, 200, 'Funding buyer must succeed');
+    charB.gold = 250;
 
     const buyRes = await fetch(`${base}/api/market/listings/${listingId}/buy`, {
       method: 'POST',
@@ -525,8 +549,8 @@ async function runSmokeTest() {
     const claimRes = await fetch(`${base}/api/market/mailbox/${charA.id}/claim`, { method: 'POST' });
     assert.equal(claimRes.status, 200);
     const claimJson = (await claimRes.json()) as { goldAdded: number; gold: number };
-    assert.equal(claimJson.goldAdded, 95, 'Seller receives 95% proceeds');
-    assert.equal(claimJson.gold, charA.gold + 95);
+    assert.equal(claimJson.goldAdded, 85, 'Seller receives 85% proceeds after 15% tax');
+    assert.equal(claimJson.gold, charA.gold - 10 + 85);
 
     // 6. WebSocket Auth + Live PvP Match + Hit + End
     const wsA = new WebSocket(`ws://127.0.0.1:${port}/ws`);
@@ -956,7 +980,7 @@ async function runSmokeTest() {
 
     assert.equal(checkZoneAccess(supChar, 'chaos_abyss').allowed, true, 'Supreme race accesses chaos_abyss');
     assert.equal(checkZoneAccess(supChar, 'heaven_realm').allowed, true, 'Supreme race accesses heaven_realm');
-    assert.ok(supChar.gold >= 2580, 'Supreme origin grants 2500+ bonus gold');
+    assert.ok(supChar.gold >= 2520, 'Supreme origin grants 2500+ bonus gold');
     assert.ok(
       supChar.inventory.some((i) => i.templateId === 'chest_SSS'),
       'Supreme origin grants chest_SSS'
@@ -1318,6 +1342,20 @@ async function runSmokeTest() {
       'Nearby Blacksmith player unlocks mentoring Blacksmith profession'
     );
     assert.equal(canAccessWorldService('guild', nearSmithPlayerState, false).allowed, false, 'Nearby Blacksmith player does not unlock Guild NPC');
+
+    // Map can always be opened; teleport still requires Portal
+    assert.equal(PROXIMITY_GATED_MODALS.has('rift'), false, 'Map [B] must open anywhere');
+    assert.equal(canAccessWorldService('rift', farState, false).allowed, false, 'Teleport still requires Portal');
+
+    // Strict economy helpers
+    assert.equal(ECONOMY_CONFIG.STARTER_BASE_GOLD, 25);
+    assert.equal(getNpcBuyPrice(100, 1), 145);
+    assert.equal(getNpcSellPrice(100, 1), 35);
+    assert.equal(getAuctionListingFee(100), 10);
+    assert.equal(getAuctionSellerProceeds(100).proceeds, 85);
+    assert.ok(getDungeonEntryFee('SSS') > getDungeonEntryFee('F'));
+    const ss = formatSpiritStones(102500).breakdown;
+    assert.ok(ss.includes('Thượng') && ss.includes('Trung') && ss.includes('Hạ'), 'Spirit stone breakdown');
 
     console.log('[SMOKE] ALL CHECKS PASSED SUCCESSFULLY!');
   } finally {

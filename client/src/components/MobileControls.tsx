@@ -6,6 +6,7 @@ import {
   FlaskConical,
   Hand,
   Heart,
+  Map as MapIcon,
   Sparkles,
   Swords,
   Utensils,
@@ -133,9 +134,17 @@ export const MobileControls: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* RIGHT TOP MINI ZOOM + QUICK POTIONS */}
+      {/* RIGHT TOP MINI MAP, ZOOM + QUICK POTIONS */}
       <div className="pointer-events-auto fixed right-3 top-40 flex flex-col items-end gap-1.5 sm:top-48">
         <div className="flex gap-1">
+          <button
+            type="button"
+            onClick={() => useGameStore.getState().setActiveModal('rift')}
+            aria-label="Mở Bản Đồ"
+            className="sys-panel flex h-8 w-8 items-center justify-center rounded-[8px] text-[#d4a853] active:scale-95"
+          >
+            <MapIcon className="h-4 w-4 stroke-[1.5]" />
+          </button>
           <button
             type="button"
             onClick={() => onZoom(-120)}

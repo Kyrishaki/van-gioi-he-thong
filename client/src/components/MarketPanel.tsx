@@ -16,6 +16,13 @@ import { PASS_ITEMS } from '../../../shared/races';
 import { ZONES } from '../../../shared/zones';
 import { createStaticItem, openBlindBox, SEEDS, STARTER_TOOL_IDS, STATIC_ITEMS } from '../../../shared/items';
 import { getCharacterCapabilities, getToolUnlockLabel } from '../../../shared/capabilities';
+import {
+  formatSpiritStones,
+  getAuctionListingFee,
+  getNpcBuyPrice,
+  getNpcSellPrice,
+  getSystemSellAfterTax,
+} from '../../../shared/economyConfig';
 import { RankBadge } from './RankBadge';
 import { api } from '../api/http';
 import { wsClient } from '../api/wsClient';
@@ -109,7 +116,7 @@ export const MarketPanel: React.FC = () => {
   const handleBuyFixed = (templateId: string) => {
     const def = STATIC_ITEMS[templateId];
     if (!def) return;
-    const price = Math.max(5, Math.round(def.basePrice * derived.tradeBuyMult));
+    const price = getNpcBuyPrice(def.basePrice, derived.tradeBuyMult);
     if (!store.spendGold(price, `Mua ${def.name}`)) return;
     store.addItemToInventory(createStaticItem(templateId, 1));
     const unlockLabel = getToolUnlockLabel(templateId);
@@ -126,7 +133,7 @@ export const MarketPanel: React.FC = () => {
     const def = STATIC_ITEMS[templateId];
     if (!def || !npcMarket) return;
     const mult = npcMarket.priceMultipliers[templateId] ?? 1;
-    const finalPrice = Math.max(5, Math.round(def.basePrice * mult * derived.tradeBuyMult));
+    const finalPrice = getNpcBuyPrice(def.basePrice, derived.tradeBuyMult, mult);
     if (!store.spendGold(finalPrice, `Mua ${def.name}`)) return;
     store.addItemToInventory(createStaticItem(templateId, 1));
     sfx.playTrade();
@@ -137,7 +144,7 @@ export const MarketPanel: React.FC = () => {
     const item = char.inventory.find((i) => i.uid === uid);
     if (!item || !npcMarket) return;
     const mult = npcMarket.priceMultipliers[item.templateId] ?? 1;
-    const unitPrice = Math.max(2, Math.round(item.basePrice * 0.65 * mult * derived.tradeSellMult));
+    const unitPrice = getNpcSellPrice(item.basePrice, derived.tradeSellMult, mult);
     if (store.removeItemFromInventory(uid, 1)) {
       const gained = store.grantGold(unitPrice, `Bán ${item.name}`);
       sfx.playTrade();
@@ -191,15 +198,16 @@ export const MarketPanel: React.FC = () => {
     if (!item || !Number.isFinite(price) || price < 1) return;
     setBusy(true);
     try {
-      await api.createListing({
+      const res = await api.createListing({
         sellerId: char.id,
         listingType: 'item',
         payload: { ...item, quantity: 1 },
         price: Math.floor(price),
       });
       store.removeItemFromInventory(uid, 1);
+      store.updateCharacter((c) => ({ ...c, gold: res.sellerGold }));
       sfx.playTrade();
-      store.pushToast('Đã đăng bán', `${item.name} · ${Math.floor(price)} LT`, 'loot');
+      store.pushToast('Đã đăng bán', `${item.name} · ${Math.floor(price)} LT (phí ký gửi -${res.listingFee} LT)`, 'loot');
       await loadMarketData();
     } catch (e) {
       store.pushToast('Đăng bán lỗi', e instanceof Error ? e.message : 'Lỗi', 'warn');
@@ -217,13 +225,13 @@ export const MarketPanel: React.FC = () => {
     }
     setBusy(true);
     try {
-      await api.createListing({
+      const res = await api.createListing({
         sellerId: char.id,
         listingType: 'pet',
         payload: pet,
         price: Math.floor(price),
       });
-      store.updateCharacter((c) => ({ ...c, pets: c.pets.filter((p) => p.uid !== uid) }));
+      store.updateCharacter((c) => ({ ...c, gold: res.sellerGold, pets: c.pets.filter((p) => p.uid !== uid) }));
       sfx.playTrade();
       store.pushToast('Đã đăng bán Linh thú', `${pet.name} · ${Math.floor(price)} LT`, 'loot');
       await loadMarketData();
@@ -260,7 +268,7 @@ export const MarketPanel: React.FC = () => {
   return (
     <ModalShell
       title="Thương hội & Chợ Vạn Giới"
-      subtitle={`Linh thạch: ${char.gold.toLocaleString()} LT · Mua x${derived.tradeBuyMult} · Bán x${derived.tradeSellMult}`}
+      subtitle={`Linh thạch: ${char.gold.toLocaleString()} LT (${formatSpiritStones(char.gold).breakdown}) · Thuế Thương Hội 15% · Phí ký gửi Chợ Online 5% (tối thiểu 10 LT) · Thuế bán đấu giá 15%`}
       accent="#d4a853"
     >
       <div className="mb-3 flex flex-wrap gap-1.5">
@@ -318,7 +326,7 @@ export const MarketPanel: React.FC = () => {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(239,233,222,0.08)] bg-[#1c1a18] p-3 text-xs">
             <span className="font-medium text-[#aaa398]">
-              Thu mua niêm yết cố định theo hạng và cân nặng · 0% thuế
+              Thu mua niêm yết cố định theo hạng và cân nặng · Thuế Thương Hội 15%
             </span>
             <div className="flex flex-wrap gap-2">
               <button
@@ -348,7 +356,7 @@ export const MarketPanel: React.FC = () => {
                   </div>
                 )}
                 {char.inventory.map((it) => {
-                  const unit = getSystemOfficialPrice(it);
+                  const unit = getSystemSellAfterTax(getSystemOfficialPrice(it)).net;
                   return (
                     <div
                       key={it.uid}
@@ -378,7 +386,7 @@ export const MarketPanel: React.FC = () => {
                             onClick={() => store.sellToSystemFixed(it.uid, it.quantity)}
                             className="lg-btn-primary font-mono-num rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer"
                           >
-                            Hết (+{unit * it.quantity})
+                            Hết (+{getSystemSellAfterTax(getSystemOfficialPrice(it) * it.quantity).net})
                           </button>
                         )}
                       </div>
@@ -405,7 +413,7 @@ export const MarketPanel: React.FC = () => {
                   if (!def) return null;
                   const caps = getCharacterCapabilities(char, { bypassAll: adminGodMode });
                   const unlocked = caps[entry.capKey].unlocked;
-                  const price = Math.max(5, Math.round(def.basePrice * derived.tradeBuyMult));
+                  const price = getNpcBuyPrice(def.basePrice, derived.tradeBuyMult);
                   return (
                     <div
                       key={entry.id}
@@ -452,7 +460,7 @@ export const MarketPanel: React.FC = () => {
                 {SYSTEM_QUICK_BUY_IDS.map((tid) => {
                   const def = STATIC_ITEMS[tid];
                   if (!def) return null;
-                  const price = Math.max(5, Math.round(def.basePrice * derived.tradeBuyMult));
+                  const price = getNpcBuyPrice(def.basePrice, derived.tradeBuyMult);
                   return (
                     <div
                       key={tid}
@@ -501,7 +509,7 @@ export const MarketPanel: React.FC = () => {
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 max-h-[54vh] overflow-y-auto pr-1">
             {PASS_ITEMS.map((p) => {
               const ownedQty = store.countTemplateInInventory(p.id);
-              const price = Math.max(20, Math.round(p.price * derived.tradeBuyMult));
+              const price = getNpcBuyPrice(p.price, derived.tradeBuyMult);
               return (
                 <div key={p.id} className="lg-card flex flex-col justify-between rounded-[12px] p-3.5 text-xs">
                   <div>
@@ -556,7 +564,7 @@ export const MarketPanel: React.FC = () => {
             {WORLD_MAP_ITEMS.map((m) => {
               const unlocked =
                 m.zone !== 'treasure' && m.zone !== 'all' && Boolean(char.unlockedMaps?.includes(m.zone));
-              const finalPrice = Math.max(20, Math.round(m.price * derived.tradeBuyMult));
+              const finalPrice = getNpcBuyPrice(m.price, derived.tradeBuyMult);
               const isAllMap = m.zone === 'all';
               const realmName =
                 m.zone !== 'all' && m.zone !== 'treasure'
@@ -786,7 +794,7 @@ export const MarketPanel: React.FC = () => {
                   const def = STATIC_ITEMS[tid];
                   if (!def) return null;
                   const mult = npcMarket.priceMultipliers[tid] ?? 1;
-                  const price = Math.max(5, Math.round(def.basePrice * mult * derived.tradeBuyMult));
+                  const price = getNpcBuyPrice(def.basePrice, derived.tradeBuyMult, mult);
                   return (
                     <div key={tid} className="lg-card flex items-center justify-between rounded-[10px] p-2.5 text-xs">
                       <div>
@@ -818,7 +826,7 @@ export const MarketPanel: React.FC = () => {
               <div className="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
                 {char.inventory.map((it) => {
                   const mult = npcMarket.priceMultipliers[it.templateId] ?? 1;
-                  const sellP = Math.max(2, Math.round(it.basePrice * 0.65 * mult * derived.tradeSellMult));
+                  const sellP = getNpcSellPrice(it.basePrice, derived.tradeSellMult, mult);
                   return (
                     <div key={it.uid} className="lg-card flex items-center justify-between rounded-[10px] p-2.5 text-xs">
                       <div>
@@ -953,9 +961,10 @@ export const MarketPanel: React.FC = () => {
                         />
                         <button
                           onClick={() => handleListItem(it.uid)}
+                          title="Phí ký gửi 5% (tối thiểu 10 LT), thuế bán 15%"
                           className="lg-btn-primary rounded-[6px] px-2.5 py-1 font-medium cursor-pointer"
                         >
-                          Rao
+                          Rao (-{getAuctionListingFee(Number(sellPrice[it.uid] || it.basePrice || 50))} LT)
                         </button>
                       </div>
                     </div>

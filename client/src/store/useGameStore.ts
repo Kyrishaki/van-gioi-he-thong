@@ -76,6 +76,15 @@ import {
 import { SKILL_MAP, SKILLS } from '../../../shared/skills';
 import { createStaticItem, generateRandomEquipment, LIFE_ARTIFACT_IDS, openBlindBox, openTreasureChest, RECIPES, rollRarity, SEED_MAP } from '../../../shared/items';
 import { canAccessModal } from '../../../shared/capabilities';
+import {
+  ECONOMY_CONFIG,
+  getDungeonEntryFee,
+  getNpcBuyPrice,
+  getStrictCraftFee,
+  getSystemSellAfterTax,
+  getTeleportFee,
+  scaleStrictGoldReward,
+} from '../../../shared/economyConfig';
 import { canAccessWorldService, PROXIMITY_GATED_MODALS } from '../../../shared/worldInteraction';
 import { evolvePet } from '../../../shared/monsters';
 import { getNextRank, RANK_META, rollRankTier, toRankTier } from '../../../shared/ranks';
@@ -240,7 +249,7 @@ interface GameStoreState {
   unlockSkill: (skillId: string) => void;
 
   // Map / Zone / Dungeon
-  travelToZone: (zone: ZoneId, floor?: number) => void;
+  travelToZone: (zone: ZoneId, floor?: number, opts?: { fromPortal?: boolean; free?: boolean }) => void;
   rerollOpenWorldSpawn: () => void;
   enterDungeon: (rank: RankTier) => void;
   advanceDungeonWave: () => void;
@@ -654,7 +663,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     let rebate = 0;
     if (cur.systemId === 'tycoon' && amount > 0) {
-      const ratio = 1.1 + Math.random() * 1.1; // 110% - 220% cashback!
+      const ratio =
+        ECONOMY_CONFIG.TYCOON_CASHBACK_MIN +
+        Math.random() * (ECONOMY_CONFIG.TYCOON_CASHBACK_MAX - ECONOMY_CONFIG.TYCOON_CASHBACK_MIN);
       rebate = Math.round(amount * ratio);
     }
 
@@ -1032,7 +1043,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để học chiêu mới.', 'warn');
       return;
     }
-    if (!get().spendGold(costGold, `Học chiêu ${def.name}`)) return;
+    if (!get().spendGold(getStrictCraftFee(costGold), `Học chiêu ${def.name}`)) return;
     get().unlockSkill(skillId);
     sfx.playLevelUp();
     get().pushToast('📖 Đã Học Chiêu Mới!', `Thông qua [${prox.sourceLabel}] lĩnh ngộ [${def.name}]!`, 'system');
@@ -1145,7 +1156,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
     }
 
-    const grantedGold = get().grantGold(totalGold, `Mở ${item.name}`);
+    const grantedGold = totalGold > 0 ? get().grantGold(scaleStrictGoldReward(totalGold, 'chest'), `Mở ${item.name}`) : 0;
     const permParts = Object.entries(permAccum).map(([k, v]) => `+${v} ${STAT_META[k as StatKey].short}`);
 
     if (permParts.length > 0) {
@@ -1189,7 +1200,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     let totalGold = 0;
     const junkIds = new Set(junk.map((j) => j.uid));
     for (const j of junk) {
-      totalGold += Math.max(2, Math.round(j.basePrice * 0.5 * derived.tradeSellMult));
+      totalGold += Math.max(1, Math.round(j.basePrice * ECONOMY_CONFIG.JUNK_SELL_RATIO * derived.tradeSellMult));
     }
     get().updateCharacter((c) => ({
       ...c,
@@ -1559,7 +1570,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       if (catItem) catalystTemplateId = catItem.templateId;
     }
 
-    if (!get().spendGold(recipe.goldCost, recipe.name)) return;
+    if (!get().spendGold(getStrictCraftFee(recipe.goldCost), recipe.name)) return;
     for (const ing of recipe.ingredients) {
       get().consumeTemplateFromInventory(ing.templateId, ing.count);
     }
@@ -1655,7 +1666,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       catalystTemplateId = cur.inventory.find((i) => i.uid === catalystUid)?.templateId;
     }
 
-    if (!get().spendGold(goldCost, tier === 'masterwork' ? 'Đúc Thần Binh' : 'Rèn Vũ Khí')) return null;
+    if (!get().spendGold(getStrictCraftFee(goldCost), tier === 'masterwork' ? 'Đúc Thần Binh' : 'Rèn Vũ Khí')) return null;
     get().consumeTemplateFromInventory('mat_linh_moc', reqWood);
     get().consumeTemplateFromInventory('mat_huyen_thiet', reqIron);
     get().consumeTemplateFromInventory('mat_quai_hach', reqCore);
@@ -1823,7 +1834,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         return;
       }
     }
-    if (!get().spendGold(nextRod.upgradeGold, `Nâng cấp ${nextRod.name}`)) return;
+    if (!get().spendGold(getStrictCraftFee(nextRod.upgradeGold), `Nâng cấp ${nextRod.name}`)) return;
     for (const reqMat of nextRod.upgradeMaterials) {
       get().consumeTemplateFromInventory(reqMat.templateId, reqMat.count);
     }
@@ -1871,7 +1882,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         return null;
       }
     }
-    if (!get().spendGold(rec.goldCost, `Điều chế ${rec.name}`)) return null;
+    if (!get().spendGold(getStrictCraftFee(rec.goldCost), `Điều chế ${rec.name}`)) return null;
     for (const ing of rec.ingredients) {
       get().consumeTemplateFromInventory(ing.templateId, ing.count);
     }
@@ -1946,7 +1957,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return;
     }
 
-    const finalPrice = Math.max(20, Math.round(def.price * derived.tradeBuyMult));
+    const mktProx = canAccessWorldService('market', get().nearbyInteraction, get().adminGodMode);
+    if (!mktProx.allowed) {
+      get().pushToast('🔒 Cần Gặp Thương Hội!', mktProx.reason ?? 'Hãy tới NPC Thương Hội [F] để mua Bản Đồ.', 'warn');
+      return;
+    }
+    const finalPrice = getNpcBuyPrice(def.price, derived.tradeBuyMult);
     if (!get().spendGold(finalPrice, `Mua ${def.name}`)) return;
 
     if (def.zone === 'treasure') {
@@ -2002,7 +2018,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!choice) return;
 
     if (choice.rewardGold) {
-      get().grantGold(choice.rewardGold, ch.title);
+      get().grantGold(scaleStrictGoldReward(choice.rewardGold, 'quest'), ch.title);
     }
     if (choice.rewardItemId) {
       get().addItemToInventory(createStaticItem(choice.rewardItemId, 1));
@@ -2048,12 +2064,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!item) return;
     const sellQty = Math.min(item.quantity, Math.max(1, qty));
     const unitPrice = getSystemOfficialPrice(item);
-    const totalPrice = unitPrice * sellQty;
+    const { net, tax } = getSystemSellAfterTax(unitPrice * sellQty);
     if (get().removeItemFromInventory(uid, sellQty)) {
-      const gained = get().grantGold(totalPrice, `Bán Niêm Yết ${item.name}`);
+      const gained = get().grantGold(net, `Bán Niêm Yết ${item.name}`);
       get().completeTutorialStep('tut_market_map');
       sfx.playTrade();
-      get().pushToast('Bán Hệ Thống (Giá Niêm Yết)', `+${gained.toLocaleString()} LT cho ${sellQty}x ${item.name}`, 'loot');
+      get().pushToast('Bán Hệ Thống (Giá Niêm Yết)', `+${gained.toLocaleString()} LT cho ${sellQty}x ${item.name} (-${tax} LT thuế 15%)`, 'loot');
     }
   },
 
@@ -2075,11 +2091,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       ...c,
       inventory: c.inventory.filter((i) => i.category !== category),
     }));
-    const gained = get().grantGold(totalGold, 'Bán Sỉ Hệ Thống');
+    const taxed = getSystemSellAfterTax(totalGold);
+    const gained = get().grantGold(taxed.net, 'Bán Sỉ Hệ Thống');
     sfx.playTrade();
     get().pushToast(
       `Bán Hết ${category === 'fish' ? 'Cá' : 'Nông Sản'} (Giá Niêm Yết)!`,
-      `Đã bán ${totalCount} món → +${gained.toLocaleString()} LT (0% thuế)`,
+      `Đã bán ${totalCount} món → +${gained.toLocaleString()} LT (-${taxed.tax} LT thuế 15%)`,
       'loot'
     );
   },
@@ -2118,7 +2135,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     let fine = 0;
     if (patrolTriggered && roll < needed) {
       caught = true;
-      fine = Math.round(gross * 0.35);
+      fine = Math.round(gross * ECONOMY_CONFIG.BLACK_MARKET_PATROL_FINE_RATE);
     }
 
     const net = Math.max(1, gross - fine);
@@ -2188,7 +2205,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     const needEssence = 2 + Math.floor(curEnh * 0.75);
-    const needGold = 120 + curEnh * 95;
+    const needGold = getStrictCraftFee(120 + curEnh * 95);
     const hasEssence = cur.systemState.enhanceEssence ?? 0;
     const hasCraftCheat = (cur.systemState.cheatGuaranteedCraftCharges ?? 0) > 0;
     if (!hasCraftCheat && hasEssence < needEssence) {
@@ -2253,7 +2270,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const i1 = cur.inventory.find((i) => i.uid === uid1);
     const i2 = cur.inventory.find((i) => i.uid === uid2);
     if (!i1 || !i2 || i1.category !== 'equipment' || i2.category !== 'equipment') return;
-    if (!get().spendGold(260, 'Dung hợp trang bị')) return;
+    if (!get().spendGold(getStrictCraftFee(260), 'Dung hợp trang bị')) return;
 
     get().removeItemFromInventory(uid1, 1);
     get().removeItemFromInventory(uid2, 1);
@@ -2273,7 +2290,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     get().pushToast('Dung Hợp Thần Binh!', `Hợp nhất thành [${merged.name}]!`, 'system');
   },
 
-  travelToZone: (zone, floor) => {
+  travelToZone: (zone, floor, opts) => {
     const cur = get().character;
     if (!cur) return;
     const isAdminBypass = Boolean(get().adminBypassGates && get().authUser?.role === 'admin');
@@ -2283,7 +2300,19 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().pushToast(access.gate?.gateTitle ?? 'Cổng Vùng Bị Phong Ấn!', access.reason, 'warn');
       return;
     }
+    const god = get().adminGodMode;
+    if (!opts?.fromPortal && zone !== 'hub' && !god) {
+      const prox = canAccessWorldService('rift', get().nearbyInteraction, false);
+      if (!prox.allowed) {
+        get().pushToast('🔒 Cần Đứng Cạnh Cổng Dịch Chuyển [F]', prox.reason ?? 'Hãy tới Cổng Dịch Chuyển trong Thành Trì.', 'warn');
+        return;
+      }
+    }
     const nextFloor = floor ?? (zone === 'rift' ? Math.max(1, cur.riftFloor) : 1);
+    const baseFee = getTeleportFee(zone, nextFloor, ZONES[zone]?.baseThreat ?? 1);
+    const fee =
+      opts?.free || (opts?.fromPortal && zone === 'hub') ? 0 : opts?.fromPortal ? Math.round(baseFee * 0.4) : baseFee;
+    if (fee > 0 && !god && !get().spendGold(fee, `Truyền tống tới ${ZONES[zone].name}`)) return;
     const mods = zone === 'rift' ? rollRiftModifiers(nextFloor) : [];
     set({
       riftModifiers: mods,
@@ -2329,6 +2358,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().pushToast('Chưa đủ cấp độ', `Dungeon Cấp ${rank} yêu cầu Cấp ${dDef.minLevel}!`, 'warn');
       return;
     }
+    if (!get().adminGodMode) {
+      const prox = canAccessWorldService('rift', get().nearbyInteraction, false);
+      if (!prox.allowed) {
+        get().pushToast('🔒 Cần Đứng Cạnh Cổng Dịch Chuyển [F]', prox.reason ?? 'Hãy tới Cổng Dịch Chuyển trong Thành Trì.', 'warn');
+        return;
+      }
+      if (!get().spendGold(getDungeonEntryFee(rank), `Vé vào Dungeon ${rank}`)) return;
+    }
 
     const mods = [
       { name: 'Thường', hp: 1, atk: 1, gold: 1 },
@@ -2372,7 +2409,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const dDef = DUNGEON_MAP[d.rank];
     if (!dDef) return;
 
-    const goldAmt = Math.round(dDef.rewardGold * d.goldMult);
+    const goldAmt = scaleStrictGoldReward(Math.round(dDef.rewardGold * d.goldMult), 'dungeon');
     const finalGold = get().grantGold(goldAmt, `Hoàn thành Dungeon ${d.rank}`);
 
     const mainChest = createStaticItem(`chest_${dDef.chestRank}`, 1);
@@ -2430,7 +2467,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const keys: StatKey[] = ['atk', 'def', 'int', 'agi', 'vit', 'luk', 'spi', 'cha'];
     const stat = keys[Math.floor(Math.random() * keys.length)];
     const val = isNewZone ? 4 : 2;
-    const gold = isNewZone ? 160 : 85;
+    const gold = isNewZone ? 70 : 35;
     const gear = isNewZone
       ? generateRandomEquipment({ level: cur.level, rarity: rollRarity(cur.baseStats.luk, 1) })
       : null;
@@ -3217,7 +3254,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     switch (cheat.archetype) {
       case 'sleep_level': {
         const expBurst = Math.max(90, Math.round(cheat.sleepExpPerMin * 2.2 * (1 + (cur.level - 1) * 0.25)));
-        const goldBurst = Math.max(25, Math.round(cheat.sleepGoldPerMin * 2 * (1 + (cur.level - 1) * 0.15)));
+        const goldBurst = scaleStrictGoldReward(Math.max(25, Math.round(cheat.sleepGoldPerMin * 2 * (1 + (cur.level - 1) * 0.15))), 'cheat');
         const statPool: StatKey[] = ['atk', 'int', 'vit', 'agi', 'spi'];
         const picked = statPool[Math.floor(Math.random() * statPool.length)];
         get().updateCharacter((c) => {
@@ -3259,14 +3296,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         break;
       }
       case 'money_cheat': {
-        if (cur.gold >= 120) {
-          const spend = 120;
+        if (cur.gold >= 250) {
+          const spend = 250;
           const expGain = Math.max(180, Math.round(cur.expToNext * 0.42));
           get().updateCharacter((c) => {
             const lv = applyExp(c, expGain);
             return {
               ...c,
-              gold: c.gold - spend + (c.systemId === 'tycoon' ? 145 : 0),
+              gold: c.gold - spend + (c.systemId === 'tycoon' ? 60 : 0),
               level: lv.level,
               exp: lv.exp,
               expToNext: lv.expToNext,
@@ -3281,14 +3318,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
               systemState: { ...c.systemState, cheatCooldownUntil: cdEnd, totalGoldSpent: (c.systemState.totalGoldSpent ?? 0) + spend },
             };
           });
-          get().pushToast('💎 PAY-TO-WIN THÀNH CÔNG!', `Nạp 120 LT → +${expGain} EXP & +1 ATK/INT/VIT vĩnh viễn!`, 'system');
+          get().pushToast('💎 PAY-TO-WIN THÀNH CÔNG!', `Nạp 250 LT → +${expGain} EXP & +1 ATK/INT/VIT vĩnh viễn!`, 'system');
+        } else if (cur.gold >= 80) {
+          get().pushToast('💎 Chưa Đủ 250 LT', `Cần 250 LT để mua sức mạnh (hiện có ${cur.gold} LT). Cứu trợ chỉ cấp khi dưới 80 LT.`, 'warn');
+          return;
         } else {
           get().updateCharacter((c) => ({
             ...c,
-            gold: c.gold + 180,
+            gold: c.gold + 65,
             systemState: { ...c.systemState, cheatCooldownUntil: cdEnd },
           }));
-          get().pushToast('💸 IN TIỀN CỨU TRỢ!', 'Túi dưới 120 LT → Hệ Thống in ngay +180 Linh Thạch!', 'system');
+          get().pushToast('💸 CỨU TRỢ KHẨN CẤP!', 'Túi dưới 80 LT → Hệ Thống cấp +65 Linh Thạch sinh tồn.', 'system');
         }
         break;
       }
@@ -3298,7 +3338,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         get().addItemToInventory(createStaticItem('pot_hp_small', 1));
         const keys: StatKey[] = ['atk', 'def', 'int', 'vit', 'luk'];
         const st = keys[Math.floor(Math.random() * keys.length)];
-        const goldGift = 110 + cur.level * 15;
+        const goldGift = 35 + cur.level * 5;
         get().updateCharacter((c) => ({
           ...c,
           gold: c.gold + goldGift,
@@ -3754,7 +3794,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const nextRank = computeAdventurerRank(nextPoints);
     const rankedUp = nextRank !== cur.adventurer.rank;
 
-    get().grantGold(qDef.rewardGold, `Thưởng NV ${qDef.title}`);
+    const questGold = get().grantGold(scaleStrictGoldReward(qDef.rewardGold, 'quest'), `Thưởng NV ${qDef.title}`);
     for (const rw of qDef.rewardItemIds ?? []) {
       get().addItemToInventory(createStaticItem(rw.id, rw.qty));
     }
@@ -3794,7 +3834,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     sfx.playLevelUp();
     get().pushToast(
       rankedUp ? `🎖️ THĂNG HẠNG MẠO HIỂM GIẢ [${nextRank}]!` : `🏆 Trả Nhiệm Vụ Thành Công!`,
-      `+${qDef.rewardGold} LT, +${qDef.rewardExp} EXP, +${qDef.rewardAdvPoints} Thành Tích!`,
+      `+${questGold} LT, +${qDef.rewardExp} EXP, +${qDef.rewardAdvPoints} Thành Tích!`,
       'loot'
     );
   },
@@ -3934,7 +3974,25 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().pushToast('Không thể Hồi Thành', 'Đang trong Đấu Trường PvP!', 'warn');
       return;
     }
-    get().travelToZone('hub');
+    const cur = get().character;
+    if (!cur) return;
+    if (cur.currentZone === 'hub') return;
+    const fee = ECONOMY_CONFIG.RECALL_FEE;
+    if (!get().adminGodMode) {
+      if (cur.gold >= fee) {
+        if (!get().spendGold(fee, 'Hồi Thành [X]')) return;
+      } else {
+        get().updateCharacter((c) => ({
+          ...c,
+          gold: 0,
+          survival: c.survival
+            ? { ...c.survival, hunger: Math.max(0, c.survival.hunger - 15), thirst: Math.max(0, c.survival.thirst - 15) }
+            : c.survival,
+        }));
+        get().pushToast('⚠️ Hồi Thành Khẩn Cấp', `Không đủ ${fee} LT — hao kiệt thể lực (-15 No, -15 Khát).`, 'warn');
+      }
+    }
+    get().travelToZone('hub', undefined, { fromPortal: true, free: true });
   },
 
   startCaravanMission: (tier, targetZone, targetName, targetX, targetY) => {
@@ -3993,7 +4051,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const car = get().caravan;
     if (!car?.active) return;
     set({ caravan: null });
-    get().grantGold(car.rewardGold, `Hoàn thành Áp Tiêu Cấp ${car.tier}`);
+    get().grantGold(scaleStrictGoldReward(car.rewardGold, 'quest'), `Hoàn thành Áp Tiêu Cấp ${car.tier}`);
     get().updateCharacter((c) => {
       if (!c.adventurer) return c;
       const pts = (c.adventurer.points ?? 0) + car.rewardAdvPoints;
@@ -4133,7 +4191,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const tut = cur.tutorial ?? createInitialTutorialState();
     if (!tut.completedIds.includes(stepId) || tut.claimedIds.includes(stepId)) return;
 
-    get().grantGold(q.rewardGold, `Thưởng Tân Thủ: ${q.title}`);
+    get().grantGold(scaleStrictGoldReward(q.rewardGold, 'quest'), `Thưởng Tân Thủ: ${q.title}`);
     if (q.rewardItemId) {
       get().addItemToInventory(createStaticItem(q.rewardItemId, 1));
     }
@@ -4211,7 +4269,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const hs = cur.hiddenQuests ?? createInitialHiddenQuestState();
     if (!hs.discoveredIds.includes(hqId) || hs.claimedIds.includes(hqId)) return;
 
-    get().grantGold(hq.rewardGold, `NV Ẩn: ${hq.title}`);
+    get().grantGold(scaleStrictGoldReward(hq.rewardGold, 'quest'), `NV Ẩn: ${hq.title}`);
     if (hq.rewardItemId) {
       get().addItemToInventory(createStaticItem(hq.rewardItemId, 1));
     }

@@ -2250,10 +2250,10 @@ export class GameEngine {
       for (const st of HUB_STATIONS) {
         if (st.id === 'dummy') continue;
         if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 32) {
-          if (st.id === 'portal_open_world') store.travelToZone('open_world');
-          else if (st.id === 'portal_forest') store.travelToZone('forest');
-          else if (st.id === 'portal_volcano') store.travelToZone('volcano');
-          else if (st.id === 'portal_glacier') store.travelToZone('glacier');
+          if (st.id === 'portal_open_world') store.travelToZone('open_world', undefined, { fromPortal: true });
+          else if (st.id === 'portal_forest') store.travelToZone('forest', undefined, { fromPortal: true });
+          else if (st.id === 'portal_volcano') store.travelToZone('volcano', undefined, { fromPortal: true });
+          else if (st.id === 'portal_glacier') store.travelToZone('glacier', undefined, { fromPortal: true });
           else if (st.id === 'mentor') store.openMentorModal('skills');
           else store.setActiveModal(st.id);
           return true;
@@ -2374,7 +2374,7 @@ export class GameEngine {
       for (const stl of this.layout.settlements) {
         for (const st of stl.stations) {
           if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
-            if (st.id === 'hub') store.travelToZone('hub');
+            if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
             else if (st.id === 'mentor') store.openMentorModal('skills');
             else store.setActiveModal(st.id);
             return true;
@@ -2384,7 +2384,7 @@ export class GameEngine {
     } else if (this.layout.starterZone) {
       for (const st of this.layout.starterZone.stations) {
         if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
-          if (st.id === 'hub') store.travelToZone('hub');
+          if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
           else if (st.id === 'mentor') store.openMentorModal('skills');
           else store.setActiveModal(st.id);
           return true;
@@ -2395,7 +2395,7 @@ export class GameEngine {
     if (this.layout.worldPortals) {
       for (const wp of this.layout.worldPortals) {
         if (Math.hypot(this.playerX - wp.x, this.playerY - wp.y) <= wp.radius + 34) {
-          store.travelToZone(wp.targetZone);
+          store.travelToZone(wp.targetZone, undefined, { fromPortal: true });
           return true;
         }
       }
@@ -2421,7 +2421,7 @@ export class GameEngine {
       if (this.currentZone === 'rift') {
         store.setActiveModal('rift');
       } else {
-        store.travelToZone('hub');
+        store.travelToZone('hub', undefined, { fromPortal: true });
       }
       return true;
     }
@@ -4172,7 +4172,8 @@ export class GameEngine {
         : 1;
     const hasCritCheat = (char.systemState?.cheatHundredCritCharges ?? 0) > 0;
     const cheatKillMult = hasCritCheat ? (Math.random() < 0.15 ? 50 : 10) : 1;
-    const baseGold = Math.round((gMin + Math.random() * (gMax - gMin)) * modGoldMult * cheatKillMult);
+    const rawGold = Math.round((gMin + Math.random() * (gMax - gMin)) * modGoldMult * cheatKillMult);
+    const baseGold = Math.max(1, Math.round(rawGold * 0.42));
 
     if (hasCritCheat) {
       sfx.playSystemDing();

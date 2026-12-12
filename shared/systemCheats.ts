@@ -282,7 +282,7 @@ export function getSystemCheatConfig(systemId: SystemId): SystemCheatConfig {
 
   const sleepExpBase = archetype === 'sleep_level' ? 210 : 38;
   const sleepExpPerMin = Math.round(sleepExpBase * rankMult);
-  const sleepGoldPerMin = Math.round((archetype === 'sleep_level' ? 28 : 5) * rankMult);
+  const sleepGoldPerMin = Math.max(1, Math.round((archetype === 'sleep_level' ? 12 : 2) * rankMult));
 
   const fallbackMeta: Record<
     CheatArchetype,
@@ -310,13 +310,13 @@ export function getSystemCheatConfig(systemId: SystemId): SystemCheatConfig {
     },
     money_cheat: {
       code: `CHEAT KIM TIỀN: ${sys?.name ?? 'Thần Hào Hệ Thống'}`,
-      desc: 'Biến Linh Thạch thành sức mạnh và EXP ngay lập tức — hoặc in tiền cứu trợ nếu túi rỗng!',
+      desc: 'Biến Linh Thạch thành sức mạnh và EXP — hoặc vay cứu trợ khẩn cấp khi túi cạn kiệt.',
       rules: [
-        'Mua thẳng EXP & Chỉ Số Vĩnh Viễn bằng Linh Thạch không cần đánh quái',
-        'Nếu dưới 120 LT, Hệ Thống tự in cho +180 LT xài chùa',
+        'Đổi 250 LT thành EXP & +1 Chỉ Số Vĩnh Viễn không cần đánh quái',
+        'Nếu túi dưới 80 LT, Hệ Thống cấp cứu trợ +65 LT sinh tồn',
       ],
-      btnLabel: '💎 Bơm Tiền Mua Sức Mạnh (Hoặc In Tiền)',
-      btnDesc: 'Nếu đủ 120 LT: đổi thành lượng lớn EXP + Chỉ số vĩnh viễn. Nếu nghèo: in ngay +180 LT!',
+      btnLabel: '💎 Bơm 250 LT Mua Sức Mạnh (Hoặc Cứu Trợ < 80 LT)',
+      btnDesc: 'Nếu đủ 250 LT: đổi thành EXP + Chỉ số vĩnh viễn. Nếu dưới 80 LT: nhận cứu trợ +65 LT!',
     },
     signin_cheat: {
       code: `CHEAT ĐIỂM DANH: ${sys?.name ?? 'Không Gian Hệ Thống'}`,

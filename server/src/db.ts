@@ -30,6 +30,7 @@ import { createCapturedPet, MONSTERS } from '../../shared/monsters';
 import { rollRandomTalents } from '../../shared/talents';
 import { RANK_META, toRankTier } from '../../shared/ranks';
 import { ZONES } from '../../shared/zones';
+import { ECONOMY_CONFIG } from '../../shared/economyConfig';
 
 export function buildSkillMasteryMap(unlockedSkills: string[], existing?: Record<string, SkillProgress>): Record<string, SkillProgress> {
   const map: Record<string, SkillProgress> = { ...(existing ?? {}) };
@@ -277,7 +278,7 @@ export function buildNewCharacterState(params: {
     hp: 200,
     mp: 100,
     stamina: 100,
-    gold: 80 + (originDef?.starterGoldBonus ?? 0),
+    gold: ECONOMY_CONFIG.STARTER_BASE_GOLD + (originDef?.starterGoldBonus ?? 0),
     baseStats,
     allocatedStats: createEmptyStats(0),
     permBonusStats: createEmptyStats(0),
@@ -301,15 +302,14 @@ export function buildNewCharacterState(params: {
       weapon: starterWeapon,
     },
     inventory: [
-      createStaticItem('chest_D', 2),
-      createStaticItem('mat_ngo_dao', 3),
-      createStaticItem('pot_hp_small', 5),
-      createStaticItem('pot_mp_small', 6),
-      createStaticItem('food_ration', 3),
-      createStaticItem('water_flask', 3),
-      createStaticItem('pot_detox', 2),
-      createStaticItem('mat_linh_moc', 3),
-      createStaticItem('mat_quai_hach', 2),
+      createStaticItem('mat_ngo_dao', 2),
+      createStaticItem('pot_hp_small', 2),
+      createStaticItem('pot_mp_small', 2),
+      createStaticItem('food_ration', 1),
+      createStaticItem('water_flask', 1),
+      createStaticItem('pot_detox', 1),
+      createStaticItem('mat_linh_moc', 2),
+      createStaticItem('mat_quai_hach', 1),
       createStaticItem('art_substitute_talisman', 1),
       ...(innate.fishing ? [createStaticItem('tool_fishing_rod', 1), createStaticItem('bait_worm', 5)] : []),
       ...(innate.forging ? [createStaticItem('tool_smith_hammer', 1), createStaticItem('mat_huyen_thiet', 2)] : []),

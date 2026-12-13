@@ -1,8 +1,21 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CharacterState, ItemInstance, MailboxEntry, MarketListing, PetInstance } from '../../../shared/types';
-import { getAuctionListingFee, getAuctionSellerProceeds } from '../../../shared/economyConfig';
-import { getBlackMarketState, getNpcMarketState, refreshBlackMarket, refreshNpcMarket } from '../economy';
+import { getAuctionListingFee, getAuctionSellerProceeds, getNpcBuyPrice } from '../../../shared/economyConfig';
+import { computeDerivedStats } from '../../../shared/stats';
+import { MARKET_STALL_METAS, resolveMarketStallMeta, STREET_STALL_KINDS } from '../../../shared/zones';
+import {
+  buildItemInstanceFromCatalog,
+  canInventoryFitItem,
+  findStallCatalogItem,
+  getBlackMarketState,
+  getNpcMarketState,
+  getStallCatalog,
+  MAX_INVENTORY_SLOTS,
+  MAX_PURCHASE_QUANTITY,
+  refreshBlackMarket,
+  refreshNpcMarket,
+} from '../economy';
 
 export interface MarketBroadcaster {
   broadcastMarketUpdate: () => void;
@@ -11,6 +24,263 @@ export interface MarketBroadcaster {
 
 export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcaster): Router {
   const router = Router();
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS market_idempotency (
+      key TEXT NOT NULL,
+      char_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (key, char_id, action)
+    );
+  `);
+
+  const readIdempotency = (key: string | null, charId: string, action: string): Record<string, unknown> | null => {
+    if (!key) return null;
+    const row = db
+      .prepare('SELECT response_json FROM market_idempotency WHERE key = ? AND char_id = ? AND action = ?')
+      .get(key, charId, action) as { response_json?: string } | undefined;
+    if (!row?.response_json) return null;
+    try {
+      return JSON.parse(String(row.response_json)) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  };
+
+  const writeIdempotency = (key: string | null, charId: string, action: string, payload: unknown): void => {
+    if (!key) return;
+    db.prepare(
+      `INSERT OR IGNORE INTO market_idempotency (key, char_id, action, response_json, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    ).run(key, charId, action, JSON.stringify(payload), Date.now());
+  };
+
+  const extractIdempotencyKey = (req: Request, bodyKey?: unknown): string | null => {
+    const raw =
+      typeof bodyKey === 'string'
+        ? bodyKey
+        : typeof req.headers['idempotency-key'] === 'string'
+          ? req.headers['idempotency-key']
+          : '';
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed.slice(0, 128) : null;
+  };
+
+  router.get('/stalls', (_req, res) => {
+    const stalls = [...STREET_STALL_KINDS, 'general' as const].map((kind) => ({
+      stall: MARKET_STALL_METAS[kind],
+      items: getStallCatalog(kind),
+    }));
+    res.json({
+      stalls,
+      maxInventorySlots: MAX_INVENTORY_SLOTS,
+    });
+  });
+
+  router.get('/stalls/:stallKind', (req, res) => {
+    const paramStallKind = typeof req.params.stallKind === 'string' ? req.params.stallKind : undefined;
+    const stallMeta = resolveMarketStallMeta({
+      stallKind: paramStallKind,
+      stallId: typeof req.query.stallId === 'string' ? req.query.stallId : undefined,
+    });
+    res.json({
+      stall: stallMeta,
+      items: getStallCatalog(stallMeta.stallKind),
+      maxInventorySlots: MAX_INVENTORY_SLOTS,
+    });
+  });
+
+  const handleNpcOrStallBuy = (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as {
+      charId?: string;
+      itemId?: string;
+      quantity?: number;
+      stallKind?: string;
+      stallId?: string;
+      mode?: 'fixed' | 'dynamic';
+      expectedUnitPrice?: number;
+      idempotencyKey?: string;
+    };
+
+    const charId = typeof body.charId === 'string' ? body.charId.trim() : '';
+    const itemId = typeof body.itemId === 'string' ? body.itemId.trim() : '';
+    if (!charId || !itemId) {
+      res.status(400).json({ error: 'Thiếu charId hoặc itemId.' });
+      return;
+    }
+
+    const rawQty = body.quantity ?? 1;
+    const quantity = Number(rawQty);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_PURCHASE_QUANTITY) {
+      res.status(400).json({ error: `Số lượng mua phải là số nguyên từ 1 đến ${MAX_PURCHASE_QUANTITY}.` });
+      return;
+    }
+
+    const paramStallKind = typeof req.params.stallKind === 'string' ? req.params.stallKind : undefined;
+    const stallMeta = resolveMarketStallMeta({
+      stallId: body.stallId,
+      stallKind: body.stallKind ?? paramStallKind,
+    });
+    const mode: 'fixed' | 'dynamic' =
+      stallMeta.stallKind === 'general' && body.mode === 'dynamic' ? 'dynamic' : 'fixed';
+
+    const itemDef = findStallCatalogItem(stallMeta.stallKind, itemId, mode);
+    if (!itemDef) {
+      res.status(404).json({ error: `Mặt hàng "${itemId}" không được bày bán tại ${stallMeta.label}.` });
+      return;
+    }
+
+    const idempotencyKey = extractIdempotencyKey(req, body.idempotencyKey);
+
+    try {
+      db.exec('BEGIN IMMEDIATE');
+
+      const cached = readIdempotency(idempotencyKey, charId, 'npc_buy');
+      if (cached) {
+        db.exec('COMMIT');
+        res.json({ ...cached, duplicate: true });
+        return;
+      }
+
+      const charRow = db
+        .prepare('SELECT id, gold, state_json FROM characters WHERE id = ?')
+        .get(charId);
+      if (!charRow) {
+        db.exec('ROLLBACK');
+        res.status(404).json({ error: 'Không tìm thấy nhân vật.' });
+        return;
+      }
+
+      const charState = JSON.parse(String(charRow.state_json)) as CharacterState;
+      if (charState.isDead) {
+        db.exec('ROLLBACK');
+        res.status(400).json({ error: 'Nhân vật đã tử vong, không thể giao dịch.' });
+        return;
+      }
+
+      const derived = computeDerivedStats(charState);
+      const marketMult =
+        mode === 'dynamic' && stallMeta.stallKind === 'general'
+          ? (getNpcMarketState().priceMultipliers[itemDef.itemId] ?? 1)
+          : 1;
+      const unitPrice = getNpcBuyPrice(itemDef.basePrice, derived.tradeBuyMult, marketMult);
+
+      if (
+        typeof body.expectedUnitPrice === 'number' &&
+        (!Number.isFinite(body.expectedUnitPrice) || Math.round(body.expectedUnitPrice) !== unitPrice)
+      ) {
+        db.exec('ROLLBACK');
+        res.status(409).json({
+          error: `Giá "${itemDef.name}" vừa cập nhật thành ${unitPrice.toLocaleString()} LT/món. Vui lòng xác nhận lại!`,
+          currentUnitPrice: unitPrice,
+        });
+        return;
+      }
+
+      const totalPrice = unitPrice * quantity;
+      const currentInventory = Array.isArray(charState.inventory) ? charState.inventory : [];
+      const fit = canInventoryFitItem(
+        currentInventory,
+        { templateId: itemDef.itemId, category: itemDef.category },
+        quantity
+      );
+      if (!fit.ok) {
+        db.exec('ROLLBACK');
+        res.status(400).json({
+          error: fit.reason ?? 'Túi đồ không đủ chỗ trống!',
+          slotsUsed: fit.slotsUsed,
+          maxSlots: fit.maxSlots,
+        });
+        return;
+      }
+
+      const charGold = Number(charRow.gold ?? 0);
+      if (!Number.isFinite(charGold) || charGold < totalPrice) {
+        db.exec('ROLLBACK');
+        res.status(400).json({
+          error: `Không đủ Linh Thạch! Cần ${totalPrice.toLocaleString()} LT (${quantity} × ${unitPrice.toLocaleString()} LT), hiện có ${Math.max(0, charGold).toLocaleString()} LT.`,
+        });
+        return;
+      }
+
+      const newGold = charGold - totalPrice;
+      const nextInventory = [...currentInventory];
+      const addedItems: ItemInstance[] = [];
+
+      if (itemDef.category === 'equipment') {
+        for (let i = 0; i < quantity; i++) {
+          const inst = buildItemInstanceFromCatalog(itemDef, 1);
+          nextInventory.unshift(inst);
+          addedItems.push(inst);
+        }
+      } else {
+        const existingIdx = nextInventory.findIndex((it) => it.templateId === itemDef.itemId);
+        if (existingIdx >= 0) {
+          const updated = {
+            ...nextInventory[existingIdx],
+            quantity: nextInventory[existingIdx].quantity + quantity,
+          };
+          nextInventory[existingIdx] = updated;
+          addedItems.push(updated);
+        } else {
+          const inst = buildItemInstanceFromCatalog(itemDef, quantity);
+          nextInventory.unshift(inst);
+          addedItems.push(inst);
+        }
+      }
+
+      charState.gold = newGold;
+      charState.inventory = nextInventory;
+      if (charState.systemState) {
+        charState.systemState = {
+          ...charState.systemState,
+          totalGoldSpent: (charState.systemState.totalGoldSpent ?? 0) + totalPrice,
+        };
+      }
+
+      db.prepare('UPDATE characters SET gold = ?, state_json = ?, updated_at = ? WHERE id = ?').run(
+        newGold,
+        JSON.stringify(charState),
+        Date.now(),
+        charId
+      );
+
+      const responsePayload = {
+        ok: true,
+        stallId: stallMeta.stallId,
+        stallKind: stallMeta.stallKind,
+        stallLabel: stallMeta.label,
+        itemId: itemDef.itemId,
+        itemName: itemDef.name,
+        quantity,
+        unitPrice,
+        totalPrice,
+        gold: newGold,
+        remainingGold: newGold,
+        inventory: nextInventory,
+        slotsUsed: nextInventory.length,
+        maxSlots: MAX_INVENTORY_SLOTS,
+        purchasedItems: addedItems,
+        duplicate: false,
+      };
+
+      writeIdempotency(idempotencyKey, charId, 'npc_buy', responsePayload);
+      db.exec('COMMIT');
+      res.json(responsePayload);
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error
+      }
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Purchase failed' });
+    }
+  };
+
+  router.post('/npc/buy', handleNpcOrStallBuy);
+  router.post('/stalls/:stallKind/buy', handleNpcOrStallBuy);
 
   router.get('/npc', (req, res) => {
     if (req.query.refresh === '1') {
@@ -157,14 +427,24 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
   });
 
   router.post('/listings/:id/buy', (req, res) => {
-    const { buyerId } = req.body as { buyerId?: string };
+    const { buyerId, idempotencyKey: bodyKey } = req.body as { buyerId?: string; idempotencyKey?: string };
     if (!buyerId) {
       res.status(400).json({ error: 'Thiếu buyerId.' });
       return;
     }
 
+    const idempotencyKey = extractIdempotencyKey(req, bodyKey);
+    const idempAction = `listing_buy:${req.params.id}`;
+
     try {
       db.exec('BEGIN IMMEDIATE');
+
+      const cached = readIdempotency(idempotencyKey, buyerId, idempAction);
+      if (cached) {
+        db.exec('COMMIT');
+        res.json({ ...cached, duplicate: true });
+        return;
+      }
 
       const listing = db
         .prepare('SELECT * FROM market_listings WHERE id = ?')
@@ -197,6 +477,22 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
         return;
       }
 
+      const buyerState = JSON.parse(String(buyerRow.state_json)) as CharacterState;
+      const payload = JSON.parse(String(listing.payload_json));
+      if (String(listing.listing_type) === 'item') {
+        const itemPayload = payload as ItemInstance;
+        const fit = canInventoryFitItem(
+          buyerState.inventory ?? [],
+          { templateId: itemPayload.templateId, category: itemPayload.category },
+          1
+        );
+        if (!fit.ok) {
+          db.exec('ROLLBACK');
+          res.status(400).json({ error: fit.reason ?? 'Túi đồ không đủ chỗ trống!' });
+          return;
+        }
+      }
+
       const price = Number(listing.price);
       const buyerGold = Number(buyerRow.gold);
       if (buyerGold < price) {
@@ -206,7 +502,6 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
       }
 
       const newBuyerGold = buyerGold - price;
-      const buyerState = JSON.parse(String(buyerRow.state_json)) as CharacterState;
       buyerState.gold = newBuyerGold;
 
       const updateResult = db
@@ -236,19 +531,21 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
          VALUES (?, ?, ?, ?, NULL, NULL, 0, ?)`
       ).run(mailId, String(listing.seller_id), mailTitle, proceeds, Date.now());
 
-      db.exec('COMMIT');
-
-      broadcaster.broadcastMarketUpdate();
-      broadcaster.notifyMailbox(String(listing.seller_id), mailTitle);
-
-      const payload = JSON.parse(String(listing.payload_json));
-      res.json({
+      const responsePayload = {
         ok: true,
         gold: newBuyerGold,
         listingType: String(listing.listing_type),
         item: listing.listing_type === 'item' ? payload : null,
         pet: listing.listing_type === 'pet' ? payload : null,
-      });
+      };
+      writeIdempotency(idempotencyKey, buyerId, idempAction, responsePayload);
+
+      db.exec('COMMIT');
+
+      broadcaster.broadcastMarketUpdate();
+      broadcaster.notifyMailbox(String(listing.seller_id), mailTitle);
+
+      res.json(responsePayload);
     } catch (err) {
       try {
         db.exec('ROLLBACK');

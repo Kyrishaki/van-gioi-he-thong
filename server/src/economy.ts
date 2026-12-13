@@ -1,5 +1,8 @@
-import { generateRandomEquipment, SEEDS, STATIC_ITEMS } from '../../shared/items';
-import type { ItemCategory, ItemInstance } from '../../shared/types';
+import { createStaticItem, generateRandomEquipment, SEEDS, STARTER_TOOL_IDS, STATIC_ITEMS } from '../../shared/items';
+import { PASS_ITEMS } from '../../shared/races';
+import { toRankTier } from '../../shared/ranks';
+import type { Affix, EquipSlot, ItemCategory, ItemInstance, RankTier, Rarity } from '../../shared/types';
+import { MARKET_STALL_METAS, type MarketStallKind, type MarketStallMeta } from '../../shared/zones';
 
 export interface NpcMarketState {
   updatedAt: number;
@@ -235,4 +238,351 @@ export function getBlackMarketState(): BlackMarketState {
     return refreshBlackMarket();
   }
   return currentBlackMarket;
+}
+
+export const MAX_INVENTORY_SLOTS = 60;
+export const MAX_PURCHASE_QUANTITY = 99;
+
+export interface StallCatalogItem {
+  itemId: string;
+  stallKind: MarketStallKind;
+  name: string;
+  category: ItemCategory;
+  rarity: Rarity;
+  rank: RankTier;
+  icon: string;
+  color: string;
+  basePrice: number;
+  description: string;
+  slot?: EquipSlot;
+  basePower?: number;
+  affixes?: Affix[];
+  effect?: ItemInstance['effect'];
+  isStaticTemplate: boolean;
+}
+
+function fromStaticTemplate(templateId: string, stallKind: MarketStallKind): StallCatalogItem | null {
+  const def = STATIC_ITEMS[templateId];
+  if (!def) return null;
+  return {
+    itemId: def.templateId,
+    stallKind,
+    name: def.name,
+    category: def.category,
+    rarity: def.rarity,
+    rank: def.effect?.chestRank ?? toRankTier(def.rarity),
+    icon: def.icon,
+    color: def.color,
+    basePrice: def.basePrice,
+    description: def.description,
+    effect: def.effect ? { ...def.effect } : undefined,
+    isStaticTemplate: true,
+  };
+}
+
+function buildCustomCatalogItem(
+  item: Omit<StallCatalogItem, 'rank' | 'isStaticTemplate'> & { rank?: RankTier }
+): StallCatalogItem {
+  return {
+    ...item,
+    rank: item.rank ?? toRankTier(item.rarity),
+    isStaticTemplate: false,
+  };
+}
+
+function collectStaticItems(ids: readonly string[], stallKind: MarketStallKind): StallCatalogItem[] {
+  const out: StallCatalogItem[] = [];
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const entry = fromStaticTemplate(id, stallKind);
+    if (entry) out.push(entry);
+  }
+  return out;
+}
+
+const FRUIT_STALL_ITEMS: StallCatalogItem[] = collectStaticItems(
+  [
+    'crop_linh_moc_qua',
+    'crop_bo_de_qua',
+    'crop_long_viem_qua',
+    'crop_hoang_kim_qua',
+    'crop_huyet_long_qua',
+    'seed_linh_moc_thu',
+    'seed_bo_de_thu',
+    'seed_long_viem_qua',
+    'seed_hoang_kim_thu',
+    'water_flask',
+  ],
+  'fruit'
+);
+
+const FABRIC_STALL_ITEMS: StallCatalogItem[] = [
+  buildCustomCatalogItem({
+    itemId: 'fabric_dyed_silk',
+    stallKind: 'fabric',
+    name: 'Cuộn Lụa Nhuộm Thiên Thanh',
+    category: 'material',
+    rarity: 'uncommon',
+    icon: '🧵',
+    color: '#38bdf8',
+    basePrice: 34,
+    description: 'Vải lụa tơ tằm nhuộm chàm mềm mịn đặc sản Sạp Vải Nhuộm.',
+  }),
+  buildCustomCatalogItem({
+    itemId: 'fabric_brocade_gold',
+    stallKind: 'fabric',
+    name: 'Gấm Thêu Chỉ Vàng',
+    category: 'material',
+    rarity: 'rare',
+    icon: '🪡',
+    color: '#facc15',
+    basePrice: 78,
+    description: 'Gấm quý dệt kim tuyến bền chắc, dùng trao đổi hoặc làm lễ vật.',
+  }),
+  buildCustomCatalogItem({
+    itemId: 'fabric_cap_indigo',
+    stallKind: 'fabric',
+    name: 'Khăn Vấn Lụa Lam',
+    category: 'equipment',
+    rarity: 'common',
+    icon: '🧢',
+    color: '#60a5fa',
+    basePrice: 44,
+    slot: 'helm',
+    basePower: 16,
+    affixes: [{ id: 'af_int', label: '+4 INT', stat: 'int', value: 4 }],
+    description: 'Khăn lụa nhuộm lam thoáng mát, tăng nhẹ Trí Tuệ.',
+  }),
+  buildCustomCatalogItem({
+    itemId: 'fabric_robe_azure',
+    stallKind: 'fabric',
+    name: 'Thanh Vân Đạo Bào Nhuộm Chàm',
+    category: 'equipment',
+    rarity: 'uncommon',
+    icon: '👘',
+    color: '#456f98',
+    basePrice: 68,
+    slot: 'armor',
+    basePower: 24,
+    affixes: [
+      { id: 'af_def', label: '+6 DEF', stat: 'def', value: 6 },
+      { id: 'af_spd', label: '+10 Tốc Chạy', derivedKey: 'moveSpeed', value: 10 },
+    ],
+    description: 'Áo bào dệt lụa nhuộm chàm nhẹ bền, tăng Phòng Thủ & Tốc Chạy.',
+  }),
+  buildCustomCatalogItem({
+    itemId: 'fabric_boots_silk',
+    stallKind: 'fabric',
+    name: 'Hài Vải Tơ Mềm',
+    category: 'equipment',
+    rarity: 'uncommon',
+    icon: '🥾',
+    color: '#818cf8',
+    basePrice: 56,
+    slot: 'boots',
+    basePower: 20,
+    affixes: [
+      { id: 'af_agi', label: '+5 AGI', stat: 'agi', value: 5 },
+      { id: 'af_dodge', label: '+3% Né Tránh', derivedKey: 'dodgeRate', value: 0.03 },
+    ],
+    description: 'Hài vải khâu chỉ bền, bước nhẹ như gió.',
+  }),
+  buildCustomCatalogItem({
+    itemId: 'fabric_cloak_crimson',
+    stallKind: 'fabric',
+    name: 'Áo Choàng Gấm Chu Sa',
+    category: 'equipment',
+    rarity: 'rare',
+    icon: '🧣',
+    color: '#e11d48',
+    basePrice: 115,
+    slot: 'offhand',
+    basePower: 34,
+    affixes: [
+      { id: 'af_cha', label: '+6 CHA', stat: 'cha', value: 6 },
+      { id: 'af_def', label: '+8 DEF', stat: 'def', value: 8 },
+    ],
+    description: 'Áo choàng nhuộm chu sa lộng lẫy tăng Mị Lực & Phòng Thủ.',
+  }),
+  ...collectStaticItems(['art_substitute_talisman', 'art_revive_doll'], 'fabric'),
+];
+
+const HERB_STALL_ITEMS: StallCatalogItem[] = collectStaticItems(
+  [
+    'mat_thao_duoc',
+    'mat_doc_thao',
+    'crop_linh_thao',
+    'crop_huyet_sam',
+    'crop_tu_linh_hoa',
+    'crop_bang_tuyet_lien',
+    'seed_linh_thao',
+    'seed_huyet_sam',
+    'seed_tu_linh_hoa',
+    'pot_hp_small',
+    'pot_mp_small',
+    'pot_detox',
+    'pill_tu_khi',
+    'bait_herb',
+  ],
+  'herb'
+);
+
+const BAKERY_STALL_ITEMS: StallCatalogItem[] = [
+  buildCustomCatalogItem({
+    itemId: 'bakery_honey_bun',
+    stallKind: 'bakery',
+    name: 'Bánh Mật Thảo Nóng',
+    category: 'dish',
+    rarity: 'common',
+    icon: '🥐',
+    color: '#f59e0b',
+    basePrice: 28,
+    description: 'Bánh nướng mới ra lò thơm mật thảo, hồi +45 No & +60 HP.',
+    effect: { restoreHunger: 45, healHp: 60 },
+  }),
+  buildCustomCatalogItem({
+    itemId: 'bakery_lotus_cake',
+    stallKind: 'bakery',
+    name: 'Bánh Sen Ngàn Lớp',
+    category: 'dish',
+    rarity: 'uncommon',
+    icon: '🥮',
+    color: '#fbbf24',
+    basePrice: 52,
+    description: 'Bánh nhân hạt sen thanh ngọt, hồi +65 No, +110 HP & +60 MP.',
+    effect: { restoreHunger: 65, healHp: 110, healMp: 60 },
+  }),
+  ...collectStaticItems(
+    [
+      'food_ration',
+      'water_flask',
+      'dish_thit_nuong',
+      'dish_ca_nuong_linh',
+      'dish_tra_bang',
+      'dish_canh_sam',
+      'pill_tich_coc',
+    ],
+    'bakery'
+  ),
+];
+
+export const STALL_CATALOGS: Record<Exclude<MarketStallKind, 'general'>, StallCatalogItem[]> = {
+  fruit: FRUIT_STALL_ITEMS,
+  fabric: FABRIC_STALL_ITEMS,
+  herb: HERB_STALL_ITEMS,
+  bakery: BAKERY_STALL_ITEMS,
+};
+
+export const GENERAL_FIXED_ITEM_IDS: string[] = [
+  ...STARTER_TOOL_IDS,
+  'orb_basic',
+  'pot_hp_small',
+  'pot_mp_small',
+  'pot_hp_medium',
+  'pot_mp_medium',
+  'pot_detox',
+  'food_ration',
+  'water_flask',
+  'orb_rare',
+  'bait_worm',
+  'bait_herb',
+  'bait_meat',
+  ...SEEDS.map((s) => s.id),
+  ...PASS_ITEMS.map((p) => p.id),
+];
+
+export function getStallMeta(stallKind: MarketStallKind): MarketStallMeta {
+  return MARKET_STALL_METAS[stallKind] ?? MARKET_STALL_METAS.general;
+}
+
+export function getStallCatalog(stallKind: MarketStallKind): StallCatalogItem[] {
+  if (stallKind !== 'general') {
+    return STALL_CATALOGS[stallKind] ?? [];
+  }
+  return collectStaticItems(GENERAL_FIXED_ITEM_IDS, 'general');
+}
+
+export function findStallCatalogItem(
+  stallKind: MarketStallKind,
+  itemId: string,
+  mode: 'fixed' | 'dynamic' = 'fixed'
+): StallCatalogItem | null {
+  if (stallKind !== 'general') {
+    return STALL_CATALOGS[stallKind]?.find((it) => it.itemId === itemId) ?? null;
+  }
+
+  if (mode === 'dynamic') {
+    const npc = getNpcMarketState();
+    if (!npc.featuredTemplateIds.includes(itemId)) {
+      return null;
+    }
+    return fromStaticTemplate(itemId, 'general');
+  }
+
+  const fixedMatch = getStallCatalog('general').find((it) => it.itemId === itemId);
+  if (fixedMatch) return fixedMatch;
+
+  for (const kind of Object.keys(STALL_CATALOGS) as Array<Exclude<MarketStallKind, 'general'>>) {
+    const stallMatch = STALL_CATALOGS[kind].find((it) => it.itemId === itemId);
+    if (stallMatch) return stallMatch;
+  }
+
+  const fallbackStatic = fromStaticTemplate(itemId, 'general');
+  if (fallbackStatic && fallbackStatic.category !== 'map') {
+    return fallbackStatic;
+  }
+  return null;
+}
+
+export function buildItemInstanceFromCatalog(def: StallCatalogItem, quantity = 1): ItemInstance {
+  const safeQty = Math.max(1, Math.min(MAX_PURCHASE_QUANTITY, Math.floor(quantity)));
+  if (def.isStaticTemplate && STATIC_ITEMS[def.itemId]) {
+    return createStaticItem(def.itemId, safeQty);
+  }
+  return {
+    uid: `itm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    templateId: def.itemId,
+    name: def.name,
+    category: def.category,
+    rarity: def.rarity,
+    rank: def.rank,
+    quantity: safeQty,
+    slot: def.slot,
+    basePower: def.basePower,
+    affixes: def.affixes ? def.affixes.map((a) => ({ ...a })) : undefined,
+    icon: def.icon,
+    color: def.color,
+    basePrice: def.basePrice,
+    description: def.description,
+    effect: def.effect ? { ...def.effect } : undefined,
+  };
+}
+
+export function canInventoryFitItem(
+  inventory: ItemInstance[],
+  item: Pick<ItemInstance, 'templateId' | 'category'>,
+  quantity = 1,
+  maxSlots = MAX_INVENTORY_SLOTS
+): { ok: boolean; slotsUsed: number; slotsNeeded: number; maxSlots: number; reason?: string } {
+  const safeQty = Math.max(1, Math.floor(quantity));
+  const slotsUsed = Array.isArray(inventory) ? inventory.length : 0;
+  let slotsNeeded = 0;
+  if (item.category === 'equipment') {
+    slotsNeeded = safeQty;
+  } else {
+    const hasExistingStack = Array.isArray(inventory) && inventory.some((i) => i.templateId === item.templateId);
+    slotsNeeded = hasExistingStack ? 0 : 1;
+  }
+  const ok = slotsUsed + slotsNeeded <= maxSlots;
+  return {
+    ok,
+    slotsUsed,
+    slotsNeeded,
+    maxSlots,
+    reason: ok
+      ? undefined
+      : `Túi đồ không đủ chỗ (${slotsUsed}/${maxSlots} ô, cần thêm ${slotsNeeded} ô trống)! Hãy bán hoặc dọn bớt đồ trước khi mua.`,
+  };
 }

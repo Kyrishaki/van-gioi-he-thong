@@ -22,8 +22,116 @@ export interface ZoneDef {
   description: string;
 }
 
+export type MarketStallKind = 'fruit' | 'fabric' | 'herb' | 'bakery' | 'general';
+
+export type MarketStallId =
+  | 'stall_fruit'
+  | 'stall_fabric'
+  | 'stall_herb'
+  | 'stall_bakery'
+  | 'general';
+
+export interface MarketStallMeta {
+  stallIndex: number | null;
+  stallId: MarketStallId;
+  stallKind: MarketStallKind;
+  label: string;
+  subtitle: string;
+  icon: string;
+  color: string;
+}
+
+export const MARKET_STALL_METAS: Record<MarketStallKind, MarketStallMeta> = {
+  fruit: {
+    stallIndex: 0,
+    stallId: 'stall_fruit',
+    stallKind: 'fruit',
+    label: 'Sạp trái cây',
+    subtitle: 'Trái cây linh khí, nông sản & hạt giống cổ thụ',
+    icon: '🍎',
+    color: '#cf5938',
+  },
+  fabric: {
+    stallIndex: 1,
+    stallId: 'stall_fabric',
+    stallKind: 'fabric',
+    label: 'Sạp vải nhuộm',
+    subtitle: 'Vải lụa nhuộm màu, y phục & bảo vật dệt may',
+    icon: '🧵',
+    color: '#456f98',
+  },
+  herb: {
+    stallIndex: 2,
+    stallId: 'stall_herb',
+    stallKind: 'herb',
+    label: 'Sạp thảo mộc',
+    subtitle: 'Linh thảo, dược liệu, đan dược & hạt giống thảo mộc',
+    icon: '🌿',
+    color: '#498564',
+  },
+  bakery: {
+    stallIndex: 3,
+    stallId: 'stall_bakery',
+    stallKind: 'bakery',
+    label: 'Lò bánh',
+    subtitle: 'Bánh nướng nóng, lương khô & mỹ thực bồi bổ',
+    icon: '🥖',
+    color: '#c58a42',
+  },
+  general: {
+    stallIndex: null,
+    stallId: 'general',
+    stallKind: 'general',
+    label: 'Thương Hội Vạn Giới',
+    subtitle: 'Chợ Tổng Hợp — Đầy đủ công cụ, bản đồ, lệnh bài, chợ đen & đấu giá',
+    icon: '🏪',
+    color: '#facc15',
+  },
+};
+
+export const STREET_STALL_KINDS: readonly Exclude<MarketStallKind, 'general'>[] = [
+  'fruit',
+  'fabric',
+  'herb',
+  'bakery',
+] as const;
+
+export function resolveMarketStallMeta(input?: {
+  stallId?: string | null;
+  stallKind?: string | null;
+  stall?: number | null;
+  label?: string | null;
+}): MarketStallMeta {
+  if (input) {
+    if (input.stallKind && input.stallKind in MARKET_STALL_METAS) {
+      return MARKET_STALL_METAS[input.stallKind as MarketStallKind];
+    }
+    if (input.stallId) {
+      const byId = Object.values(MARKET_STALL_METAS).find((m) => m.stallId === input.stallId);
+      if (byId) return byId;
+      const cleanId = input.stallId.replace(/^stall_/, '');
+      if (cleanId in MARKET_STALL_METAS) {
+        return MARKET_STALL_METAS[cleanId as MarketStallKind];
+      }
+    }
+    if (typeof input.stall === 'number' && input.stall >= 0 && input.stall < STREET_STALL_KINDS.length) {
+      return MARKET_STALL_METAS[STREET_STALL_KINDS[input.stall]];
+    }
+    if (input.label) {
+      const norm = input.label.trim().toLowerCase();
+      if (norm.includes('trái cây') || norm.includes('trai cay')) return MARKET_STALL_METAS.fruit;
+      if (norm.includes('vải') || norm.includes('nhuộm') || norm.includes('vai')) return MARKET_STALL_METAS.fabric;
+      if (norm.includes('thảo mộc') || norm.includes('thao moc')) return MARKET_STALL_METAS.herb;
+      if (norm.includes('bánh') || norm.includes('banh')) return MARKET_STALL_METAS.bakery;
+    }
+  }
+  return MARKET_STALL_METAS.general;
+}
+
 export interface HubStation {
   stall?: number;
+  stallId?: MarketStallId;
+  stallKind?: MarketStallKind;
   id:
     | 'market'
     | 'craft'
@@ -533,15 +641,17 @@ export function computeDistanceThreat(
 export function streetMarkets(x:number, y:number, tier:'hub'|'capital'|'town'|'outpost') {
   const offsets = tier==='hub' ? [-392,-298,-160,160,298,392] :
     tier==='capital' ? [-362,-264,-166,166,264,362] : tier==='town' ? [-230,-138,138,230] : [-179,179];
-  const names=['Sạp trái cây','Sạp vải nhuộm','Sạp thảo mộc','Lò bánh'];
   const rng=rollFor('market',x,y,tier);
   const order=shuffle(rng,[0,1,2,3]);
   return offsets.map((dx,index) => {
     const i=order[index%4];
+    const kind = STREET_STALL_KINDS[i];
+    const meta = MARKET_STALL_METAS[kind];
     return {
-      id:'market' as const, stall:i, x:x+dx, y:y-(tier==='outpost'?48:68), radius:34,
-      label:names[i], subLabel:'Mua bán tại chợ [F]', icon:['🍎','🧵','🌿','🥖'][i],
-      color:['#cf5938','#456f98','#498564','#c58a42'][i],
+      id:'market' as const, stall:i, stallId:meta.stallId, stallKind:meta.stallKind,
+      x:x+dx, y:y-(tier==='outpost'?48:68), radius:34,
+      label:meta.label, subLabel:'Mua bán tại chợ [F]', icon:meta.icon,
+      color:meta.color,
     };
   });
 }
@@ -562,6 +672,8 @@ export const HUB_STATIONS: HubStation[] = [
   })),
   {
     id: 'market',
+    stallId: 'general',
+    stallKind: 'general',
     label: 'Thương Hội Vạn Giới',
     subLabel: 'Mua Bán NPC & Chợ Online [M]',
     x: 1520,

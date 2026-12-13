@@ -233,3 +233,50 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
+.realm-login {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  height: 100dvh;
+  overflow: hidden auto;
+  background: #071725;
+  padding: 28px 7vw;
+}
+.moon-gate {
+  position: fixed;
+  z-index: -1;
+  width: max(100vw, 160dvh);
+  max-width: none;
+  left: 30%;
+  top: 38%;
+  transform: translate(-30%, -38%);
+  pointer-events: none;
+}
+.realm-login .sys-panel {
+  margin: auto 0 auto auto;
+  color: #fff1d6;
+  background: linear-gradient(145deg, #112b3bf5, #071320fa);
+  border-color: #edc47b80;
+  box-shadow: 0 22px 68px #02091688, inset 0 0 0 5px #0b1c29, inset 0 0 0 6px #ebb96526;
+}
+.realm-login h1 {
+  font: 600 clamp(24px, 3vw, 34px) 'Times New Roman', serif;
+  color: #ffe1a3;
+  text-align: center;
+}
+.realm-login p { text-align: center; font-size: 12px; }
+.realm-login :is(p, label, .lg-btn-ghost, .lg-segmented button) { color: #bfd0d5; }
+.realm-login :is(.lg-input, .lg-segmented) { background: #071622; border-color: #93bfcd40; }
+.realm-login .lg-btn-ghost { background: transparent; }
+.realm-login .lg-segmented .lg-btn-primary { background: #204354; color: #ffde9e; border-color: #eac57966; box-shadow: none; }
+.realm-login button:hover:not(:disabled) { filter: brightness(1.14); }
+.realm-login [type=submit] { background: linear-gradient(#ffe2a0, #dfaa58); font-weight: 700; }
+@media (max-width: 960px) {
+  .realm-login { padding: min(31dvh, 260px) 16px 22px; }
+  .realm-login .sys-panel { margin: 0 auto auto; }
+  .moon-gate { left: min(50%, max(30vw, min(27dvh, 228px))); top: min(16dvh, 132px); width: max(100vw, min(90dvh, 760px)); }
+}
+@media (max-height: 520px) {
+  .realm-login { padding-block: 14px; }
+}

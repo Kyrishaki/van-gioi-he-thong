@@ -1,3 +1,4 @@
+import { districtDoors } from './CityPlan';
 import type {
   RankTier,
   RealmId,
@@ -7,7 +8,7 @@ import type {
   ZoneId,
 } from '../../../shared/types';
 import { getRealmForZone, REALMS, TERRAIN_META } from '../../../shared/realms';
-import { computeDistanceThreat, STARTER_SAFE_RADIUS, ZONES } from '../../../shared/zones';
+import { computeDistanceThreat, HUB_STATIONS, STARTER_SAFE_RADIUS, ZONES } from '../../../shared/zones';
 
 export interface ObstacleRect {
   x: number;
@@ -52,7 +53,7 @@ export interface WorldPortal {
 }
 
 export interface StarterStation {
-  id: 'market' | 'craft' | 'farm' | 'fishing' | 'rift' | 'hub' | 'guild' | 'faction' | 'mentor';
+  id: 'market' | 'craft' | 'farm' | 'fishing' | 'rift' | 'hub' | 'guild' | 'faction' | 'mentor' | 'home' | 'inn';
   label: string;
   icon: string;
   color: string;
@@ -112,7 +113,30 @@ export interface StarterZoneInfo {
   stations: StarterStation[];
 }
 
+export interface TownPet {
+  kind: 'cat' | 'dog';
+  name: string;
+  x: number;
+  y: number;
+  happyUntil: number;
+}
+
+function townPets(stations: Array<{ id: string; x: number; y: number }>): TownPet[] {
+  return stations.filter(st => st.id === 'inn').flatMap(st => [
+    { kind: 'cat' as const, name: 'Mướp', x: st.x - 64, y: st.y + 112, happyUntil: 0 },
+    { kind: 'dog' as const, name: 'Đốm', x: st.x + 42, y: st.y + 118, happyUntil: 0 },
+  ]);
+}
+
+export function petPosition(pet: TownPet, now: number) {
+  const t = now * 0.00068 + pet.x;
+  const phase = t + 0.95 * Math.sin(t);
+  return { x: pet.x + 28 * Math.sin(phase), y: pet.y + 14 * Math.cos(phase),
+    yaw: Math.atan2(28 * Math.cos(phase), -14 * Math.sin(phase)), stride: 0.5 + Math.cos(t) * 0.48 };
+}
+
 export interface ZoneLayout {
+  pets?: TownPet[];
   zone: ZoneId;
   realm: RealmId;
   width: number;
@@ -127,6 +151,8 @@ export interface ZoneLayout {
   roads?: WorldRoad[];
   signposts?: RoadSignpost[];
   resourceNodes?: WildResourceNode[];
+  homes?: Array<{ x: number; y: number }>;
+  huntingSpots?: Array<{ x: number; y: number; boss: boolean }>;
   worldPortals?: WorldPortal[];
   exitPortal?: { x: number; y: number; radius: number; label: string };
 }
@@ -308,13 +334,15 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       realm,
       width: def.width,
       height: def.height,
-      spawnX: 1500,
-      spawnY: 1100,
+      pets: townPets(HUB_STATIONS),
+      homes: districtDoors(def.width / 2, def.height / 2, 2200, HUB_STATIONS, true),
+      spawnX: def.width / 2,
+      spawnY: def.height / 2,
       biomePatches: [
         {
-          x: 1500,
-          y: 1840,
-          radius: 265,
+          x: def.width / 2,
+          y: 3680,
+          radius: 394,
           color: 'rgba(14, 165, 233, 0.34)',
           strokeColor: '#38bdf8',
           label: '🌊 Hồ Vạn Giới (Câu Cá [N])',
@@ -322,9 +350,9 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
         },
       ],
       obstacles: [
-        { x: 1320, y: 785, w: 360, h: 24, color: '#475569' },
-        { x: 1080, y: 260, w: 56, h: 56, color: '#334155' },
-        { x: 1860, y: 260, w: 56, h: 56, color: '#334155' },
+        { x: 2820, y: 1570, w: 360, h: 24, color: '#475569' },
+        { x: 2160, y: 520, w: 56, h: 56, color: '#334155' },
+        { x: 3720, y: 520, w: 56, h: 56, color: '#334155' },
       ],
       shrines: [],
     };
@@ -391,7 +419,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
     const capitalStationDefs: Array<Omit<StarterStation, 'x' | 'y' | 'radius'>> = [
       { id: 'market', label: 'Chợ & Bản Đồ [F]', icon: '🏪', color: '#facc15' },
       { id: 'craft', label: 'Dược & Rèn [F]', icon: '⚗️', color: '#fb923c' },
-      { id: 'farm', label: 'Ruộng [F]', icon: '🌾', color: '#4ade80' },
+      { id: 'farm', label: 'Ruộng lúa [F]', icon: '🌾', color: '#4ade80' },
       { id: 'rift', label: 'Thế Giới [F]', icon: '🌍', color: '#c084fc' },
       { id: 'guild', label: 'Công Hội [F]', icon: '📜', color: '#34d399' },
       { id: 'faction', label: 'Bang & Thành [F]', icon: '🏰', color: '#a855f7' },
@@ -403,9 +431,9 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       const angle = -Math.PI * 0.85 + idx * ((Math.PI * 2) / capitalStationDefs.length);
       return {
         ...st,
-        x: Math.round(sx + Math.cos(angle) * 380),
-        y: Math.round(sy + Math.sin(angle) * 380),
-        radius: 46,
+        x: Math.round(sx + Math.cos(angle) * 660),
+        y: Math.round(sy + Math.sin(angle) * 660),
+        radius: st.id === 'farm' ? 86 : 60,
       };
     });
 
@@ -441,27 +469,27 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       angle: number;
       distRatio: number;
     }> = [
-      { tier: 'town', name: realmDef.settlementNames.towns[0], radius: 480, angle: -Math.PI * 0.72 + (rng() - 0.5) * 0.35, distRatio: 0.34 },
-      { tier: 'town', name: realmDef.settlementNames.towns[1], radius: 480, angle: Math.PI * 0.25 + (rng() - 0.5) * 0.35, distRatio: 0.36 },
-      { tier: 'outpost', name: realmDef.settlementNames.outposts[0], radius: 310, angle: -Math.PI * 0.15 + (rng() - 0.5) * 0.35, distRatio: 0.62 },
-      { tier: 'outpost', name: realmDef.settlementNames.outposts[1], radius: 310, angle: Math.PI * 0.82 + (rng() - 0.5) * 0.35, distRatio: 0.64 },
+      { tier: 'town', name: realmDef.settlementNames.towns[0], radius: 960, angle: -Math.PI * 0.72 + (rng() - 0.5) * 0.35, distRatio: 0.34 },
+      { tier: 'town', name: realmDef.settlementNames.towns[1], radius: 960, angle: Math.PI * 0.25 + (rng() - 0.5) * 0.35, distRatio: 0.36 },
+      { tier: 'outpost', name: realmDef.settlementNames.outposts[0], radius: 620, angle: -Math.PI * 0.15 + (rng() - 0.5) * 0.35, distRatio: 0.62 },
+      { tier: 'outpost', name: realmDef.settlementNames.outposts[1], radius: 620, angle: Math.PI * 0.82 + (rng() - 0.5) * 0.35, distRatio: 0.64 },
     ];
 
     townSpecs.forEach((sp, i) => {
       const d = maxCornerDist * sp.distRatio;
-      const tx = Math.round(Math.max(620, Math.min(def.width - 620, sx + Math.cos(sp.angle) * d)));
-      const ty = Math.round(Math.max(580, Math.min(def.height - 580, sy + Math.sin(sp.angle) * d)));
+      const tx = Math.round(Math.max(1100, Math.min(def.width - 1100, sx + Math.cos(sp.angle) * d)));
+      const ty = Math.round(Math.max(1100, Math.min(def.height - 1100, sy + Math.sin(sp.angle) * d)));
       const stations: StarterStation[] =
         sp.tier === 'town'
           ? [
-              { id: 'market', label: 'Chợ & Bản Đồ [F]', icon: '🏪', color: '#facc15', x: tx - 185, y: ty - 55, radius: 44 },
-              { id: 'craft', label: 'Lò Dược & Rèn [F]', icon: '⚗️', color: '#fb923c', x: tx + 185, y: ty - 55, radius: 44 },
-              { id: 'mentor', label: 'Sư Phụ Võ Đạo [F]', icon: '🧙', color: '#38bdf8', x: tx, y: ty - 170, radius: 44 },
-              { id: 'rift', label: 'Dịch Chuyển [F]', icon: '🌍', color: '#c084fc', x: tx, y: ty + 175, radius: 44 },
+              { id: 'market', label: 'Chợ & Bản Đồ [F]', icon: '🏪', color: '#facc15', x: tx - 350, y: ty - 55, radius: 44 },
+              { id: 'craft', label: 'Lò Dược & Rèn [F]', icon: '⚗️', color: '#fb923c', x: tx + 350, y: ty - 55, radius: 44 },
+              { id: 'mentor', label: 'Sư Phụ Võ Đạo [F]', icon: '🧙', color: '#38bdf8', x: tx, y: ty - 340, radius: 44 },
+              { id: 'rift', label: 'Dịch Chuyển [F]', icon: '🌍', color: '#c084fc', x: tx, y: ty + 350, radius: 44 },
             ]
           : [
               { id: 'market', label: 'Tiếp Tế [F]', icon: '🏕️', color: '#facc15', x: tx - 120, y: ty + 55, radius: 40 },
-              { id: 'craft', label: 'Nấu Dược [F]', icon: '🔥', color: '#fb923c', x: tx + 120, y: ty + 55, radius: 40 },
+              { id: 'craft', label: 'Lò rèn & dược [F]', icon: '🔥', color: '#fb923c', x: tx + 120, y: ty + 55, radius: 40 },
             ];
 
       settlements.push({
@@ -478,6 +506,31 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
         stations,
       });
     });
+
+    for (const city of settlements) {
+      city.stations.push({
+        id: 'inn', label: 'Quán Bếp Hồng [F]', icon: '🍲', color: '#f4b461',
+        x: city.x + (city.tier === 'outpost' ? 0 : 216),
+        y: city.y + (city.tier === 'outpost' ? 256 : 174), radius: 94,
+      });
+      if (city.tier !== 'capital') {
+        city.stations.push({
+          id: 'farm', label: 'Ruộng lúa [F]', icon: '🌾', color: '#a3e635',
+          x: city.x - 205, y: city.y - 210, radius: 86,
+        });
+      }
+      const count = city.tier === 'capital' ? 24 : city.tier === 'town' ? 16 : 8;
+      for (let i = 0; i < count; i++) {
+        const angle = (i + 0.5) * Math.PI * 2 / count;
+        const x = Math.round(city.x + Math.cos(angle) * city.radius * 0.76);
+        const y = Math.round(city.y + Math.sin(angle) * city.radius * 0.76);
+        if (Math.min(Math.abs(x - city.x), Math.abs(y - city.y)) < 126) continue;
+        city.stations.push({
+          id: 'home', label: 'Nhà dân ' + (i + 1) + ' [F]', icon: '🏠', color: '#fcd99c',
+          x, y, radius: 85,
+        });
+      }
+    }
 
     // World Portals to neighboring zones near outer edges
     const neighbors = def.neighbors ?? [];
@@ -513,13 +566,26 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       width: number,
       idx: number
     ) => {
-      const pts = buildCurvedRoad(ax, ay, bx, by, rng);
+      // Align the last stretch with a gate, even for diagonal routes.
+      const approach = (x: number, y: number, dx: number, dy: number) => {
+        const city = settlements.find(st => st.x === x && st.y === y);
+        if (!city || city.tier === 'outpost') return { x, y };
+        const offset = Math.min(city.radius + 130, Math.hypot(dx, dy) * 0.44);
+        return Math.abs(dx) > Math.abs(dy)
+          ? { x: x + Math.sign(dx) * offset, y }
+          : { x, y: y + Math.sign(dy) * offset };
+      };
+      const a = approach(ax, ay, bx - ax, by - ay);
+      const b = approach(bx, by, ax - bx, ay - by);
+      const pts = buildCurvedRoad(a.x, a.y, b.x, b.y, rng);
+      if (a.x !== ax || a.y !== ay) pts.unshift({ x: ax, y: ay });
+      if (b.x !== bx || b.y !== by) pts.push({ x: bx, y: by });
       roads.push({
         id: `road_${idx}`,
         fromName: aName,
         toName: bName,
         points: pts,
-        width,
+        width: width * 1.6,
         color: realmDef.roadColor,
         borderColor: realmDef.roadBorder,
       });
@@ -543,6 +609,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
     addRoadWithSigns(town1.x, town1.y, town1.name, out1.x, out1.y, out1.name, 48, 2);
     addRoadWithSigns(town2.x, town2.y, town2.name, out2.x, out2.y, out2.name, 48, 3);
     addRoadWithSigns(cap.x, cap.y, cap.name, out1.x, out1.y, out1.name, 44, 4);
+    addRoadWithSigns(cap.x, cap.y, cap.name, out2.x, out2.y, out2.name, 44, 5);
 
     // Connect nearest settlement to each World Portal
     worldPortals.forEach((wp, idx) => {
@@ -594,18 +661,19 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       });
     }
 
-    const patchCount = zone === 'open_world' ? 42 : 34;
+    const patchCount = zone === 'open_world' ? 84 : 68;
     for (let i = 0; i < patchCount; i++) {
       const px = Math.round(380 + rng() * (def.width - 760));
       const py = Math.round(340 + rng() * (def.height - 680));
-      if (settlements.some((st) => Math.hypot(px - st.x, py - st.y) < st.radius + 140)) continue;
+      const patchRadius = 480 + rng() * 440;
+      if (settlements.some((st) => Math.hypot(px - st.x, py - st.y) < st.radius + patchRadius)) continue;
 
       const terrain = pool[i % pool.length];
       const meta = TERRAIN_META[terrain];
       biomePatches.push({
         x: px,
         y: py,
-        radius: 340 + rng() * 320,
+        radius: patchRadius,
         color: meta.color,
         strokeColor: meta.stroke,
         label: `${meta.icon} ${meta.label}`,
@@ -616,7 +684,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
 
     // Wild Resource Nodes (Herbs, Fresh Spring Water, Ores) for survival & alchemy
     const resourceNodes: WildResourceNode[] = [];
-    const nodeCount = 34;
+    const nodeCount = 136;
     for (let i = 0; i < nodeCount; i++) {
       const rx = Math.round(320 + rng() * (def.width - 640));
       const ry = Math.round(300 + rng() * (def.height - 600));
@@ -651,7 +719,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
     // Obstacles (kept clear of settlements & roads!)
     const obstacles: ObstacleRect[] = [];
     const obsColor = OBSTACLE_COLOR_BY_ZONE[zone] ?? '#1e293b';
-    const obstacleCount = 72;
+    const obstacleCount = 216;
     const tempRoadLayout: ZoneLayout = {
       zone,
       realm,
@@ -680,7 +748,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
     // Map Shrines & Wild Treasure Chests
     const shrines: MapShrine[] = [];
     const kinds: Array<'fortune' | 'heal' | 'chest'> = ['fortune', 'heal', 'chest'];
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 72; i++) {
       const kind = kinds[i % kinds.length];
       let x = Math.round(350 + rng() * (def.width - 700));
       let y = Math.round(340 + rng() * (def.height - 680));
@@ -709,6 +777,31 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       });
     }
 
+    // Stable packs in the wilderness. Only nearby packs are materialized by GameEngine.
+    const huntingSpots: NonNullable<ZoneLayout['huntingSpots']> = [];
+    for (let row = 800; row < def.height - 400; row += 1500) {
+      for (let col = 800; col < def.width - 400; col += 1500) {
+        const cx = col + (rng() - 0.5) * 420;
+        const cy = row + (rng() - 0.5) * 420;
+        const count = 2 + Math.floor(rng() * 3);
+        for (let i = 0; i < count; i++) {
+          const angle = i * Math.PI * 2 / count;
+          const x = Math.round(cx + Math.cos(angle) * 105);
+          const y = Math.round(cy + Math.sin(angle) * 105);
+          if (settlements.some(c => Math.hypot(x - c.x, y - c.y) < c.radius + 1100)) continue;
+          if (obstacles.some(o => x > o.x - 70 && x < o.x + o.w + 70 && y > o.y - 70 && y < o.y + o.h + 70)) continue;
+          if (isPointOnRoad(tempRoadLayout, x, y)) continue;
+          huntingSpots.push({ x, y, boss: false });
+        }
+      }
+    }
+    // One distant leader per quadrant.
+    for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+      const candidates = huntingSpots.filter(p => (p.x - sx) * dx > 0 && (p.y - sy) * dy > 0);
+      candidates.sort((a, b) => Math.hypot(b.x - sx, b.y - sy) - Math.hypot(a.x - sx, a.y - sy));
+      if (candidates.length) candidates[Math.floor(candidates.length * 0.12)].boss = true;
+    }
+
     return {
       zone,
       realm,
@@ -716,6 +809,10 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       height: def.height,
       spawnX: sx,
       spawnY: sy,
+      pets: townPets(settlements.flatMap(city => city.stations)),
+      homes: settlements.flatMap(city => city.tier === 'outpost' ? [] :
+        districtDoors(city.x, city.y, city.radius, city.stations)),
+      huntingSpots,
       starterZone,
       biomePatches,
       settlements,

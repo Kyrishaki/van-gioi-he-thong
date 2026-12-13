@@ -28,6 +28,7 @@ import { createStaticItem, generateRandomEquipment } from '../../shared/items';
 import { hasInnateAffinity } from '../../shared/capabilities';
 import { createCapturedPet, MONSTERS } from '../../shared/monsters';
 import { rollRandomTalents } from '../../shared/talents';
+import { ensureCalendarSurvival } from '../../shared/timeSystem';
 import { RANK_META, toRankTier } from '../../shared/ranks';
 import { ZONES } from '../../shared/zones';
 import { ECONOMY_CONFIG } from '../../shared/economyConfig';
@@ -83,13 +84,7 @@ export function hydrateCharacterState(raw: CharacterState): CharacterState {
     caughtSpecies: [],
   };
 
-  const survival = raw.survival ?? {
-    hunger: 100,
-    thirst: 100,
-    bodyTemp: 37,
-    ailments: [],
-    worldTimeMinutes: 480,
-  };
+  const survival = ensureCalendarSurvival(raw.survival);
   const profession = raw.profession ?? createInitialProfessionState();
   const story =
     raw.story ??
@@ -340,13 +335,7 @@ export function buildNewCharacterState(params: {
       totalCatches: 0,
       caughtSpecies: [],
     },
-    survival: {
-      hunger: 100,
-      thirst: 100,
-      bodyTemp: 37,
-      ailments: [],
-      worldTimeMinutes: 480,
-    },
+    survival: ensureCalendarSurvival(),
     profession: createInitialProfessionState(),
     story: generatePersonalStoryline({
       name: cleanName,

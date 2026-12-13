@@ -10,6 +10,7 @@ import type {
   ZoneId,
 } from '../../../shared/types';
 import { DANGER_RINGS, HUB_STATIONS, STARTER_SAFE_RADIUS, ZONES } from '../../../shared/zones';
+import { normalizeWorldMinutes } from '../../../shared/timeSystem';
 import type { ZoneLayout } from './ProceduralMap';
 import type { VfxSystem } from './VfxSystem';
 import {
@@ -104,6 +105,7 @@ export interface SimZoneFx {
   formationMode?: 'heal' | 'thunder' | 'void';
   ownerIsPlayer?: boolean;
   meteorCount?: number;
+  meteorTarget?: { x: number; y: number };
 }
 
 export interface SimAllyUnit {
@@ -238,6 +240,7 @@ export interface RenderSnapshot {
   relicCarrierActive?: boolean;
   questWaypoint?: { x: number; y: number; label: string; color: string } | null;
   appraisedMonsterUids?: Set<string>;
+  smoothWorldTimeMinutes?: number;
 }
 
 export function renderGameFrame(ctx: CanvasRenderingContext2D, w: number, h: number, snap: RenderSnapshot): void {
@@ -1222,18 +1225,25 @@ export function renderGameFrame(ctx: CanvasRenderingContext2D, w: number, h: num
 
   ctx.restore();
 
-  // Day/Night Survival Atmospheric Lighting Overlay (Open-World outdoors)
+  // Day/Night Stardew Atmospheric Lighting Overlay (Open-World outdoors)
   if (zoneDef.isOpenWorld && snap.char.survival) {
-    const mins = snap.char.survival.worldTimeMinutes % 1440;
-    const isNight = mins >= 1140 || mins < 330; // 19:00 .. 05:30
-    if (isNight) {
+    const mins = normalizeWorldMinutes(snap.smoothWorldTimeMinutes ?? snap.char.survival.worldTimeMinutes);
+    if (mins >= 1200) {
+      const progress = Math.min(1, (mins - 1200) / 180);
+      const edgeAlpha = (0.34 + progress * 0.26).toFixed(3);
       ctx.save();
       const px = snap.playerX - snap.camX;
       const py = snap.playerY - snap.camY;
-      const darkness = ctx.createRadialGradient(px, py, 140, px, py, Math.max(w, h) * 0.72);
-      darkness.addColorStop(0, 'rgba(2, 6, 23, 0.08)');
-      darkness.addColorStop(1, 'rgba(2, 6, 23, 0.56)');
+      const darkness = ctx.createRadialGradient(px, py, 145, px, py, Math.max(w, h) * 0.72);
+      darkness.addColorStop(0, 'rgba(4, 10, 28, 0.08)');
+      darkness.addColorStop(1, `rgba(4, 10, 28, ${edgeAlpha})`);
       ctx.fillStyle = darkness;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    } else if (mins >= 1080) {
+      const sunsetAlpha = (((mins - 1080) / 120) * 0.22).toFixed(3);
+      ctx.save();
+      ctx.fillStyle = `rgba(217, 119, 6, ${sunsetAlpha})`;
       ctx.fillRect(0, 0, w, h);
       ctx.restore();
     }

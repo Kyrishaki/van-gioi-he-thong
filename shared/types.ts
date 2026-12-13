@@ -93,12 +93,18 @@ export interface HiddenQuestState {
   claimedIds: string[];
 }
 
+export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
+
 export interface SurvivalState {
   hunger: number;
   thirst: number;
   bodyTemp: number;
   ailments: Array<{ kind: SurvivalAilmentKind; expiresAt: number }>;
   worldTimeMinutes: number;
+  dayOfSeason?: number;
+  season?: SeasonId;
+  year?: number;
+  totalDaysElapsed?: number;
 }
 
 export interface ProfessionState {
@@ -448,6 +454,24 @@ export interface OfflineSleepReport {
   idlePointsGain: number;
   statGains: Partial<Record<StatKey, number>>;
   levelsEstimated: number;
+}
+
+export interface DaySummaryReport {
+  reason: 'sleep' | 'passout';
+  prevLabel: string;
+  nextLabel: string;
+  seasonChanged: boolean;
+  yearChanged: boolean;
+  nextSeason: SeasonId;
+  nextWeather: CharacterState['farm']['weather'];
+  hpRestoredPct: number;
+  staminaRestoredPct: number;
+  rescueFeeGold: number;
+  returnedToHub: boolean;
+  cropsMatured: number;
+  cropsAutoWatered: number;
+  sleepCheatExp: number;
+  sleepCheatGold: number;
 }
 
 export type SkillBehavior =

@@ -1,3 +1,4 @@
+import { WorldAtlas } from './WorldAtlas';
 import React, { useMemo, useState } from 'react';
 import { DUNGEONS } from '../../../shared/dungeons';
 import { getDungeonEntryFee, getTeleportFee, scaleStrictGoldReward } from '../../../shared/economyConfig';
@@ -123,6 +124,7 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
       {/* TAB 1: OPEN WORLD MAPS BY 7 REALMS */}
       {tab === 'world' && (
         <div>
+          {realmFilter === 'all' && <WorldAtlas current={currentZone} />}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -173,6 +175,7 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
               return (
                 <div
                   key={zid}
+                  id={'atlas-' + zid}
                   className={`flex flex-col justify-between rounded-2xl border p-3 text-xs transition ${
                     isHere ? 'border-emerald-400 bg-emerald-950/30' : access.allowed ? 'border-slate-800 bg-slate-950 hover:border-slate-600' : 'border-rose-500/40 bg-slate-950/80'
                   }`}
@@ -389,8 +392,8 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
                     strokeWidth={75}
                     strokeLinecap="round"
                   />
-                  {HUB_STATIONS.map((st) => (
-                    <g key={st.id}>
+                  {HUB_STATIONS.filter(st => st.id !== 'home').map((st) => (
+                    <g key={`${st.id}-${st.x}-${st.y}`}>
                       <circle
                         cx={st.x}
                         cy={st.y}

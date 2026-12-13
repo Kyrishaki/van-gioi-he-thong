@@ -14,6 +14,7 @@ import { MobileControls } from './components/MobileControls';
 import { WorldChat } from './components/WorldChat';
 import { PermadeathOverlay } from './components/PermadeathOverlay';
 import { OfflineSleepModal } from './components/OfflineSleepModal';
+import { DaySummaryModal } from './components/DaySummaryModal';
 import { HotkeysOverlay } from './components/HotkeysOverlay';
 import { hideSystemTooltip, SystemTooltipOverlay } from './components/SystemTooltip';
 import { sfx } from './audio/sfx';
@@ -402,6 +403,7 @@ export const App: React.FC = () => {
         onClearAppraised={() => engineRef.current?.clearAppraisedTarget()}
         onDash={() => engineRef.current?.triggerDash()}
         onQuickSurvival={(slot) => engineRef.current?.useQuickSurvivalSlot(slot)}
+        onSleepOvernight={() => engineRef.current?.sleepUntilNextMorning()}
       />
 
       {mobileControls && (
@@ -447,6 +449,7 @@ export const App: React.FC = () => {
       </Suspense>
       <HotkeysOverlay />
       <OfflineSleepModal />
+      <DaySummaryModal />
       <PermadeathOverlay />
       <SystemTooltipOverlay />
     </div>

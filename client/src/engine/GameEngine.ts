@@ -2,6 +2,15 @@ import type { CharacterState, DerivedStats, MonsterSpecies, RankTier, SkillDef, 
 import { computeDerivedStats, applyExpGain } from '../../../shared/stats';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
 import {
+  ensureCalendarSurvival,
+  isNightTime,
+  SEASON_META,
+  STARDEW_LATE_WARN_MIN,
+  STARDEW_PASSOUT_MIN,
+  STARDEW_REAL_SEC_PER_10_MIN,
+  STARDEW_URGENT_WARN_MIN,
+} from '../../../shared/timeSystem';
+import {
   getEffectiveSkillCooldown,
   getEffectiveSkillMpCost,
   getEffectiveSystemActiveCooldown,
@@ -36,6 +45,7 @@ import { sfx } from '../audio/sfx';
 import { useGameStore } from '../store/useGameStore';
 import { hideSystemTooltip, showSystemTooltip } from '../components/SystemTooltip';
 import {
+  petPosition,
   findNearestWater,
   findSettlementAt,
   generateZoneLayout,
@@ -112,7 +122,11 @@ export class GameEngine {
   private lastHubSync = 0;
   private lastIdleSec = 0;
   private farmTickTimer = 0;
+  private stardewTickAccum = 0;
   private spawnTimer = 0;
+  private huntingCooldowns = new Map<string, number>();
+  private nextHomeRest = 0;
+  private nextMeal = 0;
   private chatGroupTimer = 28;
   private godChoiceTimer = 45;
   private pvpSyncTimer = 0;
@@ -242,6 +256,11 @@ export class GameEngine {
 
   public getGraphicsQuality(): 'high' | 'medium' {
     return this.renderer3d?.getGraphicsQuality() ?? 'high';
+  }
+
+  public sleepUntilNextMorning(): void {
+    this.stardewTickAccum = 0;
+    useGameStore.getState().sleepUntilNextMorning(this.isPlayerInSafeZone());
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -527,6 +546,7 @@ export class GameEngine {
     const rect = this.canvas.getBoundingClientRect();
     const { x: wx, y: wy } = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
 
+    if (this.clickPet(wx,wy)) return;
     if (this.currentZone === 'hub') {
       const clickedStation = HUB_STATIONS.find(
         (st) =>
@@ -582,6 +602,7 @@ export class GameEngine {
       this.usingMouseAim = false;
       const { x: wx, y: wy } = this.screenToWorld(sx, sy);
 
+      if (this.clickPet(wx,wy)) return;
       if (this.currentZone === 'hub') {
         const clickedStation = HUB_STATIONS.find(
           (st) =>
@@ -1100,8 +1121,8 @@ export class GameEngine {
         isBoss: false,
         isElite: false,
         isDummy: true,
-        x: 1500,
-        y: 1400,
+        x: ZONES.hub.width / 2,
+        y: ZONES.hub.height / 2 + 600,
         vx: 0,
         vy: 0,
         radius: 26,
@@ -1126,7 +1147,7 @@ export class GameEngine {
         hitFlash: 0,
       });
     } else if (ZONES[zone]?.isOpenWorld) {
-      this.spawnInitialOpenWorldMonsters();
+      this.spawnTimer = 0;
       const capName = this.layout.settlements?.[0]?.name ?? 'Đại Thành';
       this.addFloatingText(this.playerX, this.playerY - 45, `🏰 ${capName} (An Toàn)`, '#4ade80', 15);
       const realm = getRealmForZone(zone);
@@ -1385,7 +1406,7 @@ export class GameEngine {
     return list[Math.floor(Math.random() * list.length)] ?? MONSTERS[0];
   }
 
-  private spawnOpenWorldMonsterAt(x: number, y: number, forceBoss = false) {
+  private spawnOpenWorldMonsterAt(x: number, y: number, forceBoss = false, huntingId?: string) {
     const sz = this.layout.starterZone;
     if (!sz) return;
     if (findSettlementAt(this.layout, x, y)) return;
@@ -1401,8 +1422,7 @@ export class GameEngine {
     const species = this.pickSpeciesForOpenWorld(threat.rank, isBoss, terrain);
 
     const char = useGameStore.getState().character;
-    const mins = (char?.survival?.worldTimeMinutes ?? 480) % 1440;
-    const isNight = mins >= 1140 || mins < 330;
+    const isNight = isNightTime(char?.survival?.worldTimeMinutes);
     const nightAtkMult = isNight ? 1.45 : 1;
     const nightHpMult = isNight ? 1.3 : 1;
     const offRoadHpMult = onRoad ? 0.94 : 1.18;
@@ -1415,7 +1435,7 @@ export class GameEngine {
     const rankIdx = RANK_ORDER.indexOf(threat.rank);
 
     this.monsters.push({
-      uid: `owmob_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      uid: huntingId ?? `owmob_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       speciesId: species.id,
       name: isBoss && !species.isBoss ? `${species.name} [Thủ Lĩnh]` : isElite && !species.isElite ? `${species.name} [Tinh Anh]` : species.name,
       level: threat.monsterLevel,
@@ -1452,38 +1472,31 @@ export class GameEngine {
     });
   }
 
-  private spawnInitialOpenWorldMonsters() {
-    const sz = this.layout.starterZone;
-    if (!sz) return;
-
-    // 6 starter-ring monsters nearby so player immediately has action outside safe zone
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
-      const r = sz.radius + 130 + Math.random() * 520;
-      const x = Math.max(140, Math.min(this.layout.width - 140, sz.x + Math.cos(ang) * r));
-      const y = Math.max(140, Math.min(this.layout.height - 140, sz.y + Math.sin(ang) * r));
-      this.spawnOpenWorldMonsterAt(x, y, false);
+  private updateHuntingSpots() {
+    const now = Date.now();
+    for (const [key, expiry] of this.huntingCooldowns) {
+      if (expiry <= now) this.huntingCooldowns.delete(key);
     }
-
-    // 18 mid-to-far exploration monsters across outer rings
-    for (let i = 0; i < 18; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const r = sz.radius + 700 + (i / 18) * Math.max(800, sz.maxCornerDist - sz.radius - 850);
-      const x = Math.max(140, Math.min(this.layout.width - 140, sz.x + Math.cos(ang) * r));
-      const y = Math.max(140, Math.min(this.layout.height - 140, sz.y + Math.sin(ang) * r));
-      this.spawnOpenWorldMonsterAt(x, y, false);
-    }
-
-    // 4 regional bosses in outer dangerous rings
-    for (let i = 0; i < 4; i++) {
-      const ang = -Math.PI * 0.7 + (i / 4) * Math.PI * 2 + Math.random() * 0.3;
-      const r = sz.maxCornerDist * (0.55 + i * 0.11);
-      const x = Math.max(180, Math.min(this.layout.width - 180, sz.x + Math.cos(ang) * r));
-      const y = Math.max(180, Math.min(this.layout.height - 180, sz.y + Math.sin(ang) * r));
-      this.spawnOpenWorldMonsterAt(x, y, true);
+    this.monsters = this.monsters.filter(m => !m.uid.startsWith('hunt_') ||
+      Math.hypot(m.x - this.playerX, m.y - this.playerY) < 2250);
+    const active = new Set(this.monsters.map(m => m.uid));
+    const spots = this.layout.huntingSpots ?? [];
+    for (let i = 0; i < spots.length && this.monsters.length < 36; i++) {
+      const p = spots[i];
+      const distance = Math.hypot(p.x - this.playerX, p.y - this.playerY);
+      if (distance > 1550 || distance < 360) continue;
+      const key = `hunt_${this.lastWorldSeed}_${this.currentZone}_${i}`;
+      if (active.has(key) || this.huntingCooldowns.has(key)) continue;
+      this.spawnOpenWorldMonsterAt(p.x, p.y, p.boss, key);
     }
   }
 
+  private retireMonster(m: SimMonster) {
+    if (m.uid.startsWith('hunt_')) {
+      this.huntingCooldowns.set(m.uid, Date.now() + (m.isBoss ? 600_000 : 180_000));
+    }
+    this.monsters = this.monsters.filter(other => other.uid !== m.uid);
+  }
   private step(dt: number) {
     this.lastDt = dt;
     this.syncZoneFromStore();
@@ -1584,6 +1597,45 @@ export class GameEngine {
       this.caravanActiveLast = false;
     }
 
+    // Stardew Valley 10-minute clock progression (7 real sec = +10 in-game min, pauses in modals)
+    if (!store.activeModal && !store.offlineSleepReport && !store.daySummaryReport && !char.isDead) {
+      this.stardewTickAccum += dt;
+      if (this.stardewTickAccum >= STARDEW_REAL_SEC_PER_10_MIN) {
+        this.stardewTickAccum -= STARDEW_REAL_SEC_PER_10_MIN;
+        const latestChar = useGameStore.getState().character ?? char;
+        const curSurv = ensureCalendarSurvival(latestChar.survival);
+        const nextMin = curSurv.worldTimeMinutes + 10;
+        if (nextMin >= STARDEW_PASSOUT_MIN) {
+          this.stardewTickAccum = 0;
+          const isSleeping = Boolean(latestChar.systemState?.isSleeping);
+          store.advanceToNextDay(isSleeping ? 'afk_sleep' : 'passout', !this.isPlayerInSafeZone());
+        } else {
+          store.updateCharacter((c) => ({
+            ...c,
+            survival: {
+              ...ensureCalendarSurvival(c.survival),
+              worldTimeMinutes: nextMin,
+            },
+          }));
+          if (!latestChar.systemState?.isSleeping) {
+            if (nextMin === STARDEW_LATE_WARN_MIN) {
+              store.pushToast(
+                '🌙 Đã Nửa Đêm (00:00)!',
+                'Trời đã rất khuya — hãy đi ngủ trước 02:00 để không bị kiệt sức ngất xỉu!',
+                'warn'
+              );
+            } else if (nextMin === STARDEW_URGENT_WARN_MIN) {
+              store.pushToast(
+                '💤 Sắp Kiệt Sức (01:00 ĐÊM)!',
+                'Còn 1 giờ nữa tới 02:00! Về thành hoặc bấm Qua Đêm ngay!',
+                'warn'
+              );
+            }
+          }
+        }
+      }
+    }
+
     // Periodic farm, idle cultivation & System Debuff ticks
     this.timeLoopReviveCd = Math.max(0, this.timeLoopReviveCd - dt);
     this.farmTickTimer += dt;
@@ -1614,15 +1666,9 @@ export class GameEngine {
 
       const isSleeping = Boolean(char.systemState?.isSleeping);
       const cheatCfg = getSystemCheatConfig(char.systemId);
-      const curSurv = char.survival ?? {
-        hunger: 100,
-        thirst: 100,
-        bodyTemp: 37,
-        ailments: [],
-        worldTimeMinutes: 480,
-      };
-      const curWorldMin = curSurv.worldTimeMinutes % 1440;
-      const isNightNow = curWorldMin >= 1140 || curWorldMin < 330;
+      const curSurv = ensureCalendarSurvival(char.survival);
+      const seasonMeta = SEASON_META[curSurv.season];
+      const isNightNow = isNightTime(curSurv.worldTimeMinutes);
       const hpRegen = inSafe
         ? derived.hpRegen * 3.5
         : isSleeping
@@ -1698,7 +1744,7 @@ export class GameEngine {
         const thirstMult = raceDef?.survivalBonuses.thirstDrainMult ?? 1;
         const nightDrain = isNightNow ? 1.35 : 1;
         nextHunger = Math.max(0, nextHunger - (this.isMoving ? 0.68 : 0.36) * hungerMult * nightDrain);
-        nextThirst = Math.max(0, nextThirst - 0.88 * realmDef.thirstRateMult * thirstMult * nightDrain);
+        nextThirst = Math.max(0, nextThirst - 0.88 * realmDef.thirstRateMult * thirstMult * seasonMeta.thirstMult * nightDrain);
         if (nextHunger <= 15) {
           debuffHpLoss += Math.max(3, Math.round(derived.maxHp * 0.035));
           if (this.lastIdleSec % 4 === 0) this.addFloatingText(this.playerX, this.playerY - 48, '🍖 Đói Lả!', '#f59e0b', 11);
@@ -1757,10 +1803,10 @@ export class GameEngine {
         }
       }
 
-      const nextWorldMin = (curSurv.worldTimeMinutes + 4) % 1440;
       const staminaDelta = isSleeping ? 20 : this.isMoving ? 6 : 13;
 
       store.updateCharacter((c) => {
+        const latestSurv = ensureCalendarSurvival(c.survival);
         const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, sleepExpTick);
         if (gainedLevels > 0) {
           sfx.playLevelUp();
@@ -1788,11 +1834,11 @@ export class GameEngine {
           mp: isGodMode ? derived.maxMp : Math.min(derived.maxMp, c.mp + mpRegen),
           stamina: isGodMode ? derived.maxStamina : Math.min(derived.maxStamina, c.stamina + staminaDelta),
           survival: {
+            ...latestSurv,
             hunger: Number(nextHunger.toFixed(1)),
             thirst: Number(nextThirst.toFixed(1)),
-            bodyTemp: 37 + realmDef.tempBias,
+            bodyTemp: 37 + realmDef.tempBias + SEASON_META[latestSurv.season].tempBias,
             ailments: isImmune ? [] : activeAilments,
-            worldTimeMinutes: nextWorldMin,
           },
           systemState: {
             ...c.systemState,
@@ -1931,32 +1977,10 @@ export class GameEngine {
       }
     } else if (ZONES[this.currentZone]?.isOpenWorld) {
       this.spawnTimer += dt;
-      if (this.spawnTimer >= 1.8) {
+      // Stream existing camps as the player travels. Respawn time is per defeated creature.
+      if (this.spawnTimer >= 0.75) {
         this.spawnTimer = 0;
-        if (this.monsters.length > 26) {
-          this.monsters = this.monsters.filter(
-            (m) =>
-              m.isBoss ||
-              m.hp < m.maxHp ||
-              Math.hypot(m.x - this.playerX, m.y - this.playerY) <= 2150
-          );
-        }
-        const nearbyCount = this.monsters.filter(
-          (m) => Math.hypot(m.x - this.playerX, m.y - this.playerY) <= 1150
-        ).length;
-        if (nearbyCount < 9 && this.monsters.length < 36) {
-          const sz = this.layout.starterZone;
-          for (let tries = 0; tries < 4; tries++) {
-            const ang = Math.random() * Math.PI * 2;
-            const r = 380 + Math.random() * 600;
-            const sx = Math.max(120, Math.min(this.layout.width - 120, this.playerX + Math.cos(ang) * r));
-            const sy = Math.max(120, Math.min(this.layout.height - 120, this.playerY + Math.sin(ang) * r));
-            if (!sz || Math.hypot(sx - sz.x, sy - sz.y) >= sz.radius + 70) {
-              this.spawnOpenWorldMonsterAt(sx, sy, false);
-              break;
-            }
-          }
-        }
+        this.updateHuntingSpots();
       }
     } else if (this.currentZone !== 'hub' && this.currentZone !== 'pvp_arena') {
       this.spawnTimer += dt;
@@ -2102,6 +2126,46 @@ export class GameEngine {
     return null;
   }
 
+  private clickPet(x:number,y:number) {
+    const pet=this.nearbyPet();
+    if (!pet) return false;
+    const p=petPosition(pet,Date.now());
+    return Math.hypot(x-p.x,y-p.y)<34 && this.tryInteract();
+  }
+
+  private nearbyPet() {
+    const now=Date.now();
+    return this.layout.pets?.find(pet => {
+      if (Math.abs(pet.x-this.playerX)>70 || Math.abs(pet.y-this.playerY)>60) return false;
+      const p=petPosition(pet,now);
+      return Math.hypot(p.x-this.playerX,p.y-this.playerY)<=39;
+    });
+  }
+
+  private eatAtInn(label: string) {
+    const store=useGameStore.getState();
+    const now=Date.now();
+    const name=label.replace(' [F]', '');
+    const survival=store.character?.survival;
+    if (!survival || (survival.hunger>=100 && survival.thirst>=100)) {
+      store.pushToast(name,'Bạn đang no và đủ nước. Hãy ghé lại sau chuyến đi!');
+      return;
+    }
+    if (this.nextMeal>now) {
+      store.pushToast(name,`Bếp đang nấu. Còn ${Math.ceil((this.nextMeal-now)/1000)} giây nữa.`);
+      return;
+    }
+    this.nextMeal=now+90000;
+    store.updateCharacter(c=>({...c,survival:{...survival,
+      hunger:Math.min(100,survival.hunger+35),thirst:Math.min(100,survival.thirst+25)}}));
+    store.pushToast(name,'Một phần cơm nóng và trà miễn phí · +35 độ no · +25 nước');
+  }
+
+  private nearbyDoor() {
+    return this.layout.homes?.find(door =>
+      Math.abs(door.x - this.playerX) < 46 && Math.hypot(door.x - this.playerX, door.y - this.playerY) < 46);
+  }
+
   private updateNearbyPrompt() {
     this.nearbyPrompt = null;
     const store = useGameStore.getState();
@@ -2134,6 +2198,15 @@ export class GameEngine {
       }
     }
 
+    const pet=this.nearbyPet();
+    if (pet) {
+      this.nearbyPrompt = `[F] 🐾 Vuốt ve ${pet.name}`;
+      return;
+    }
+    if (this.nearbyDoor()) {
+      this.nearbyPrompt = '[F] 🏠 Gõ cửa · Xin nghỉ chân và hỏi đường';
+      return;
+    }
     const canFish = char ? getCharacterCapabilities(char, { bypassAll: store.adminGodMode }).fishing.unlocked : false;
     if (this.currentZone === 'hub') {
       for (const st of HUB_STATIONS) {
@@ -2255,7 +2328,63 @@ export class GameEngine {
     }
   }
 
+  private nearestHuntingSpot() {
+    const spots = this.layout.huntingSpots ?? [];
+    let best: { x: number; y: number; label: string; color: string } | null = null;
+    let distance = Infinity;
+    const now = Date.now();
+    for (let i = 0; i < spots.length; i++) {
+      const p = spots[i];
+      const d = Math.hypot(p.x - this.playerX, p.y - this.playerY);
+      if (d >= distance || p.boss) continue;
+      const key = `hunt_${this.lastWorldSeed}_${this.currentZone}_${i}`;
+      if ((this.huntingCooldowns.get(key) ?? 0) > now) continue;
+      distance = d;
+      best = { x: p.x, y: p.y, label: '🐾 Bãi săn', color: '#fbbf24' };
+    }
+    return best;
+  }
+
+  private visitHome(label: string) {
+    const store = useGameStore.getState();
+    const now = Date.now();
+    const stats = store.derived;
+    const rest = stats && now >= this.nextHomeRest;
+    if (rest) {
+      this.nextHomeRest = now + 60000;
+      store.updateCharacter(c => ({
+        ...c, hp: Math.min(stats.maxHp, c.hp + Math.ceil(stats.maxHp * 0.25)),
+        mp: Math.min(stats.maxMp, c.mp + Math.ceil(stats.maxMp * 0.25)),
+      }));
+      this.vfx.emitLevelUpAura(this.playerX, this.playerY);
+    }
+    const p = this.nearestHuntingSpot();
+    let hint = 'Hãy đi qua cổng thế giới để tìm bãi săn.';
+    if (p) {
+      const dx = p.x - this.playerX, dy = p.y - this.playerY;
+      const d = Math.hypot(dx, dy);
+      const direction = ['Đông','Đông Nam','Nam','Tây Nam','Tây','Tây Bắc','Bắc','Đông Bắc'];
+      hint = `Bãi săn cách đây ${Math.round(d / 2)} m về hướng ${direction[(Math.round(Math.atan2(dy, dx) * 4 / Math.PI) + 8) % 8]}.`;
+    }
+    store.pushToast(label.replace(' [F]', ''), (rest ? 'Mời dùng trà, hồi 25% HP và MP. ' :
+      `Nghỉ tiếp sau ${Math.ceil((this.nextHomeRest - now) / 1000)} giây. `) + hint, 'system');
+  }
+
   private tryInteract(): boolean {
+    const pet=this.nearbyPet();
+    if (pet) {
+      const now=Date.now();
+      if (now>=pet.happyUntil) {
+        pet.happyUntil=now+2400;
+        const p=petPosition(pet,now);
+        this.addFloatingText(p.x,p.y-24,pet.kind==='cat'?'♥ Mướp kêu rừ rừ':'♥ Đốm vẫy đuôi','#fda4af',13);
+      }
+      return true;
+    }
+    if (this.nearbyDoor()) {
+      this.visitHome('Người dân trong phố');
+      return true;
+    }
     const store = useGameStore.getState();
     if (this.currentZone === 'hub') {
       for (const st of HUB_STATIONS) {
@@ -2265,6 +2394,8 @@ export class GameEngine {
           else if (st.id === 'portal_forest') store.travelToZone('forest', undefined, { fromPortal: true });
           else if (st.id === 'portal_volcano') store.travelToZone('volcano', undefined, { fromPortal: true });
           else if (st.id === 'portal_glacier') store.travelToZone('glacier', undefined, { fromPortal: true });
+          else if (st.id === 'inn') this.eatAtInn(st.label);
+          else if (st.id === 'home') this.visitHome(st.label);
           else if (st.id === 'mentor') store.openMentorModal('skills');
           else store.setActiveModal(st.id);
           return true;
@@ -2386,6 +2517,8 @@ export class GameEngine {
         for (const st of stl.stations) {
           if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
             if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
+            else if (st.id === 'inn') this.eatAtInn(st.label);
+            else if (st.id === 'home') this.visitHome(st.label);
             else if (st.id === 'mentor') store.openMentorModal('skills');
             else store.setActiveModal(st.id);
             return true;
@@ -2396,6 +2529,8 @@ export class GameEngine {
       for (const st of this.layout.starterZone.stations) {
         if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
           if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
+          else if (st.id === 'inn') this.eatAtInn(st.label);
+          else if (st.id === 'home') this.visitHome(st.label);
           else if (st.id === 'mentor') store.openMentorModal('skills');
           else store.setActiveModal(st.id);
           return true;
@@ -2508,6 +2643,7 @@ export class GameEngine {
   }
 
   private hasNearbyInteractable(): boolean {
+    if (this.nearbyPet() || this.nearbyDoor()) return true;
     if (this.currentZone === 'hub') {
       return HUB_STATIONS.some(
         (st) => st.id !== 'dummy' && Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 32
@@ -4169,7 +4305,7 @@ export class GameEngine {
   }
 
   private handleMonsterDeath(m: SimMonster) {
-    this.monsters = this.monsters.filter((x) => x.uid !== m.uid);
+    this.retireMonster(m);
     this.vfx.emitDeathBurst(m.x, m.y, m.color, m.isBoss);
     const store = useGameStore.getState();
     const char = store.character;
@@ -4327,8 +4463,7 @@ export class GameEngine {
     const latestChar = useGameStore.getState().character;
     if (latestChar) {
       if (latestChar.kills >= 2) store.completeTutorialStep('tut_move_combat');
-      const wm = (latestChar.survival?.worldTimeMinutes ?? 480) % 1440;
-      if (wm >= 1140 || wm < 330) store.triggerHiddenQuest('hq_night_stalker');
+      if (isNightTime(latestChar.survival?.worldTimeMinutes)) store.triggerHiddenQuest('hq_night_stalker');
       if (latestChar.kills >= 30) store.triggerHiddenQuest('hq_slayer_50');
       if (latestChar.level >= 10 || latestChar.bossKills >= 3) {
         store.triggerHiddenQuest('hq_supreme_awakening');
@@ -4337,22 +4472,9 @@ export class GameEngine {
   }
 
   private maybeApplyMonsterAilment(char: CharacterState, zone: ZoneId): CharacterState['survival'] {
-    const cur = char.survival ?? {
-      hunger: 100,
-      thirst: 100,
-      bodyTemp: 37,
-      ailments: [],
-      worldTimeMinutes: 480,
-    };
+    const cur = ensureCalendarSurvival(char.survival);
     const now = Date.now();
-    const curSurv = char.survival ?? {
-      hunger: 100,
-      thirst: 100,
-      bodyTemp: 37,
-      ailments: [],
-      worldTimeMinutes: 480,
-    };
-    const isNight = curSurv.worldTimeMinutes % 1440 >= 1140 || curSurv.worldTimeMinutes % 1440 < 330;
+    const isNight = isNightTime(cur.worldTimeMinutes);
     const raceDef = RACES[char.raceId ?? 'human'];
     const isImmune =
       Boolean(useGameStore.getState().adminGodMode && useGameStore.getState().authUser?.role === 'admin') ||
@@ -4527,8 +4649,7 @@ export class GameEngine {
   private updateMonsters(dt: number, now: number) {
     const sz = this.layout.starterZone;
     const playerInSafe = this.isPlayerInSafeZone();
-    const worldMin = (useGameStore.getState().character?.survival?.worldTimeMinutes ?? 480) % 1440;
-    const isNight = worldMin >= 1140 || worldMin < 330;
+    const isNight = isNightTime(useGameStore.getState().character?.survival?.worldTimeMinutes);
     const aggroDist = isNight ? 760 : 620;
     const nightSpdMult = isNight ? 1.18 : 1;
     const nightCdMult = isNight ? 0.85 : 1;
@@ -4590,6 +4711,11 @@ export class GameEngine {
             m.attackTimer = 3.2 * nightCdMult;
             m.chargeTelegraph = 0.55;
             m.chargeAngle = ang;
+          } else if (m.behavior === 'exploder' && dist <= m.radius + 26) {
+            this.vfx.emitExplosion(m.x, m.y, 78, m.color);
+            this.damagePlayer(m.atk);
+            this.retireMonster(m);
+            continue;
           } else if (m.behavior === 'boss' && dist < 460) {
             m.attackTimer = 2.0 * nightCdMult;
             for (let i = -1; i <= 1; i++) {
@@ -4768,7 +4894,7 @@ export class GameEngine {
       const activeCount = char.pets.filter((p) => p.active).length;
       if (activeCount < derived.maxActivePets) pet.active = true;
 
-      this.monsters = this.monsters.filter((x) => x.uid !== m.uid);
+      this.retireMonster(m);
       store.updateCharacter((c) => ({
         ...c,
         captures: c.captures + 1,
@@ -4854,14 +4980,17 @@ export class GameEngine {
           this.spawnAoeFx(fx.x, fx.y, fx.radius, (fx.damagePerTick ?? 40) * 2.2, fx.color, 'stun');
         }
       } else if (fx.kind === 'meteor_rain') {
-        fx.tickTimer = (fx.tickTimer ?? 0) - dt;
-        if (fx.tickTimer <= 0 && (fx.meteorCount ?? 0) > 0) {
-          fx.tickTimer = 0.34;
-          fx.meteorCount = (fx.meteorCount ?? 1) - 1;
+        if (!fx.meteorTarget && (fx.meteorCount ?? 0) > 0) {
           const ang = Math.random() * Math.PI * 2;
           const dist = Math.random() * fx.radius * 0.6;
-          const mx = fx.x + Math.cos(ang) * dist;
-          const my = fx.y + Math.sin(ang) * dist;
+          fx.meteorTarget = { x: fx.x + Math.cos(ang) * dist, y: fx.y + Math.sin(ang) * dist };
+        }
+        fx.tickTimer = (fx.tickTimer ?? 0) - dt;
+        if (fx.tickTimer <= 0 && fx.meteorTarget) {
+          fx.tickTimer = 0.34;
+          fx.meteorCount = (fx.meteorCount ?? 1) - 1;
+          const { x: mx, y: my } = fx.meteorTarget;
+          fx.meteorTarget = undefined;
           this.spawnAoeFx(mx, my, Math.max(75, fx.radius * 0.56), fx.damagePerTick ?? 45, fx.color, 'burn');
         }
       } else if (fx.kind === 'time_freeze') {
@@ -5021,6 +5150,9 @@ export class GameEngine {
       relicCarrierActive: store.relicCarrierUntil > Date.now(),
       questWaypoint: this.computeQuestWaypoint(),
       appraisedMonsterUids: this.appraisedMonsterUids,
+      smoothWorldTimeMinutes:
+        ensureCalendarSurvival(char.survival).worldTimeMinutes +
+        (this.stardewTickAccum / STARDEW_REAL_SEC_PER_10_MIN) * 10,
     };
 
     if (this.renderMode === '3d' && this.renderer3d) {
@@ -5069,6 +5201,7 @@ export class GameEngine {
           }
         }
         if (best) return { x: best.x, y: best.y, label: '⚔️ Quái Gần Nhất', color: '#fb7185' };
+        return this.nearestHuntingSpot();
       }
     }
 
@@ -5110,6 +5243,7 @@ export class GameEngine {
         }
       }
       if (best) return { x: best.x, y: best.y, label: '🐾 Quái Bắt Thú [C]', color: '#34d399' };
+      return this.nearestHuntingSpot();
     }
 
     return null;

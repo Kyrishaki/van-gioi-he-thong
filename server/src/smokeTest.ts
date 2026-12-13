@@ -6,7 +6,8 @@ import { WebSocket } from 'ws';
 import { rollRandomSystem, SYSTEMS, SYSTEM_GENRE_META } from '../../shared/systems';
 import { getTalentRank, TALENTS, rollRandomTalents } from '../../shared/talents';
 import { SKILL_MAP, SKILLS } from '../../shared/skills';
-import { MONSTERS } from '../../shared/monsters';
+import { generateZoneLayout } from '../../client/src/engine/ProceduralMap';
+import { FAUNA_GENERATIONS, MONSTERS, MONSTER_FORMS } from '../../shared/monsters';
 import {
   applyExpGain,
   computeDerivedStats,
@@ -70,6 +71,16 @@ import { SKILL_TREE_BRANCH_ORDER, SKILL_TREE_NODES } from '../../shared/skillTre
 import { GUILD_QUESTS, QUEST_NPCS } from '../../shared/quests';
 import { LIFE_ARTIFACT_IDS } from '../../shared/items';
 import {
+  advanceCalendarDay,
+  ensureCalendarSurvival,
+  formatCalendarDate,
+  formatStardewClock,
+  isNightTime,
+  STARDEW_DAY_START_MIN,
+  STARDEW_NIGHT_START_MIN,
+  STARDEW_PASSOUT_MIN,
+} from '../../shared/timeSystem';
+import {
   computeWasdDashAngle,
   createShiftDetailState,
   HOTKEY_GROUPS,
@@ -94,20 +105,43 @@ async function runSmokeTest() {
     assert.equal(SYSTEMS.length, 80, 'Expected 80 Chinese Webnovel Systems (10+ per tier F..SSS)');
     assert.equal(TALENTS.length, 105, 'Expected 105 Talents (10+ per tier F..SSS)');
     assert.equal(SKILLS.length, 71, 'Expected 71 Classless & Racial Skills');
-    assert.equal(MONSTERS.length, 53, 'Expected 53 Monster Species across 15 open-world maps & 7 Realms');
+    assert.equal(MONSTERS.length, 81 + 112 * FAUNA_GENERATIONS);
+    assert.equal(new Set(MONSTERS.map(m => m.id)).size, MONSTERS.length);
+    assert.equal(new Set(MONSTER_FORMS.values()).size, 8);
+    assert.ok(MONSTERS.every(m => m.maxHp > 0 && m.speed > 0 && m.goldReward[1] >= m.goldReward[0]));
     assert.deepEqual([...RANK_ORDER], ['F', 'D', 'C', 'B', 'A', 'S', 'SSS'], 'Expected 7 ranks F..SSS');
     assert.equal(DUNGEONS.length, 7, 'Expected 7 ranked dungeons');
     assert.equal(Object.keys(SYSTEM_GENRE_META).length, 5, 'Expected 5 system genres');
     assert.equal(REALM_ORDER.length, 7, 'Expected 7 Realms');
     assert.ok(REALMS.ma_gioi && REALMS.thien_gioi && REALMS.nhan_gioi, 'Expected Ma Gioi & Thien Gioi realms');
 
-    // Verify 15 Huge Open-World Maps (8400x6400+), Random Starter Zone Spawn & Distance Scaling
+    // Verify 15 Huge Open-World Maps (17200x13000+), Random Starter Zone Spawn & Distance Scaling
     assert.equal(OPEN_WORLD_ZONE_IDS.length, 15, 'Expected 15 open-world maps');
     assert.ok(OPEN_WORLD_ZONE_IDS.includes('demon_realm') && OPEN_WORLD_ZONE_IDS.includes('heaven_realm'), 'Expected Ma Gioi & Thien Gioi maps');
+    const hubLayout = generateZoneLayout('hub');
+    assert.ok(hubLayout.homes!.length >= 500);
+    assert.equal(hubLayout.pets?.length,4);
+    assert.ok(HUB_STATIONS.every(st => st.x > 0 && st.x < hubLayout.width && st.y > 0 && st.y < hubLayout.height));
     for (const zid of OPEN_WORLD_ZONE_IDS) {
       const z = ZONES[zid];
+      for (const seed of [1, 21, 414]) {
+        const layout = generateZoneLayout(zid, 1, seed);
+        const spots = layout.huntingSpots!;
+        assert.ok(spots.length > 100);
+        assert.ok(layout.homes!.length > 100);
+        assert.equal(layout.pets?.length,10);
+        assert.ok(layout.pets!.every(p => layout.settlements!.some(c => Math.hypot(c.x-p.x,c.y-p.y)<c.radius-28)));
+        assert.ok(spots.every(p => p.x > 0 && p.y > 0 && p.x < z.width && p.y < z.height));
+        assert.equal(spots.filter(p => p.boss).length, 4);
+        assert.equal(layout.settlements!.length, 5);
+        for (const city of layout.settlements!) {
+          for (const id of ['home', 'farm', 'craft', 'market', 'inn']) assert.ok(city.stations.some(st => st.id === id));
+          assert.ok(city.stations.every(st => Math.hypot(st.x - city.x, st.y - city.y) < city.radius));
+          assert.ok(spots.every(p => Math.hypot(p.x - city.x, p.y - city.y) >= city.radius + 1100));
+        }
+      }
       assert.ok(z.isOpenWorld, `${zid} must be marked isOpenWorld`);
-      assert.ok(z.width >= 8400 && z.height >= 6400, `${zid} must be huge (${z.width}x${z.height})`);
+      assert.ok(z.width >= 17200 && z.height >= 13000, `${zid} must be huge (${z.width}x${z.height})`);
     }
     // Verify Alchemy Profession, High MP & Longer Cooldown Survival Multipliers, Storyline & World Maps
     assert.ok(SKILL_MP_SURVIVAL_MULT > 1.5, 'Mana multiplier must make combat mana-intensive');
@@ -117,6 +151,24 @@ async function runSmokeTest() {
     assert.ok(getEffectiveSkillCooldown(2.2, 1, 0) >= 4.5, 'Base 2.2s skill cooldown scales to >= 4.5s');
     assert.ok(getEffectiveSystemActiveCooldown(10, 0) >= 18, 'Base 10s system active cooldown scales to >= 18s');
     assert.equal(ALCHEMY_RECIPES.length, 13, 'Expected 13 Alchemy & Pill recipes');
+    // Verify Stardew Valley Day/Night & Calendar System
+    const baseSurv = ensureCalendarSurvival();
+    assert.equal(baseSurv.worldTimeMinutes, STARDEW_DAY_START_MIN, 'Day starts at 06:00 AM (360)');
+    assert.equal(formatStardewClock(360).display24, '06:00 SA', 'Morning clock formatted properly');
+    assert.equal(formatStardewClock(1450).display24, '00:10 ĐÊM', 'Post-midnight clock uses ĐÊM indicator');
+    assert.equal(formatStardewClock(STARDEW_PASSOUT_MIN).display24, '02:00 ĐÊM', 'Pass-out clock hits 02:00 ĐÊM');
+    assert.equal(isNightTime(1190), false, '19:50 is dusk, not night');
+    assert.equal(isNightTime(STARDEW_NIGHT_START_MIN), true, '20:00 starts night period');
+    const rollSeason = advanceCalendarDay({ dayOfSeason: 28, season: 'spring', year: 1, totalDaysElapsed: 28 });
+    assert.equal(rollSeason.dayOfSeason, 1, 'Day 28 rolls over to Day 1');
+    assert.equal(rollSeason.season, 'summer', 'Spring rolls to Summer');
+    assert.equal(rollSeason.seasonChanged, true, 'Season rollover flag set');
+    assert.equal(rollSeason.year, 1, 'Year remains 1 on Spring->Summer');
+    const rollYear = advanceCalendarDay({ dayOfSeason: 28, season: 'winter', year: 1, totalDaysElapsed: 112 });
+    assert.equal(rollYear.season, 'spring', 'Winter rolls back to Spring');
+    assert.equal(rollYear.year, 2, 'Winter Day 28 advances Year 1 -> Year 2');
+    assert.equal(rollYear.yearChanged, true, 'Year rollover flag set');
+    assert.equal(formatCalendarDate(1, 'spring', 1), 'T2 · Ngày 1 Xuân · Năm 1', 'Calendar date formatting accurate');
     const alcQual = rollAlchemyQuality(4, 25, 25);
     assert.ok(alcQual.mult >= 0.85, 'Alchemy quality roll valid');
     assert.equal(CHARACTER_ORIGINS.length, 70, 'Expected 70 Character Origins (10 per tier F..SSS)');
@@ -132,8 +184,8 @@ async function runSmokeTest() {
     assert.ok(starterPositions.size > 1, 'Starter safe zone must spawn at randomized locations');
 
     const safeThreat = computeDistanceThreat(600, 5200, 1);
-    assert.equal(safeThreat.isSafe, true, 'Inside expanded starter safe radius (760) should be safe');
-    const distances = [910, 1500, 2400, 3600, 4800];
+    assert.equal(safeThreat.isSafe, true, 'Inside expanded starter safe radius (1520) should be safe');
+    const distances = [1680, 2200, 2900, 3800, 4900];
     const threats = distances.map((d) => computeDistanceThreat(d, 5200, 1));
     for (let i = 0; i < threats.length; i++) {
       assert.equal(threats[i].isSafe, false, `Distance ${distances[i]} should be outside safe zone`);
@@ -1302,8 +1354,8 @@ async function runSmokeTest() {
     assert.equal(canAccessWorldService('mentor', farState, false).allowed, false, 'Cannot learn skills far from Mentor NPC');
 
     const nearMentorState = evaluateNearbyServices({
-      playerX: 1500,
-      playerY: 740,
+      playerX: 3000,
+      playerY: 1480,
       zone: 'hub',
       selfCharId: 'me_1',
       stations: hubStations,

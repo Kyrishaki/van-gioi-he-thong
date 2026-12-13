@@ -1207,6 +1207,109 @@ export const MONSTERS: MonsterSpecies[] = [
   },
 ];
 
+// Local fauna share the regional loot tables. Body shape determines mobility and resilience.
+type Form = keyof typeof forms;
+const fauna: [string, Form, string, string, string, MonsterSpecies['behavior'], string][] = [
+  ['hoa_tinh_linh', 'moth', 'diep_luc_bich', 'Lục Bích Điệp', '#5eead4', 'ranged', 'Phấn Hoa Ngọc'],
+  ['moc_yeu_lang', 'tortoise', 'quy_re_co', 'Cổ Căn Quy', '#84cc16', 'chaser', 'Mộc Giáp'],
+  ['tang_thi_dot_bien', 'scorpion', 'cap_phe_lieu', 'Thiết Phế Hạt', '#fb923c', 'charger', 'Kìm Thép'],
+  ['co_giap_tuan_tra', 'moth', 'diep_dien_tu', 'Điện Quang Điệp', '#22d3ee', 'exploder', 'Đoản Mạch'],
+  ['bo_cap_sa_mac', 'serpent', 'xa_kim_sa', 'Kim Sa Xà', '#facc15', 'ranged', 'Bụi Vàng'],
+  ['sa_trung_khong_lo', 'tortoise', 'quy_sa_nham', 'Sa Nham Quy', '#d97706', 'chaser', 'Địa Chấn'],
+  ['coc_doc_dam_lay', 'moth', 'diep_chuong_khi', 'Chướng Khí Điệp', '#e879f9', 'exploder', 'Sương Độc'],
+  ['cu_xa_van_doc', 'scorpion', 'cap_reu_doc', 'Độc Đài Hạt', '#bef264', 'chaser', 'Độc Châm'],
+  ['hoa_tieu_quy', 'serpent', 'xa_hong_lien', 'Hồng Liên Xà', '#fb7185', 'charger', 'Liên Hỏa'],
+  ['bao_viem_giap_trung', 'tortoise', 'quy_dung_nham', 'Dung Nham Quy', '#f97316', 'chaser', 'Nham Giáp'],
+  ['bang_tinh_linh', 'moth', 'diep_suong_lam', 'Lam Sương Điệp', '#bae6fd', 'ranged', 'Băng Phấn'],
+  ['tuyet_nhai_cu_hung', 'scorpion', 'cap_bang_ngoc', 'Băng Ngọc Hạt', '#60a5fa', 'charger', 'Băng Thích'],
+  ['hai_yeu_cua_giap', 'tortoise', 'quy_san_ho', 'San Hô Quy', '#fb7185', 'chaser', 'Triều Giáp'],
+  ['thuy_quai_xuc_tu', 'serpent', 'xa_bien_sau', 'Thâm Hải Xà', '#2dd4bf', 'ranged', 'Hải Lưu'],
+  ['loi_dien_linh', 'scorpion', 'cap_tu_loi', 'Tử Lôi Hạt', '#a78bfa', 'exploder', 'Lôi Bạo'],
+  ['loi_bang_kim_si', 'serpent', 'xa_chop_bac', 'Ngân Điện Xà', '#fde047', 'charger', 'Điện Tẩu'],
+  ['kiem_khoi_loi', 'tortoise', 'quy_thiet_kiem', 'Thiết Kiếm Quy', '#94a3b8', 'chaser', 'Kiếm Thuẫn'],
+  ['huyet_kiem_tu', 'moth', 'diep_kiem_y', 'Kiếm Ý Điệp', '#f43f5e', 'ranged', 'Tàn Kiếm'],
+  ['am_binh_vong_linh', 'serpent', 'xa_vong_xuyen', 'Vong Xuyên Xà', '#818cf8', 'chaser', 'Đoạt Phách'],
+  ['huyet_sat_da_xoa', 'moth', 'diep_dan_hon', 'Dẫn Hồn Điệp', '#c084fc', 'exploder', 'Hồn Đăng'],
+  ['tinh_hai_ve_si', 'tortoise', 'quy_phu_van', 'Phù Vân Quy', '#7dd3fc', 'ranged', 'Vân Vũ'],
+  ['thien_phuong_linh_vu', 'moth', 'diep_cau_vong', 'Thất Sắc Điệp', '#f0abfc', 'charger', 'Hồng Quang'],
+  ['hong_mong_ma_anh', 'scorpion', 'cap_hu_vo', 'Hư Vô Hạt', '#9333ea', 'charger', 'Xuyên Không'],
+  ['hon_don_thai_co_thu', 'serpent', 'xa_thuc_nhat', 'Thực Nhật Xà', '#dc2626', 'ranged', 'Hắc Nhật'],
+  ['huyet_ma_binh', 'scorpion', 'cap_huyet_nguc', 'Huyết Ngục Hạt', '#be123c', 'chaser', 'Huyết Trảo'],
+  ['ma_khi_doc_hon', 'moth', 'diep_tro_tan', 'Tàn Tro Điệp', '#ff7849', 'exploder', 'Tro Tàn'],
+  ['thien_binh_kim_giap', 'tortoise', 'quy_nhat_luan', 'Nhật Luân Quy', '#fbbf24', 'chaser', 'Kim Chung'],
+  ['loi_duc_thien_su', 'serpent', 'xa_ngoc_quang', 'Ngọc Quang Xà', '#a7f3d0', 'ranged', 'Ngọc Vũ'],
+];
+
+const forms = {
+  bat: { hp: 0.8, speed: 1.22, def: 0.74, radius: 18, lore: 'Bay thấp, đổi hướng nhanh nhờ đôi cánh da rộng.' },
+  crab: { hp: 1.15, speed: 0.83, def: 1.25, radius: 24, lore: 'Lớp vỏ cứng và hai càng lớn che kín thân.' },
+  wisp: { hp: 0.7, speed: 1.12, def: 0.65, radius: 16, lore: 'Những mảnh tinh thể trôi quanh một lõi linh lực.' },
+  jelly: { hp: 0.95, speed: 0.86, def: 0.82, radius: 21, lore: 'Từng chùm xúc tu sáng đung đưa bên dưới chiếc chuông lớn.' },
+  moth: { hp: 0.76, speed: 1.19, def: 0.72, radius: 17, lore: 'Đôi cánh mỏng phát sáng khi lượn trên mặt đất.' },
+  tortoise: { hp: 1.32, speed: 0.68, def: 1.35, radius: 27, lore: 'Mai tinh thể dày giúp nó chịu đòn lâu nhưng di chuyển chậm.' },
+  scorpion: { hp: 1.08, speed: 0.95, def: 1.1, radius: 22, lore: 'Đôi càng lớn che chắn phần bụng mềm.' },
+  serpent: { hp: 0.88, speed: 1.18, def: 0.86, radius: 19, lore: 'Thân dài, vảy nhẹ, có thể nhanh chóng áp sát con mồi.' },
+};
+
+export const MONSTER_FORMS = new Map<string, Form>();
+for (const [parent, form, id, name, color, behavior, petSkill] of fauna) {
+  const base = MONSTERS.find(m => m.id === parent);
+  if (!base || base.isBoss) throw new Error('Invalid fauna template: ' + parent);
+  const stats = forms[form];
+  MONSTER_FORMS.set(id, form);
+  MONSTERS.push({
+    ...base, id, name, color, behavior, petSkill, radius: stats.radius,
+    description: stats.lore,
+    maxHp: Math.round(base.maxHp * stats.hp),
+    speed: Math.round(base.speed * stats.speed),
+    def: Math.round(base.def * stats.def),
+  });
+}
+
+// Append new generations without changing existing IDs or captured pets.
+// Keep the order of the traits stable when extending this catalogue.
+export const FAUNA_GENERATIONS = 2;
+const habitats = [
+  'Thanh Lâm', 'Phế Thành', 'Hoang Sa', 'U Đầm', 'Hỏa Sơn', 'Tuyết Lĩnh', 'Hải Uyên',
+  'Lôi Đình', 'Kiếm Trủng', 'U Minh', 'Vân Đảo', 'Hỗn Mang', 'Ma Vực', 'Thiên Cung',
+];
+const families: [Form, string, string][] = [
+  ['bat', 'Dơi', 'Âm Ba'], ['crab', 'Cua', 'Song Kìm'], ['wisp', 'Tinh Linh', 'Tụ Quang'],
+  ['jelly', 'Sứa', 'Triều Dâng'], ['moth', 'Bướm', 'Vũ Phấn'], ['serpent', 'Rắn', 'Nanh Độc'],
+  ['tortoise', 'Rùa', 'Hộ Giáp'], ['scorpion', 'Bọ Cạp', 'Vĩ Châm'],
+];
+const traits = [
+  ['Hổ Phách', '#fbbf24'], ['Bạch Ngọc', '#a5f3fc'], ['Tử Tinh', '#a78bfa'], ['Huyết', '#f43f5e'],
+  ['Ngọc Bích', '#2dd4bf'], ['Hỏa', '#fb923c'], ['Lam', '#60a5fa'], ['Đào', '#f9a8d4'],
+];
+const tactics = ['chaser', 'ranged', 'charger', 'exploder'] as const;
+const tacticLore = ['Bám đuổi liên tục.', 'Giữ khoảng cách để tấn công.', 'Lao tới theo đường thẳng.', 'Phát nổ khi áp sát.'];
+
+function generateFauna(generation: number) {
+  habitats.forEach((habitat, region) => {
+    families.forEach(([form, label, technique], index) => {
+      const base = MONSTERS.find(m => m.id === fauna[region * 2 + (index + generation) % 2][0])!;
+      const id = `wild_${base.zone}_${form}_${generation}`;
+      const [trait, color] = traits[(region * 3 + index + generation * 5) % traits.length];
+      const tactic = (index + region + generation) % tactics.length;
+      const stats = forms[form];
+      const size = 0.88 + ((region * 7 + index * 3 + generation * 5) % 9) * 0.03;
+      const suffix = generation < traits.length ? '' : ' ' + (Math.floor(generation / traits.length) + 1);
+      MONSTER_FORMS.set(id, form);
+      MONSTERS.push({
+        ...base, id, name: `${label} ${trait} ${habitat}${suffix}`, color, behavior: tactics[tactic],
+        petSkill: technique + ' ' + trait, description: stats.lore + ' ' + tacticLore[tactic],
+        radius: Math.round(stats.radius * size),
+        maxHp: Math.round(base.maxHp * stats.hp * size),
+        speed: Math.round(base.speed * stats.speed / size),
+        def: Math.round(base.def * stats.def),
+        atk: Math.round(base.atk * (tactic === 1 ? 0.85 : 1) * size),
+      });
+    });
+  });
+}
+for (let i = 0; i < FAUNA_GENERATIONS; i++) generateFauna(i);
+
 const DEFAULT_TERRAINS_BY_ZONE: Partial<Record<ZoneId, TerrainKind[]>> = {
   forest: ['forest', 'herb_grove'],
   urban_ruins: ['ruins'],

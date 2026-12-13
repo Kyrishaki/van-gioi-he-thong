@@ -4,6 +4,7 @@ import type {
   CaravanMissionState,
   CharacterState,
   CharacterStats,
+  DaySummaryReport,
   DerivedStats,
   EquipSlot,
   ItemInstance,
@@ -65,6 +66,15 @@ import {
 } from '../../../shared/fishing';
 import { applyExpGain, computeDerivedStats, createEmptyStats, getExpToNextForLevel, MAX_LEVEL, RARITY_ORDER, rollAllStatsWithCoins, rollStatWithCoins, STAT_KEYS, STAT_META } from '../../../shared/stats';
 import { computeOfflineSleepReward, getSystemCheatConfig } from '../../../shared/systemCheats';
+import {
+  advanceCalendarDay,
+  ensureCalendarSurvival,
+  formatCalendarDate,
+  rollWeatherForSeason,
+  SEASON_META,
+  STARDEW_DAY_START_MIN,
+  STARDEW_SUNSET_START_MIN,
+} from '../../../shared/timeSystem';
 import {
   generateChatGroupEntry,
   generateGodChoice,
@@ -205,6 +215,7 @@ interface GameStoreState {
   showHotkeysModal: boolean;
   inventoryDefaultTab: 'char_bag' | 'skills' | 'skill_tree' | 'titles_professions';
   offlineSleepReport: OfflineSleepReport | null;
+  daySummaryReport: DaySummaryReport | null;
   nearbyInteraction: NearbyInteractionState;
 
   setAuthUser: (user: AuthUser | null) => void;
@@ -372,6 +383,9 @@ interface GameStoreState {
   saveNow: () => Promise<void>;
   claimOfflineSleepReward: () => void;
   dismissOfflineSleepReport: () => void;
+  advanceToNextDay: (reason: 'sleep' | 'passout' | 'afk_sleep', isOutdoors?: boolean) => void;
+  sleepUntilNextMorning: (inSafeZone: boolean) => void;
+  dismissDaySummaryReport: () => void;
   toggleSleepMode: (force?: boolean) => void;
   triggerSystemCheatAction: () => void;
 
@@ -496,6 +510,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   showHotkeysModal: false,
   inventoryDefaultTab: 'char_bag',
   offlineSleepReport: null,
+  daySummaryReport: null,
   nearbyInteraction: { services: {}, nearbyProfessions: [] },
 
   setAuthUser: (user) => set({ authUser: user }),
@@ -512,17 +527,22 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setCharacter: (char, mailCount = 0) => {
-    const derived = computeDerivedStats(char);
-    const sleepReport = computeOfflineSleepReward(char, Date.now());
+    const normalizedChar: CharacterState = {
+      ...char,
+      survival: ensureCalendarSurvival(char.survival),
+    };
+    const derived = computeDerivedStats(normalizedChar);
+    const sleepReport = computeOfflineSleepReward(normalizedChar, Date.now());
     set({
-      character: char,
+      character: normalizedChar,
       derived,
       unclaimedMailCount: mailCount,
       activeModal: null,
       activePvp: null,
       offlineSleepReport: sleepReport,
+      daySummaryReport: null,
     });
-    wsClient.connect(char.id);
+    wsClient.connect(normalizedChar.id);
     api.getNpcMarket().then((m) => set({ npcMarket: m })).catch(() => {});
     api.getBlackMarket().then((bm) => set({ blackMarket: bm })).catch(() => {});
   },
@@ -537,6 +557,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       activePvp: null,
       pvpQueued: false,
       incomingInvite: null,
+      daySummaryReport: null,
     });
   },
 
@@ -877,13 +898,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           });
         }
 
-        const prevSurv = c.survival ?? {
-          hunger: 100,
-          thirst: 100,
-          bodyTemp: 37,
-          ailments: [],
-          worldTimeMinutes: 480,
-        };
+        const prevSurv = ensureCalendarSurvival(c.survival);
         const nextSurv = {
           ...prevSurv,
           hunger: Math.min(100, prevSurv.hunger + (eff.restoreHunger ?? 0)),
@@ -3205,6 +3220,165 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     );
   },
 
+  dismissDaySummaryReport: () => set({ daySummaryReport: null }),
+
+  advanceToNextDay: (reason, isOutdoors = false) => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || cur.isDead || !derived) return;
+
+    const now = Date.now();
+    const curSurv = ensureCalendarSurvival(cur.survival);
+    const nextCal = advanceCalendarDay(curSurv);
+    const nextWeather = rollWeatherForSeason(nextCal.season);
+    const seasonMeta = SEASON_META[nextCal.season];
+
+    const isGodMode = Boolean(get().adminGodMode && get().authUser?.role === 'admin');
+    const cheat = getSystemCheatConfig(cur.systemId);
+    const isSleepCheat = cheat.archetype === 'sleep_level';
+    const isPassout = reason === 'passout' && !isGodMode && !isSleepCheat;
+
+    const rescueFeeGold = isPassout && isOutdoors ? Math.min(1000, Math.floor(cur.gold * 0.1)) : 0;
+    const returnedToHub = isPassout && isOutdoors && cur.currentZone !== 'hub';
+    const hpRestoredPct = isPassout ? 60 : 100;
+    const staminaRestoredPct = isPassout ? 50 : 100;
+
+    let sleepCheatExp = 0;
+    let sleepCheatGold = 0;
+    if (isSleepCheat && reason !== 'afk_sleep') {
+      sleepCheatExp = Math.max(40, Math.round(cheat.sleepExpPerMin * 1.2 * (1 + (cur.level - 1) * 0.2)));
+      sleepCheatGold = Math.max(10, Math.round(cheat.sleepGoldPerMin * 1.2 * (1 + (cur.level - 1) * 0.15)));
+    }
+
+    let cropsMatured = 0;
+    let cropsAutoWatered = 0;
+    const overnightBonusMs = Math.round(120_000 * seasonMeta.farmGrowthMult);
+    const nextPlots = cur.farm.plots.map((pl) => {
+      if (!pl.seedId) return pl;
+      if (pl.ready) return pl;
+      let nextPlantedAt = pl.plantedAt;
+      let ready: boolean = pl.ready;
+      if (pl.watered) {
+        nextPlantedAt = pl.plantedAt - overnightBonusMs;
+        if (now >= nextPlantedAt + pl.growDurationMs) {
+          ready = true;
+          cropsMatured += 1;
+        }
+      }
+      const nextWatered = !ready && nextWeather === 'Linh Vũ';
+      if (nextWatered) cropsAutoWatered += 1;
+      return {
+        ...pl,
+        plantedAt: nextPlantedAt,
+        ready,
+        watered: ready ? false : nextWatered,
+      };
+    });
+
+    const prevLabel = formatCalendarDate(curSurv.dayOfSeason, curSurv.season, curSurv.year);
+    const nextLabel = formatCalendarDate(nextCal.dayOfSeason, nextCal.season, nextCal.year);
+
+    get().updateCharacter((c) => {
+      const lv =
+        sleepCheatExp > 0
+          ? applyExpGain(c.level, c.exp, c.expToNext, sleepCheatExp)
+          : { level: c.level, exp: c.exp, expToNext: c.expToNext, gainedLevels: 0 };
+      const targetHp = Math.max(1, Math.round((derived.maxHp * hpRestoredPct) / 100));
+      const targetMp = Math.max(1, Math.round((derived.maxMp * hpRestoredPct) / 100));
+      const targetStamina = Math.max(1, Math.round((derived.maxStamina * staminaRestoredPct) / 100));
+      return {
+        ...c,
+        level: lv.level,
+        exp: lv.exp,
+        expToNext: lv.expToNext,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + lv.gainedLevels * 5,
+        skillPoints: (c.skillPoints ?? 0) + lv.gainedLevels,
+        gold: Math.max(0, c.gold - rescueFeeGold + sleepCheatGold),
+        hp: isPassout ? Math.min(derived.maxHp, Math.max(c.hp, targetHp)) : derived.maxHp,
+        mp: isPassout ? Math.min(derived.maxMp, Math.max(c.mp, targetMp)) : derived.maxMp,
+        stamina: isPassout ? Math.min(derived.maxStamina, Math.max(c.stamina, targetStamina)) : derived.maxStamina,
+        currentZone: returnedToHub ? 'hub' : c.currentZone,
+        survival: {
+          ...curSurv,
+          worldTimeMinutes: STARDEW_DAY_START_MIN,
+          dayOfSeason: nextCal.dayOfSeason,
+          season: nextCal.season,
+          year: nextCal.year,
+          totalDaysElapsed: nextCal.totalDaysElapsed,
+          ailments: [],
+          hunger: isPassout ? Math.max(curSurv.hunger, 65) : 100,
+          thirst: isPassout ? Math.max(curSurv.thirst, 65) : 100,
+          bodyTemp: 37 + seasonMeta.tempBias,
+        },
+        farm: {
+          ...c.farm,
+          weather: nextWeather,
+          weatherChangedAt: now,
+          plots: nextPlots,
+        },
+        systemState: {
+          ...c.systemState,
+          isSleeping: reason === 'afk_sleep' ? true : false,
+          lastActiveAt: now,
+        },
+      };
+    });
+
+    if (reason === 'afk_sleep') {
+      get().pushToast(
+        `☀️ Bình Minh ${nextLabel}`,
+        `Thời tiết hôm nay: ${nextWeather}${cropsMatured > 0 ? ` · ${cropsMatured} cây chín` : ''}`,
+        'system'
+      );
+      get().saveNow();
+      return;
+    }
+
+    if (isPassout) {
+      sfx.playHit();
+    } else {
+      sfx.playHarvest();
+    }
+
+    set({
+      activeModal: null,
+      daySummaryReport: {
+        reason: isPassout ? 'passout' : 'sleep',
+        prevLabel,
+        nextLabel,
+        seasonChanged: nextCal.seasonChanged,
+        yearChanged: nextCal.yearChanged,
+        nextSeason: nextCal.season,
+        nextWeather,
+        hpRestoredPct,
+        staminaRestoredPct,
+        rescueFeeGold,
+        returnedToHub,
+        cropsMatured,
+        cropsAutoWatered,
+        sleepCheatExp,
+        sleepCheatGold,
+      },
+    });
+    get().saveNow();
+  },
+
+  sleepUntilNextMorning: (inSafeZone) => {
+    const cur = get().character;
+    if (!cur || cur.isDead) return;
+    const curSurv = ensureCalendarSurvival(cur.survival);
+    const isGodMode = Boolean(get().adminGodMode && get().authUser?.role === 'admin');
+    if (!inSafeZone && curSurv.worldTimeMinutes < STARDEW_SUNSET_START_MIN && !isGodMode) {
+      get().pushToast(
+        '☀️ Chưa Tới Giờ Nghỉ Đêm',
+        'Ở ngoài hoang dã bạn có thể dựng trại ngủ qua đêm từ 18:00 trở đi, hoặc về Thành Trì để nghỉ bất cứ lúc nào.',
+        'warn'
+      );
+      return;
+    }
+    get().advanceToNextDay('sleep', !inSafeZone);
+  },
+
   toggleSleepMode: (force) => {
     const cur = get().character;
     if (!cur || cur.isDead) return;
@@ -3398,14 +3572,18 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             stamina: derived.maxStamina,
             unspentStatPoints: (c.unspentStatPoints ?? 0) + lv.gainedLevels * 5,
             skillPoints: (c.skillPoints ?? 0) + lv.gainedLevels,
-            survival: c.survival
-              ? { ...c.survival, ailments: [], worldTimeMinutes: 480, hunger: Math.max(c.survival.hunger, 85), thirst: Math.max(c.survival.thirst, 85) }
-              : undefined,
+            survival: {
+              ...ensureCalendarSurvival(c.survival),
+              ailments: [],
+              worldTimeMinutes: STARDEW_DAY_START_MIN,
+              hunger: Math.max(c.survival?.hunger ?? 100, 85),
+              thirst: Math.max(c.survival?.thirst ?? 100, 85),
+            },
             systemState: { ...c.systemState, cheatCooldownUntil: cdEnd, lifeSimCount: (c.systemState.lifeSimCount ?? 0) + 1 },
           };
         });
         window.dispatchEvent(new CustomEvent('vg:reset-skill-cds'));
-        get().pushToast('⏳ BẺ CONG LUẬT LỆ!', 'Biến đêm thành ngày (08:00), xóa sạch hồi chiêu + bệnh tật, hồi 80% HP/MP!', 'system');
+        get().pushToast('⏳ BẺ CONG LUẬT LỆ!', 'Biến đêm thành ngày (06:00 SA), xóa sạch hồi chiêu + bệnh tật, hồi 80% HP/MP!', 'system');
         break;
       }
       case 'execute_cheat': {
@@ -3642,11 +3820,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       mp: d.maxMp,
       stamina: d.maxStamina,
       survival: {
+        ...ensureCalendarSurvival(c.survival),
         hunger: 100,
         thirst: 100,
-        bodyTemp: 37,
         ailments: [],
-        worldTimeMinutes: c.survival?.worldTimeMinutes ?? 480,
       },
     }));
     sfx.playHarvest();

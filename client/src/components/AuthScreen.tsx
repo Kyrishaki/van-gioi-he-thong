@@ -1,3 +1,4 @@
+import { MoonGate } from './MoonGate';
 import React, { useState } from 'react';
 import { KeyRound, LogIn, Shield, ShieldCheck, UserPlus } from 'lucide-react';
 import { api, setStoredAuthToken } from '../api/http';
@@ -39,7 +40,8 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="lg-backdrop h-screen w-full overflow-y-auto flex items-start sm:items-center justify-center px-6 py-12">
+    <div className="realm-login">
+      <MoonGate />
       <div className="sys-panel sys-unfold w-full max-w-md rounded-[16px] p-6 sm:p-8">
         <div className="mb-6">
           <h1 className="font-display text-2xl font-medium tracking-tight text-[#efe9de]">

@@ -1,6 +1,8 @@
+import { petPosition } from './ProceduralMap';
 import { HUB_STATIONS } from '../../../shared/zones';
 import { PROFESSION_MAP } from '../../../shared/professions';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
+import { getDayPhase, normalizeWorldMinutes } from '../../../shared/timeSystem';
 import { drawMinimap, type RenderSnapshot } from './Renderer';
 
 export type Project3DFn = (
@@ -64,20 +66,30 @@ export function renderOverlay2D(
   const now = Date.now();
   ctx.clearRect(0, 0, w, h);
 
-  // Subtle non-intrusive atmospheric edge vignette (night tint + low-HP alert)
-  const worldMin = snap.char.survival?.worldTimeMinutes ?? 540;
-  const isNight = worldMin >= 1140 || worldMin < 330;
+  // Subtle Stardew-style atmospheric edge vignette (dawn/sunset glow, deep night, late drowsy pulse, low-HP alert)
+  const worldMin = normalizeWorldMinutes(snap.smoothWorldTimeMinutes ?? snap.char.survival?.worldTimeMinutes);
+  const phase = getDayPhase(worldMin);
+  const duskAlpha =
+    worldMin >= 1080 && worldMin < 1200
+      ? ((worldMin - 1080) / 120) * 0.24
+      : worldMin >= 360 && worldMin < 430
+        ? (1 - (worldMin - 360) / 70) * 0.14
+        : 0;
+  const nightAlpha = worldMin >= 1200 ? Math.min(0.42, 0.18 + ((worldMin - 1200) / 360) * 0.24) : 0;
   const hpRatio = snap.char.hp / Math.max(1, snap.derived.maxHp);
-  if (isNight || hpRatio < 0.25) {
+  if (duskAlpha > 0.01 || nightAlpha > 0.01 || hpRatio < 0.25) {
     ctx.save();
     const outerR = Math.hypot(w, h) * 0.56;
-    const g = ctx.createRadialGradient(w / 2, h / 2, outerR * 0.52, w / 2, h / 2, outerR);
+    const g = ctx.createRadialGradient(w / 2, h / 2, outerR * 0.5, w / 2, h / 2, outerR);
     g.addColorStop(0, 'rgba(0,0,0,0)');
     if (hpRatio < 0.25) {
       const pulse = 0.18 + Math.sin(now * 0.01) * 0.08;
       g.addColorStop(1, `rgba(229, 72, 77, ${pulse.toFixed(3)})`);
+    } else if (nightAlpha > 0.01) {
+      const drowsy = phase.isLate ? 0.04 + Math.sin(now * 0.004) * 0.03 : 0;
+      g.addColorStop(1, `rgba(10, 16, 36, ${(nightAlpha + drowsy).toFixed(3)})`);
     } else {
-      g.addColorStop(1, 'rgba(12, 18, 36, 0.28)');
+      g.addColorStop(1, `rgba(217, 119, 6, ${duskAlpha.toFixed(3)})`);
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
@@ -86,6 +98,13 @@ export function renderOverlay2D(
 
   const inScreen = (p: { x: number; y: number; visible: boolean }, pad = 80) =>
     p.visible && p.x >= -pad && p.x <= w + pad && p.y >= -pad && p.y <= h + pad;
+
+  for (const pet of snap.layout.pets ?? []) {
+    if (Math.hypot(pet.x-snap.playerX,pet.y-snap.playerY)>185) continue;
+    const pos=petPosition(pet,Date.now());
+    const p=project(pos.x,28,pos.y);
+    if (inScreen(p)) drawNameplateBar(ctx,p.x,p.y,pet.name,null,'#f5c68a','#fff3d6');
+  }
 
   // 1. Nearby Hub / Settlement / Portal Labels (limit range to prevent crowding)
   if (snap.zone === 'hub') {

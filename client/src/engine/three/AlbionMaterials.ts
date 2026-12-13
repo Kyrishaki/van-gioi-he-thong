@@ -1,3 +1,4 @@
+import { clearCityTextures } from './CityMaterials';
 import * as THREE from 'three';
 import type { ZoneId } from '../../../../shared/types';
 
@@ -1090,6 +1091,7 @@ export function makeFlatMat(
 }
 
 export function disposeMaterialCaches(): void {
+  clearCityTextures();
   for (const s of pbrGroundCache.values()) {
     s.map.dispose();
     s.bumpMap.dispose();

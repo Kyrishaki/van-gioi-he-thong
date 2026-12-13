@@ -60,6 +60,15 @@ import { createInitialTutorialState, TUTORIAL_QUESTS } from '../../../shared/pro
 import { SKILL_MAP } from '../../../shared/skills';
 import { SYSTEM_MAP } from '../../../shared/systems';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
+import {
+  ensureCalendarSurvival,
+  formatCalendarDate,
+  formatStardewClock,
+  getDayPhase,
+  getDayProgress01,
+  getWeekdayLabel,
+  SEASON_META,
+} from '../../../shared/timeSystem';
 import { ZONES } from '../../../shared/zones';
 import { useGameStore, useShowFullDetails, type ModalId } from '../store/useGameStore';
 import { wsClient } from '../api/wsClient';
@@ -108,6 +117,7 @@ interface Props {
   onClearAppraised: () => void;
   onDash: () => void;
   onQuickSurvival: (slot: 1 | 2 | 3 | 4) => void;
+  onSleepOvernight?: () => void;
 }
 
 export const GameHUD: React.FC<Props> = ({
@@ -126,6 +136,7 @@ export const GameHUD: React.FC<Props> = ({
   onClearAppraised,
   onDash,
   onQuickSurvival,
+  onSleepOvernight,
 }) => {
   const authUser = useGameStore((s) => s.authUser);
   const adminGodMode = useGameStore((s) => s.adminGodMode);
@@ -249,14 +260,20 @@ export const GameHUD: React.FC<Props> = ({
   const foodWaterCount = countTemplates(['pill_tich_coc', 'food_ration', 'water_flask']);
   const detoxCount = countTemplates(['pot_detox', 'pill_bach_doc']);
 
-  const surv = char.survival;
-  const hungerPct = Math.max(0, Math.min(100, surv?.hunger ?? 100));
-  const thirstPct = Math.max(0, Math.min(100, surv?.thirst ?? 100));
-  const worldMin = (surv?.worldTimeMinutes ?? 480) % 1440;
-  const hh = String(Math.floor(worldMin / 60)).padStart(2, '0');
-  const mm = String(worldMin % 60).padStart(2, '0');
-  const isNight = worldMin >= 1140 || worldMin < 330;
-  const activeAilments = (surv?.ailments ?? []).filter((a) => a.expiresAt > Date.now());
+  const surv = ensureCalendarSurvival(char.survival);
+  const hungerPct = Math.max(0, Math.min(100, surv.hunger));
+  const thirstPct = Math.max(0, Math.min(100, surv.thirst));
+  const worldMin = surv.worldTimeMinutes;
+  const clock = formatStardewClock(worldMin);
+  const dayPhase = getDayPhase(worldMin);
+  const isNight = dayPhase.isNight;
+  const seasonMeta = SEASON_META[surv.season];
+  const weekdayLabel = getWeekdayLabel(surv.dayOfSeason);
+  const dayProg = getDayProgress01(worldMin);
+  const dialTheta = Math.PI * (1 - dayProg);
+  const dialDotX = 22 + Math.cos(dialTheta) * 16;
+  const dialDotY = 20 - Math.sin(dialTheta) * 16;
+  const activeAilments = (surv.ailments ?? []).filter((a) => a.expiresAt > Date.now());
   const AILMENT_LABEL: Record<string, string> = {
     poison: 'Độc',
     bleed: 'Chảy máu',
@@ -387,12 +404,6 @@ export const GameHUD: React.FC<Props> = ({
                   <Droplets className="h-3 w-3 stroke-[1.5]" />
                   <span>{Math.round(thirstPct)}%</span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-[#8a847a]">
-                  {isNight ? <Moon className="h-3 w-3 stroke-[1.5]" /> : <Sun className="h-3 w-3 stroke-[1.5]" />}
-                  <span>
-                    {hh}:{mm}
-                  </span>
-                </span>
               </div>
 
               <span
@@ -509,6 +520,103 @@ export const GameHUD: React.FC<Props> = ({
                 </div>
               );
             })()}
+            </div>
+          </div>
+
+          {/* Stardew Valley-style Calendar, Sun Dial & Clock Card */}
+          <div
+            {...sysTipHandlers(
+              {
+                category: 'Thời Gian & Mùa Vụ (Stardew)',
+                title: `${formatCalendarDate(surv.dayOfSeason, surv.season, surv.year)} · ${clock.display24}`,
+                accentColor: seasonMeta.accent,
+                description:
+                  'Mỗi 7 giây ngoài đời = +10 phút trong game (1 ngày từ 06:00 SA tới 02:00 ĐÊM). Mở bảng/menu sẽ tạm dừng đồng hồ.',
+                bullets: [
+                  { label: 'Mùa hiện tại', value: `${seasonMeta.icon} Mùa ${seasonMeta.name}`, color: seasonMeta.accent },
+                  { label: 'Thời tiết', value: char.farm.weather, color: '#7dd3fc' },
+                  { label: 'Ban đêm (20:00–02:00)', value: '+45% ATK & +30% HP quái', color: '#f2a3a6' },
+                  { label: 'Quá 02:00 ĐÊM', value: 'Ngất xỉu về Thành (nếu không bật Ngủ)', color: '#fbbf24' },
+                ],
+                hint: 'Bấm "Qua Đêm" trong Thành Trì (hoặc ngoài hoang dã sau 18:00) để sang 06:00 SA hôm sau & đẩy nhanh mùa vụ.',
+              },
+              'hud_stardew_clock'
+            )}
+            className={`sys-panel pointer-events-auto w-60 sm:w-[264px] rounded-[12px] px-2.5 py-2 text-xs ${
+              dayPhase.isUrgent
+                ? '!border-[#e5484d]/65'
+                : dayPhase.isLate
+                  ? '!border-[#f59e0b]/55'
+                  : ''
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5 text-[11px]">
+              <span className="font-semibold text-[#efe9de]">
+                {weekdayLabel} · Ngày {surv.dayOfSeason}
+              </span>
+              <span className="font-medium" style={{ color: seasonMeta.accent }}>
+                {seasonMeta.icon} {seasonMeta.name} · Năm {surv.year}
+              </span>
+              <span className="truncate rounded-[4px] bg-[#262421] px-1.5 py-0.5 text-[10px] text-[#aaa398]">
+                {char.farm.weather}
+              </span>
+            </div>
+
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <svg viewBox="0 0 44 24" className="h-5 w-10 shrink-0" aria-hidden="true">
+                  <path
+                    d="M 6 20 A 16 16 0 0 1 38 20"
+                    fill="none"
+                    stroke="rgba(239,233,222,0.16)"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 6 20 A 16 16 0 0 1 28 5.2"
+                    fill="none"
+                    stroke="rgba(212,168,83,0.45)"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                  <circle
+                    cx={dialDotX}
+                    cy={dialDotY}
+                    r="3.6"
+                    fill={dayPhase.isUrgent ? '#e5484d' : isNight ? '#a5b4fc' : '#fde047'}
+                    stroke="#12110f"
+                    strokeWidth="1.2"
+                  />
+                </svg>
+                <div className="min-w-0 leading-tight">
+                  <div
+                    className={`font-mono-num text-sm font-bold tracking-tight ${
+                      dayPhase.isUrgent
+                        ? 'animate-pulse text-[#f2a3a6]'
+                        : dayPhase.isLate
+                          ? 'text-[#fbbf24]'
+                          : 'text-[#efe9de]'
+                    }`}
+                  >
+                    {clock.display24}
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px]" style={{ color: dayPhase.color }}>
+                    {isNight ? <Moon className="h-2.5 w-2.5" /> : <Sun className="h-2.5 w-2.5" />}
+                    <span>{activeModal ? `${dayPhase.label} · ⏸` : dayPhase.label}</span>
+                  </div>
+                </div>
+              </div>
+
+              {onSleepOvernight && (
+                <button
+                  type="button"
+                  onClick={onSleepOvernight}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-[6px] border border-[#d4a853]/45 bg-[#262421] px-2 py-1 text-[11px] font-semibold text-[#fde68a] hover:bg-[#d4a853]/20 cursor-pointer transition-colors"
+                >
+                  <Moon className="h-3 w-3 text-[#d4a853]" />
+                  <span>Qua Đêm</span>
+                </button>
+              )}
             </div>
           </div>
 

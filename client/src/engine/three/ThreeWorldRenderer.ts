@@ -3,7 +3,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import type { ZoneId } from '../../../../shared/types';
+import type { SeasonId, ZoneId } from '../../../../shared/types';
+import { normalizeWorldMinutes, SEASON_META } from '../../../../shared/timeSystem';
 import {
   createSkyDomeTexture,
   disposeMaterialCaches,
@@ -23,6 +24,7 @@ import {
   createCaravanRig,
   createCharacterRig,
   createMonsterRig,
+  monsterRigKey,
   updateCharacterRig,
   updateMonsterRig,
   type BuiltZoneStatic3D,
@@ -83,10 +85,14 @@ export class ThreeWorldRenderer {
   private tmpColorA = new THREE.Color();
   private tmpColorB = new THREE.Color();
   private tmpColorC = new THREE.Color();
-  private nightSkyColor = new THREE.Color('#1c2a4a');
-  private twilightColor = new THREE.Color('#d97d54');
+  private nightSkyColor = new THREE.Color('#131d38');
+  private twilightColor = new THREE.Color('#e07a47');
+  private sunriseColor = new THREE.Color('#eba078');
   private nightSunColor = new THREE.Color('#8fb8f0');
-  private twilightSunColor = new THREE.Color('#ffaa66');
+  private twilightSunColor = new THREE.Color('#ffaa5e');
+  private seasonTintColor = new THREE.Color('#d8f5d2');
+  private fireflyColor = new THREE.Color('#fde68a');
+  private winterSnowColor = new THREE.Color('#e2f2ff');
 
   // Dynamic entity pools
   private playerRig: CharacterRig3D;
@@ -143,7 +149,7 @@ export class ThreeWorldRenderer {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarseMobile ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.graphicsQuality = isCoarseMobile ? 'medium' : 'high';
@@ -218,6 +224,8 @@ export class ThreeWorldRenderer {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+    this.sunLight.shadow.radius = 2.0;
     this.sunLight.shadow.bias = -0.0006;
     this.sunLight.shadow.normalBias = 1.6;
     this.scene.add(this.sunLight);
@@ -434,10 +442,9 @@ export class ThreeWorldRenderer {
 
     const now = Date.now();
     sharedShaderUniforms.uTime.value = now * 0.001;
-    const worldMin = Number.isFinite(snap.char.survival?.worldTimeMinutes)
-      ? snap.char.survival!.worldTimeMinutes
-      : 540;
-    this.updateDayNightAtmosphere(worldMin, now);
+    const worldMin = snap.smoothWorldTimeMinutes ?? snap.char.survival?.worldTimeMinutes ?? 360;
+    const season: SeasonId = snap.char.survival?.season ?? 'spring';
+    this.updateDayNightAtmosphere(worldMin, season, now);
 
     // 3. Animate Portals, Water Ripples, Banners, Flames, NPCs, Jets & Atmospheric Particles
     const waterBump = getWaterBumpTexture();
@@ -465,8 +472,17 @@ export class ThreeWorldRenderer {
         const flicker = 0.9 + Math.sin(now * 0.018 + i * 2.3) * 0.16;
         f.scale.set(flicker, 0.85 + Math.cos(now * 0.02 + i) * 0.22, flicker);
       }
+      for (const pet of this.staticZone.pets) pet.update(now);
       for (const npc of this.staticZone.animatedNpcs) {
-        npc.group.position.y = npc.baseY + Math.sin(now * 0.0035 + npc.phase) * 0.9;
+        if (npc.walk) {
+          const { x, z, radius, speed } = npc.walk;
+          const a = npc.phase + now * 0.001 * speed / radius;
+          npc.group.position.set(x + Math.cos(a) * radius, npc.baseY + Math.abs(Math.sin(now * 0.009 + npc.phase)) * 1.4,
+            z + Math.sin(a) * radius);
+          npc.group.rotation.y = -a + (speed < 0 ? Math.PI : 0);
+        } else {
+          npc.group.position.y = npc.baseY + Math.sin(now * 0.0035 + npc.phase) * 0.9;
+        }
       }
       for (let i = 0; i < this.staticZone.animatedWaterJets.length; i++) {
         const jet = this.staticZone.animatedWaterJets[i];
@@ -479,9 +495,10 @@ export class ThreeWorldRenderer {
     const pArr = posAttr.array as Float32Array;
     const pCount = this.atmoOffsets.length / 3;
     const stepDt = Math.max(0.001, dt);
+    const effectiveSnow = this.particleKind === 'snow' || (season === 'winter' && this.particleKind === 'dust');
     for (let i = 0; i < pCount; i++) {
       const idx = i * 3;
-      if (this.particleKind === 'snow') {
+      if (effectiveSnow) {
         this.atmoOffsets[idx + 1] -= 42 * stepDt;
         this.atmoOffsets[idx] += Math.sin(now * 0.002 + i) * 16 * stepDt;
         if (this.atmoOffsets[idx + 1] < 4) this.atmoOffsets[idx + 1] = 240;
@@ -546,47 +563,74 @@ export class ThreeWorldRenderer {
     }
   }
 
-  private updateDayNightAtmosphere(worldMin: number, now: number): void {
-    const t = ((worldMin % 1440) + 1440) % 1440;
-    const solarPhase = ((t - 360) / 1440) * Math.PI * 2; // 06:00 = 0, 12:00 = PI/2, 18:00 = PI
-    const sinSun = Math.sin(solarPhase);
-    const dayFactor = Math.max(0, Math.min(1, (sinSun + 0.18) / 1.18));
-    const twilightFactor = Math.max(0, 1 - Math.abs(sinSun) * 3.6);
+  private updateDayNightAtmosphere(worldMin: number, season: SeasonId, now: number): void {
+    // Stardew Valley day spans 06:00 AM (360) -> 02:00 AM (1560)
+    const t = normalizeWorldMinutes(worldMin);
+    const sunriseFactor = Math.max(0, 1 - Math.abs(t - 400) / 110);
+    const sunsetFactor = Math.max(0, 1 - Math.abs(t - 1135) / 105);
+    const twilightFactor = Math.max(sunriseFactor * 0.7, sunsetFactor);
+
+    let dayFactor = 1;
+    if (t < 460) {
+      dayFactor = 0.45 + ((t - 360) / 100) * 0.55;
+    } else if (t > 1080) {
+      const nightProgress = Math.min(1, (t - 1080) / 180);
+      dayFactor = Math.max(0.06, 1 - nightProgress * 0.94);
+    }
     const nightFactor = 1 - dayFactor;
 
-    // Orbit directional sunlight/moonlight across sky
-    const sunElev = 260 + Math.max(0, sinSun) * 440;
-    const sunOrbitX = Math.cos(solarPhase) * 520;
+    // Smooth East -> Noon -> West sun arc across 06:00..20:00, then gentle moon orbit
+    const solarPhase = Math.max(0, Math.min(Math.PI, ((t - 360) / 840) * Math.PI));
+    const sinSun = t < 1200 ? Math.sin(solarPhase) : 0.28 + Math.sin(((t - 1200) / 360) * Math.PI) * 0.22;
+    this.scene.environmentIntensity = 0.14 + dayFactor * 0.42;
+    const sunElev = 240 + Math.max(0, sinSun) * 460;
+    const sunOrbitX = t < 1200 ? Math.cos(solarPhase) * 560 : -Math.cos(((t - 1200) / 360) * Math.PI) * 380;
     this.sunLight.position.set(this.camTargetX - sunOrbitX, sunElev, this.camTargetZ + 310);
     sharedShaderUniforms.uSunDir.value.set(-sunOrbitX, sunElev, 310).normalize();
 
     const theme = this.currentTheme;
-    this.tmpColorA.set(theme.skyColor);
-    this.tmpColorB.copy(this.tmpColorA).lerp(this.twilightColor, twilightFactor * 0.42);
-    this.tmpColorB.lerp(this.nightSkyColor, nightFactor * 0.72);
+    this.seasonTintColor.set(SEASON_META[season].tintHex);
+
+    this.tmpColorA.set(theme.skyColor).lerp(this.seasonTintColor, dayFactor * 0.16);
+    this.tmpColorB
+      .copy(this.tmpColorA)
+      .lerp(sunriseFactor > sunsetFactor ? this.sunriseColor : this.twilightColor, twilightFactor * 0.48);
+    this.tmpColorB.lerp(this.nightSkyColor, nightFactor * 0.78);
     (this.scene.background as THREE.Color).copy(this.tmpColorB);
 
-    this.tmpColorC.set(theme.fogColor).lerp(this.twilightColor, twilightFactor * 0.35);
-    this.tmpColorC.lerp(this.nightSkyColor, nightFactor * 0.7);
+    this.tmpColorC.set(theme.fogColor).lerp(this.seasonTintColor, dayFactor * 0.14);
+    this.tmpColorC.lerp(this.twilightColor, twilightFactor * 0.36);
+    this.tmpColorC.lerp(this.nightSkyColor, nightFactor * 0.76);
     if (this.scene.fog instanceof THREE.FogExp2) {
       this.scene.fog.color.copy(this.tmpColorC);
-      this.scene.fog.density = theme.fogDensity * (1 + nightFactor * 0.28);
+      this.scene.fog.density = theme.fogDensity * (0.72 + nightFactor * 0.2);
     }
 
-    this.tmpColorA.set(theme.sunColor).lerp(this.twilightSunColor, twilightFactor * 0.55);
-    this.tmpColorA.lerp(this.nightSunColor, nightFactor * 0.75);
+    this.tmpColorA.set(theme.sunColor).lerp(this.twilightSunColor, twilightFactor * 0.6);
+    this.tmpColorA.lerp(this.nightSunColor, nightFactor * 0.78);
     this.sunLight.color.copy(this.tmpColorA);
-    this.sunLight.intensity = theme.sunIntensity * (0.48 + dayFactor * 0.52);
+    this.sunLight.intensity = theme.sunIntensity * (0.24 + dayFactor * 0.86);
 
-    this.hemiLight.intensity = theme.hemiIntensity * (0.58 + dayFactor * 0.42);
-    this.rimLight.intensity = theme.rimIntensity * (0.7 + nightFactor * 0.45);
+    this.hemiLight.intensity = theme.hemiIntensity * (0.4 + dayFactor * 0.58);
+    this.rimLight.intensity = theme.rimIntensity * (0.68 + nightFactor * 0.5);
     this.hearthLight.intensity =
-      theme.hearthIntensity * (1 + nightFactor * 1.15) + Math.sin(now * 0.01) * 0.08;
-    this.hearthLight.distance = 420 + nightFactor * 220;
+      theme.hearthIntensity * (0.85 + nightFactor * 1.45) + Math.sin(now * 0.01) * 0.08;
+    this.hearthLight.distance = 400 + nightFactor * 260;
+
+    if (season === 'winter' && this.particleKind === 'dust') {
+      this.atmoMat.color.copy(this.winterSnowColor);
+      this.atmoMat.opacity = 0.72;
+    } else if (nightFactor > 0.65 && this.particleKind === 'dust') {
+      this.atmoMat.color.copy(this.fireflyColor);
+      this.atmoMat.opacity = 0.72 + Math.sin(now * 0.006) * 0.14;
+    } else {
+      this.atmoMat.color.set(theme.particleColor);
+      this.atmoMat.opacity = 0.65;
+    }
 
     if (this.staticZone) {
       for (const m of this.staticZone.nightGlowMats) {
-        m.emissiveIntensity = 0.85 + nightFactor * 1.25 + twilightFactor * 0.45;
+        m.emissiveIntensity = 0.45 + nightFactor * 1.65 + twilightFactor * 0.75;
       }
     }
   }
@@ -604,11 +648,13 @@ export class ThreeWorldRenderer {
     clearMap(this.cityGroups, (v) => v);
     clearMap(this.tombstoneGroups, (v) => v);
     clearMap(this.onlineRigs, (v) => v.root);
-    clearMap(this.monsterRigs, (v) => v.root);
+    for (const rig of this.monsterRigs.values()) this.releaseDynamicGroup(rig.root);
+    this.monsterRigs.clear();
     clearMap(this.allyRigs, (v) => v.group);
     clearMap(this.projectileMeshes, (v) => v.group);
     clearMap(this.dropGroups, (v) => v);
-    clearMap(this.fxGroups, (v) => v);
+    for (const g of this.fxGroups.values()) this.releaseDynamicGroup(g);
+    this.fxGroups.clear();
     for (const r of this.vfxRingPool) r.mesh.visible = false;
     for (const d of this.vfxDecalPool) d.mesh.visible = false;
     for (const a of this.vfxAfterimagePool) a.mesh.visible = false;
@@ -1250,10 +1296,10 @@ export class ThreeWorldRenderer {
     const active = new Set<string>();
     for (const m of monsters) {
       active.add(m.uid);
-      const expectedKey = `${m.isDummy ? 'dummy' : m.isBoss ? 'boss' : m.behavior}:${m.color}`;
+      const expectedKey = monsterRigKey(m);
       let rig = this.monsterRigs.get(m.uid);
       if (rig && rig.kindKey !== expectedKey) {
-        this.scene.remove(rig.root);
+        this.releaseDynamicGroup(rig.root);
         rig = undefined;
       }
       if (!rig) {
@@ -1265,7 +1311,7 @@ export class ThreeWorldRenderer {
     }
     for (const [uid, rig] of this.monsterRigs) {
       if (!active.has(uid)) {
-        this.scene.remove(rig.root);
+        this.releaseDynamicGroup(rig.root);
         this.monsterRigs.delete(uid);
       }
     }
@@ -1415,6 +1461,17 @@ export class ThreeWorldRenderer {
     }
   }
 
+  private releaseDynamicGroup(group: THREE.Group) {
+    group.removeFromParent();
+    group.traverse(obj => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
+      if (obj.geometry !== this.sharedPlaneGeo && obj.geometry !== this.sharedSphereGeo &&
+          obj.geometry !== this.sharedRingGeo && obj.geometry !== this.sharedOctGeo) obj.geometry.dispose();
+      obj.material.dispose();
+    });
+  }
+
   private syncZoneFx(fxList: SimZoneFx[], now: number): void {
     const active = new Set<string>();
     const runeTex = getRuneCircleTexture();
@@ -1471,16 +1528,23 @@ export class ThreeWorldRenderer {
           inner.rotation.copy(outer.rotation);
           g.add(outer, inner);
         } else if (fx.kind === 'sword_orbit') {
-          for (let i = 0; i < 4; i++) {
-            const blade = new THREE.Mesh(
-              new THREE.BoxGeometry(5, 22, 2.5),
-              new THREE.MeshBasicMaterial({ color: col })
-            );
-            const ang = (i / 4) * Math.PI * 2;
-            blade.position.set(Math.cos(ang) * fx.radius, 22, Math.sin(ang) * fx.radius);
-            blade.rotation.y = -ang;
-            g.add(blade);
-          }
+          // Each simulation entry already describes a single orbiting impact point.
+          const shard = new THREE.Mesh(this.sharedOctGeo, new THREE.MeshBasicMaterial({ color: '#fff9de' }));
+          shard.scale.set(5, 23, 4);
+          shard.position.y = 27;
+          shard.rotation.x = 0.65;
+          const aura = new THREE.Mesh(this.sharedOctGeo, new THREE.MeshBasicMaterial({
+            color: col, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false,
+          }));
+          aura.scale.set(9, 29, 8);
+          aura.rotation.copy(shard.rotation);
+          aura.position.copy(shard.position);
+          const trail = new THREE.Mesh(new THREE.RingGeometry(Math.max(1, fx.radius - 5), fx.radius + 5, 32, 1, 0, 0.76),
+            new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55,
+              blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+          trail.rotation.x = -Math.PI / 2;
+          trail.position.set(-fx.radius, 22, 0);
+          g.add(shard, aura, trail);
         } else if (fx.kind === 'meteor_rain') {
           const groundRune = new THREE.Mesh(
             this.sharedPlaneGeo,
@@ -1497,11 +1561,16 @@ export class ThreeWorldRenderer {
           groundRune.scale.setScalar(fx.radius * 2);
           groundRune.position.y = 2.2;
           const meteor = new THREE.Mesh(
-            this.sharedSphereGeo,
+            new THREE.IcosahedronGeometry(17, 1),
             makeFlatMat('#f97316', { emissive: '#ef4444', emissiveIntensity: 1.5 })
           );
-          meteor.scale.setScalar(20);
           meteor.position.y = 240;
+          const tail = new THREE.Mesh(new THREE.ConeGeometry(17, 134, 12),
+            new THREE.MeshBasicMaterial({ color: '#ffb649', transparent: true, opacity: 0.68,
+              depthWrite: false, blending: THREE.AdditiveBlending }));
+          tail.position.y = 76;
+          meteor.add(tail);
+          meteor.rotation.z = -0.36;
           g.add(groundRune, meteor);
         } else if (fx.kind === 'black_hole') {
           const core = new THREE.Mesh(this.sharedSphereGeo, new THREE.MeshBasicMaterial({ color: '#05040a' }));
@@ -1563,7 +1632,18 @@ export class ThreeWorldRenderer {
           ring.rotation.x = -Math.PI / 2;
           ring.scale.setScalar(fx.radius);
           ring.position.y = 2.8;
-          g.add(runeDisc, ring);
+          const crystals = new THREE.InstancedMesh(this.sharedOctGeo, new THREE.MeshBasicMaterial({
+            color: col, transparent: true, opacity: 0.76, blending: THREE.AdditiveBlending, depthWrite: false,
+          }), 24);
+          const matrix = new THREE.Matrix4();
+          for (let i = 0; i < 24; i++) {
+            const a = i * Math.PI / 12;
+            const height = fx.kind === 'time_freeze' ? 26 : i % 3 ? 5 : 12;
+            matrix.makeScale(3, height, 3);
+            matrix.setPosition(Math.cos(a) * fx.radius * 0.93, height, Math.sin(a) * fx.radius * 0.93);
+            crystals.setMatrixAt(i, matrix);
+          }
+          g.add(runeDisc, ring, crystals);
         }
         this.scene.add(g);
         this.fxGroups.set(fx.id, g);
@@ -1571,22 +1651,44 @@ export class ThreeWorldRenderer {
 
       g.position.set(fx.x, 0, fx.y);
       if (fx.kind === 'sword_orbit') {
-        g.rotation.y = now * 0.008;
+        g.rotation.y = -fx.angle;
       } else if (fx.kind === 'meteor_rain' && g.children[1]) {
-        g.children[1].position.y = 14 + ratio * 230;
+        const meteor = g.children[1];
+        meteor.visible = Boolean(fx.meteorTarget);
+        if (fx.meteorTarget) {
+          const height = Math.max(0, (fx.tickTimer ?? 0) / 0.34) * 255;
+          meteor.position.set(fx.meteorTarget.x - fx.x + height * 0.376, 14 + height, fx.meteorTarget.y - fx.y);
+        }
         g.children[0].rotation.z = now * 0.002;
       } else if (fx.kind === 'black_hole') {
         if (g.children[1]) g.children[1].rotation.z = now * 0.008;
         if (g.children[2]) g.children[2].rotation.z = -now * 0.003;
       } else if (fx.kind === 'slash' || fx.kind === 'beam') {
-        g.scale.setScalar(0.85 + (1 - ratio) * 0.35);
+        const fade = Math.min(1, ratio * 2.5);
+        for (const mesh of g.children) {
+          if (mesh instanceof THREE.Mesh) mesh.material.opacity = fade * (mesh === g.children[0] ? 0.65 : 0.9);
+        }
+        if (fx.kind === 'slash') {
+          g.rotation.y = (ratio - 0.5) * 0.72;
+          g.scale.setScalar(1 - 0.38 * ratio * ratio);
+        } else {
+          g.scale.y = 0.3 + Math.sin(ratio * Math.PI);
+        }
       } else if (g.children[0]) {
         g.children[0].rotation.z = now * 0.0015;
+        const crystals = g.children[2] as THREE.InstancedMesh;
+        crystals.rotation.y = -now * 0.0018;
+        crystals.position.y = 4 + 12 * Math.sin(Math.PI * ratio);
+        const pulse = fx.kind === 'blood_nova' || fx.kind === 'aoe';
+        crystals.scale.setScalar(pulse ? 1 - ratio * ratio * 0.68 : 1);
+        for (const child of g.children) {
+          if (child instanceof THREE.Mesh) child.material.opacity = 0.78 * Math.min(1, ratio * 4);
+        }
       }
     }
     for (const [id, g] of this.fxGroups) {
       if (!active.has(id)) {
-        this.scene.remove(g);
+        this.releaseDynamicGroup(g);
         this.fxGroups.delete(id);
       }
     }

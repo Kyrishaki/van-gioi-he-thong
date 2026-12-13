@@ -1,3 +1,7 @@
+import { courtyardInn, createTownPet, yardFence } from './StreetLife';
+import { masonry } from './CityMaterials';
+import { buildSkyline, roofGeometry } from './CitySkyline';
+import { MONSTER_FORMS } from '../../../../shared/monsters';
 import * as THREE from 'three';
 import type { CharacterGender, RaceId, RankTier, WeaponStyle, ZoneId } from '../../../../shared/types';
 import { RANK_META } from '../../../../shared/ranks';
@@ -569,6 +573,10 @@ export interface MonsterRig3D {
   kindKey: string;
 }
 
+export function monsterRigKey(m: SimMonster) {
+  return [m.speciesId, m.behavior, m.color, m.radius, m.isElite, m.isBoss, m.isDummy].join(':');
+}
+
 export function createMonsterRig(m: SimMonster): MonsterRig3D {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
@@ -617,6 +625,7 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
   let limbBR: THREE.Mesh | undefined;
 
   const sp = (m.speciesId || '').toLowerCase();
+  const form = MONSTER_FORMS.get(sp);
   const isTreant = sp.includes('hoa_tinh') || sp.includes('co_thu') || sp.includes('thao_moc');
   const isBeast = sp.includes('lang') || sp.includes('su_tu') || sp.includes('hung') || sp.includes('ho') || sp.includes('bao');
   const isGolem = sp.includes('khoi_loi') || sp.includes('giap_trung') || sp.includes('nhan_ma');
@@ -638,6 +647,82 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
     head.position.y = 36;
     head.castShadow = true;
     bodyGroup.add(post, arm, body, head);
+  } else if (form && !m.isBoss) {
+    const rounded = new THREE.IcosahedronGeometry(1, 1);
+    const jewel = new THREE.OctahedronGeometry(1);
+    function part(mat: THREE.Material, x: number, y: number, z: number,
+                  w: number, h: number, d: number, sharp = false) {
+      const mesh = new THREE.Mesh(sharp ? jewel : rounded, mat);
+      mesh.position.set(x, y, z);
+      mesh.scale.set(w, h, d);
+      mesh.castShadow = mat === bodyMat;
+      bodyGroup.add(mesh);
+      return mesh;
+    }
+    const eyes = (y: number, z: number) => {
+      for (const side of [-1, 1]) part(glowMat, side * 0.18, y, z, 0.09, 0.1, 0.08);
+    };
+    if (form === 'moth' || form === 'bat') {
+      const bat = form === 'bat';
+      part(armorMat, 0, 1.35, 0, 0.3, 0.32, 0.9);
+      part(bodyMat, 0, 1.5, 0.63, 0.34, 0.34, 0.36);
+      eyes(1.56, 0.91);
+      // Offset vertices from the pivot so wings hinge at the thorax.
+      const wing = (side: number) => {
+        const geo = bat ? new THREE.OctahedronGeometry(1) : new THREE.IcosahedronGeometry(1, 1);
+        geo.translate(side, 0, 0);
+        const mesh = new THREE.Mesh(geo, bodyMat);
+        mesh.scale.set(bat ? 0.94 : 0.78, 0.13, bat ? 0.67 : 0.89);
+        mesh.position.set(0, 1.42, 0);
+        mesh.rotation.y = side * (bat ? 0.38 : -0.22);
+        bodyGroup.add(mesh);
+        const spot = new THREE.Mesh(jewel, glowMat);
+        spot.scale.set(0.25, 0.65, 0.28);
+        spot.position.set(side * 1.18, 0.74, 0);
+        mesh.add(spot);
+        part(armorMat, side * 0.21, 1.82, 0.6, 0.1, 0.28, 0.13, true).rotation.z = -side * 0.4;
+        return mesh;
+      };
+      wingL = wing(-1);
+      wingR = wing(1);
+    } else if (form === 'wisp' || form === 'jelly') {
+      const spirit = form === 'wisp';
+      part(bodyMat, 0, 1.45, 0, 0.91, 0.82, 0.91, spirit);
+      part(glowMat, 0, 1.55, 0.72, 0.24, 0.32, 0.24, true);
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3;
+        const r = spirit ? 1.08 : 0.48;
+        part(i % 2 ? glowMat : bodyMat, r * Math.cos(a), spirit ? 1.4 : 0.68,
+          r * Math.sin(a), 0.12, spirit ? 0.34 : 0.55, 0.12, true).name = 'floating';
+      }
+    } else if (form === 'serpent') {
+      for (let i = 0; i < 8; i++) {
+        const r = 0.41 - i * 0.035;
+        part(i % 2 ? armorMat : bodyMat, 0, 0.27 + 1.05 * Math.exp(-i * 0.6),
+          0.45 - i * 0.3, r, r, r + 0.12).name = 'coil';
+      }
+      eyes(1.42, 0.9);
+    } else {
+      const turtle = form === 'tortoise';
+      part(bodyMat, 0, 0.66, 0, 0.91, turtle ? 0.77 : 0.45, 0.87);
+      part(armorMat, 0, 0.63, 0.87, 0.35, 0.33, 0.38);
+      eyes(0.74, 1.16);
+      const foot = (side: number, z: number) => part(armorMat, side * 0.69, 0.3, z, 0.23, 0.34, 0.24);
+      limbFL = foot(-1, 0.46); limbFR = foot(1, 0.46);
+      limbBL = foot(-1, -0.46); limbBR = foot(1, -0.46);
+      if (turtle) {
+        for (const z of [-0.4, 0, 0.4]) part(glowMat, 0, 1.27, z, 0.24, 0.38, 0.25, true);
+      } else {
+        for (const side of [-1, 1]) {
+          part(bodyMat, side, 0.62, 0.68, 0.34, 0.4, 0.55);
+          part(glowMat, side, 0.77, 1.12, 0.22, 0.22, 0.38, true);
+        }
+        if (form === 'scorpion') {
+          part(armorMat, 0, 1.04, -0.83, 0.24, 0.75, 0.23).rotation.x = -0.24;
+          part(glowMat, 0, 1.74, -0.7, 0.22, 0.22, 0.55, true);
+        }
+      }
+    }
   } else if (sp.includes('slime')) {
     isSlime = true;
     const gelMat = regMat(mainColor, {
@@ -777,21 +862,6 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
 
     bodyGroup.add(body, head, eyeL, eyeR, earL, earR, tail, limbFL, limbFR, limbBL, limbBR);
 
-    if (m.behavior === 'charger') {
-      telegraphMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.35, 11),
-        new THREE.MeshBasicMaterial({
-          color: '#f43f5e',
-          transparent: true,
-          opacity: 0.36,
-          side: THREE.DoubleSide,
-        })
-      );
-      telegraphMesh.rotation.x = -Math.PI / 2;
-      telegraphMesh.position.set(0, 0.1, 6.2);
-      telegraphMesh.visible = false;
-      root.add(telegraphMesh);
-    }
   } else if (isGolem) {
     const legs = new THREE.Mesh(createOrganicRockGeo(0.68, 1, 13, 0.72), armorMat);
     legs.position.y = 0.52;
@@ -828,6 +898,22 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
     bodyGroup.add(legs, torso, head, eyeL, eyeR);
   }
 
+  if (m.behavior === 'charger') {
+    telegraphMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.35, 11),
+      new THREE.MeshBasicMaterial({
+        color: '#f43f5e',
+        transparent: true,
+        opacity: 0.36,
+        side: THREE.DoubleSide,
+      })
+    );
+    telegraphMesh.rotation.x = -Math.PI / 2;
+    telegraphMesh.position.set(0, 0.1, 6.2);
+    telegraphMesh.visible = false;
+    root.add(telegraphMesh);
+  }
+
   if (m.isElite && !m.isBoss && !m.isDummy) {
     eliteCrest = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.28, 0),
@@ -861,7 +947,7 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
     limbBL,
     limbBR,
     baseRadius: m.radius,
-    kindKey: `${m.isDummy ? 'dummy' : m.isBoss ? 'boss' : m.behavior}:${sp}:${m.color}`,
+    kindKey: monsterRigKey(m),
   };
 }
 
@@ -890,6 +976,16 @@ export function updateMonsterRig(rig: MonsterRig3D, m: SimMonster, now: number):
       rig.bodyGroup.position.y = bob;
     }
 
+    const form = MONSTER_FORMS.get(m.speciesId);
+    if (form === 'serpent' || form === 'wisp' || form === 'jelly') {
+      rig.bodyGroup.children.forEach((child, i) => {
+        if (child.name === 'coil') child.position.x = Math.sin(now * 0.007 - i * 0.8) * i * 0.055;
+        if (child.name === 'floating') {
+          child.position.y = (form === 'wisp' ? 1.4 : 0.68) + Math.sin(now * 0.005 + i) * 0.18;
+          child.rotation.z = Math.sin(now * 0.006 + i) * 0.35;
+        }
+      });
+    }
     if (rig.wingL && rig.wingR) {
       const flap = Math.sin(now * 0.007 + m.x * 0.02) * 0.42;
       rig.wingL.rotation.z = -flap;
@@ -1037,12 +1133,13 @@ export function createCaravanRig(): { group: THREE.Group; wheels: THREE.Mesh[] }
 // =========================================================================
 
 export interface BuiltZoneStatic3D {
+  pets: ReturnType<typeof createTownPet>[];
   group: THREE.Group;
   animatedPortals: Array<{ torus: THREE.Mesh; outerRing: THREE.Mesh; core: THREE.Mesh; baseY: number }>;
   animatedWaters: THREE.Mesh[];
   animatedBanners: THREE.Mesh[];
   animatedFlames: THREE.Mesh[];
-  animatedNpcs: Array<{ group: THREE.Group; baseY: number; phase: number }>;
+  animatedNpcs: Array<{ group: THREE.Group; baseY: number; phase: number; walk?: { x: number; z: number; radius: number; speed: number } }>;
   animatedWaterJets: THREE.Mesh[];
   nightGlowMats: THREE.MeshStandardMaterial[];
   dispose: () => void;
@@ -1145,12 +1242,12 @@ function buildMedievalHouse(
   belt.castShadow = true;
 
   // Pitched gabled medieval roof with overhanging eaves
-  const roof = new THREE.Mesh(createGabledRoofGeo(68, 28, 56), roofMat);
-  roof.position.y = 42;
+  const roof = new THREE.Mesh(roofGeometry().scale(68,28,56), roofMat);
+  roof.position.y = 56;
   roof.castShadow = true;
   roof.receiveShadow = true;
 
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(70, 3.5, 4), timberMat);
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(46, 3.5, 4), timberMat);
   ridge.position.y = 69.5;
   ridge.castShadow = true;
 
@@ -1196,15 +1293,15 @@ function buildWallSegmentWithMerlons(
   g.add(wall);
 
   const merlonCount = Math.max(2, Math.floor(len / 34));
+  const merlons = new THREE.InstancedMesh(new THREE.BoxGeometry(14, 9, thickness * 0.42), wallMat, merlonCount);
+  merlons.castShadow = true;
+  g.add(merlons);
+  const transform = new THREE.Matrix4().makeRotationY(-angle);
   for (let i = 0; i < merlonCount; i++) {
     const t = (i + 0.5) / merlonCount;
     const px = ax + dx * t;
     const pz = az + dz * t;
-    const merlon = new THREE.Mesh(new THREE.BoxGeometry(14, 9, thickness * 0.42), wallMat);
-    merlon.position.set(px, height + 4.5, pz);
-    merlon.rotation.y = -angle;
-    merlon.castShadow = true;
-    g.add(merlon);
+    merlons.setMatrixAt(i, transform.setPosition(px, height + 4.5, pz));
   }
   return g;
 }
@@ -1448,7 +1545,24 @@ function buildNpcFigure3D(
   head.castShadow = true;
   npc.add(body, head);
 
-  if (role === 'mentor') {
+  if (role === 'inn') {
+    const linen = makeFlatMat('#efe0ba');
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(8,13,2),linen);
+    apron.position.set(0,10,4.6);
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(5.2,4,5,12),linen);
+    hat.position.y = 26;
+    npc.add(apron,hat);
+    for(const side of [-1,1]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(1.7,6,3,6),robeMat);
+      arm.position.set(side*5.5,12,2);
+      arm.rotation.x=-0.42;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(1.5,8,6),skinMat);
+      hand.position.set(side*5.5,7.8,4);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(.48,6,4),makeFlatMat('#291811'));
+      eye.position.set(side*1.48,21.9,3.7);
+      npc.add(arm,hand,eye);
+    }
+  } else if (role === 'mentor') {
     // Daoist topknot + long white beard + jade staff
     const hair = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 8), makeFlatMat('#e2e8f0'));
     hair.position.set(0, 26, -0.4);
@@ -1497,6 +1611,19 @@ function buildStationMesh3D(
 ): THREE.Group {
   const g = new THREE.Group();
   g.position.set(st.x, 0, st.y);
+  if (st.id === 'inn') {
+    g.add(courtyardInn(),buildNpcFigure3D('inn','#923623',-11,46,0.38,animatedNpcs));
+    return g;
+  }
+  if (st.id === 'home') {
+    const windowLight = makeFlatMat('#ffcc82', { emissive: '#ffa548', emissiveIntensity: 0.74 });
+    const variant = Math.abs(Math.round(st.x * 0.37 + st.y * 0.13)) % 5;
+    const scale = 1.15 + variant * 0.12;
+    const roof = masonry('slate',[0x6c4132,0x693b34,0x395766,0x534656,0x915e42][variant]);
+    g.add(buildMedievalHouse(0, -18, 0, scale, stoneMat, plasterMat, timberMat, roof, windowLight));
+    g.add(buildNpcFigure3D('resident', st.color, 12, 48, -0.25, animatedNpcs));
+    return g;
+  }
 
   const roofMat = makeFlatMat(st.color || '#b45309', {
     pbrSet: getArchTextureSet('roofTiles'),
@@ -1532,8 +1659,49 @@ function buildStationMesh3D(
 
     const torus = new THREE.Mesh(new THREE.TorusGeometry(21, 2.5, 10, 28), runeMat);
     torus.position.set(0, 34, 0);
+    // Inherit the ring's rotation so the vortex needs no separate clock.
+    const veil = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.ShaderMaterial({
+        uniforms: { tint: { value: new THREE.Color(runeColor) } },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec2 point;
+          void main() {
+            point = position.xy / 21.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+          }
+        `,
+        fragmentShader: `
+          varying vec2 point;
+          uniform vec3 tint;
+          void main() {
+            float r = length(point);
+            float a = atan(point.y, point.x + 0.00001);
+            float swirl = pow(0.5 + 0.5 * cos(3.0*a + 14.0*r), 5.0);
+            float rim = exp(-9.0 * abs(r - 1.0));
+            float marks = step(0.84, cos(24.0*a)) * (1.0 - smoothstep(0.02, 0.04, abs(r - 0.81)));
+            float inside = 1.0 - smoothstep(0.92, 1.0, r);
+            vec3 light = tint * (0.12 + 0.6*swirl + 1.6*rim) + vec3(1.0, 0.8, 0.45)*marks;
+            gl_FragColor = vec4(light, min(1.0, inside*0.85 + rim));
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `,
+      })
+    );
+    veil.position.z = -2;
+    torus.add(veil);
     const outerRing = new THREE.Mesh(new THREE.TorusGeometry(14.5, 1.6, 8, 22), runeMat);
     outerRing.position.set(0, 34, 0);
+    const jewel = new THREE.Mesh(new THREE.OctahedronGeometry(3), runeMat);
+    jewel.scale.y = 1.6;
+    jewel.position.y = 14.5;
+    const opposite = jewel.clone();
+    opposite.position.y = -14.5;
+    outerRing.add(jewel, opposite);
     const core = new THREE.Mesh(
       new THREE.OctahedronGeometry(9.5, 1),
       makeFlatMat('#ffffff', { emissive: runeColor, emissiveIntensity: 1.65, transparent: true, opacity: 0.92 })
@@ -1647,6 +1815,19 @@ function buildStationMesh3D(
     roof.position.set(-18, 27, -18);
     roof.castShadow = true;
     g.add(barn, roof);
+    const paddy = new THREE.Mesh(new THREE.BoxGeometry(156, 4, 88), makeFlatMat('#628461'));
+    paddy.position.set(0, 2, 92);
+    paddy.receiveShadow = true;
+    const rice = new THREE.InstancedMesh(new THREE.ConeGeometry(4.5, 18, 5), makeFlatMat('#d6b94f'), 84);
+    const stalk = new THREE.Matrix4();
+    for (let i = 0; i < 84; i++) {
+      stalk.makeRotationZ(0.14 + Math.sin(i * 1.4) * 0.15);
+      rice.setMatrixAt(i, stalk.setPosition((i % 12 - 5.5) * 12, 12, 56 + Math.floor(i / 12) * 12));
+    }
+    const fence = yardFence(170,104,36);
+    fence.position.z = 92;
+    fence.rotation.y = Math.PI;
+    g.add(paddy, rice, fence);
     g.add(buildNpcFigure3D('farm', st.color, 18, 18, -0.4, animatedNpcs));
   } else if (idStr === 'pvp') {
     // Stone Colosseum Ring + 6 Flame Braziers
@@ -1757,11 +1938,12 @@ function buildHubRoyalCity3D(
   g.add(buildGatehouse(x1, cz, Math.PI / 2, stoneMat, roofMat, animatedFlames));
 
   // 2. Radial Cobblestone Boulevards + Central Royal Fountain Plaza
-  const roadMat = makeFlatMat('#6e685d', {
-    pbrSet: createPaintedGroundTextureSet('cobble', '#756e62', '#524c42'),
-    bumpScale: 1.5,
-    roughness: 0.85,
-  });
+  const roadMat = masonry('paving', 0xcdbba4);
+  const streets = new THREE.Mesh(new THREE.PlaneGeometry(W-160,H-160),masonry('paving',0x918777));
+  streets.rotation.x = -Math.PI/2;
+  streets.position.set(cx,0.28,cz);
+  streets.receiveShadow = true;
+  g.add(streets);
   const mainRoadEW = new THREE.Mesh(new THREE.BoxGeometry(W - pad * 2 + 120, 1.4, 96), roadMat);
   mainRoadEW.position.set(cx, 0.7, cz);
   mainRoadEW.receiveShadow = true;
@@ -1775,7 +1957,7 @@ function buildHubRoyalCity3D(
   plaza.receiveShadow = true;
   g.add(plaza);
 
-  // Grand Royal Fountain slightly north of spawn (so spawn at 1500,1100 stays clear!)
+  // Grand Royal Fountain slightly north of spawn (so the spawn stays clear!)
   const ftnX = cx;
   const ftnZ = cz - 140;
   const ftnTerrace = new THREE.Mesh(new THREE.CylinderGeometry(86, 94, 5, 8), stoneMat);
@@ -1799,7 +1981,7 @@ function buildHubRoyalCity3D(
   ftnBasin.castShadow = true;
   ftnBasin.receiveShadow = true;
   const ftnWater = new THREE.Mesh(
-    createOrganicLakeGeo(51, 91),
+    new THREE.CircleGeometry(54,48),
     createStylizedWaterMaterial('#0e7490', '#38bdf8')
   );
   ftnWater.rotation.x = -Math.PI / 2;
@@ -1814,7 +1996,11 @@ function buildHubRoyalCity3D(
   ftnOrb.position.set(ftnX, 52, ftnZ);
   g.add(ftnTerrace, compassSigil, ftnBasin, ftnWater, ftnSpire, ftnOrb);
 
-  // 4 Animated Crystal Water Jets inside Royal Fountain
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(56,3,8,48),stoneMat);
+  rim.rotation.x = -Math.PI/2;
+  rim.position.set(ftnX,16,ftnZ);
+  g.add(rim);
+  // Curved jets land inside the basin.
   const jetMat = makeFlatMat('#bae6fd', {
     emissive: '#38bdf8',
     emissiveIntensity: 0.75,
@@ -1823,10 +2009,10 @@ function buildHubRoyalCity3D(
   });
   for (let j = 0; j < 4; j++) {
     const ja = (j / 4) * Math.PI * 2 + Math.PI / 4;
-    const jet = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 3.6, 26, 8), jetMat);
-    jet.position.set(ftnX + Math.cos(ja) * 28, 22, ftnZ + Math.sin(ja) * 28);
-    jet.rotation.z = Math.cos(ja) * 0.25;
-    jet.rotation.x = -Math.sin(ja) * 0.25;
+    const point = (r:number,y:number) => new THREE.Vector3(Math.cos(ja)*r,y,Math.sin(ja)*r);
+    const arc = new THREE.QuadraticBezierCurve3(point(8,0),point(31,63),point(46,0));
+    const jet = new THREE.Mesh(new THREE.TubeGeometry(arc,18,1.35,6,false), jetMat);
+    jet.position.set(ftnX,14,ftnZ);
     animatedWaterJets.push(jet);
     g.add(jet);
   }
@@ -1889,28 +2075,7 @@ function buildHubRoyalCity3D(
     g.add(box, bush, bloom);
   }
 
-  // 3. Half-Timbered Medieval Townhouses & Noble Mansions lining City Quarters
-  const houseSpots: Array<[number, number, number, number]> = [
-    [520, 320, 0.1, 1.05],
-    [980, 320, -0.05, 1.1],
-    [2020, 320, 0.05, 1.1],
-    [2480, 320, -0.1, 1.05],
-    [450, 620, Math.PI / 2, 1.0],
-    [2550, 620, -Math.PI / 2, 1.0],
-    [450, 1140, Math.PI / 2, 1.1],
-    [2550, 1140, -Math.PI / 2, 1.1],
-    [520, 1850, Math.PI, 1.0],
-    [1020, 1850, Math.PI, 1.08],
-    [1980, 1850, Math.PI, 1.08],
-    [2480, 1850, Math.PI, 1.0],
-    [980, 660, 0, 0.95],
-    [2020, 660, 0, 0.95],
-  ];
-  for (const [hx, hz, hrot, hscale] of houseSpots) {
-    g.add(buildMedievalHouse(hx, hz, hrot, hscale, stoneMat, plasterMat, timberMat, roofMat, windowGlowMat));
-  }
-
-  // 4. All Hub Stations in full 3D glory
+  g.add(buildSkyline(cx, cz, 2200, HUB_STATIONS, windowGlowMat, nightGlowMats, true));
   for (const st of HUB_STATIONS) {
     if (st.id === 'dummy') continue;
     g.add(
@@ -1939,32 +2104,17 @@ function buildSettlement3D(
   animatedNpcs: BuiltZoneStatic3D['animatedNpcs'],
   plasterMat: THREE.Material,
   timberMat: THREE.Material,
+  nightGlowMats: THREE.MeshStandardMaterial[],
   windowGlowMat: THREE.Material
 ): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = makeFlatMat(stl.wallColor || '#64748b', {
-    pbrSet: getArchTextureSet('stoneWall'),
-    bumpScale: 2.0,
-    roughness: 0.78,
-  });
+  const wallMat = masonry('ashlar',0xa49886);
   const roofMat = makeFlatMat(stl.roofColor || '#b45309', {
     pbrSet: getArchTextureSet('roofTiles'),
     bumpScale: 1.5,
     roughness: 0.72,
   });
-  const cobbleSet = createPaintedGroundTextureSet('cobble', '#666055', '#4a453c');
-  cobbleSet.map.repeat.set(8, 8);
-  cobbleSet.bumpMap.repeat.set(8, 8);
-  cobbleSet.roughnessMap.repeat.set(8, 8);
-  const plazaMat = new THREE.MeshStandardMaterial({
-    map: cobbleSet.map,
-    bumpMap: cobbleSet.bumpMap,
-    bumpScale: 1.6,
-    roughnessMap: cobbleSet.roughnessMap,
-    roughness: 0.88,
-    metalness: 0.06,
-  });
-
+  const plazaMat = masonry('paving', 0x948b80);
   // Grand Town Plaza Pavement
   const plaza = new THREE.Mesh(new THREE.CircleGeometry(stl.radius, 40), plazaMat);
   plaza.rotation.x = -Math.PI / 2;
@@ -1973,8 +2123,15 @@ function buildSettlement3D(
   g.add(plaza);
 
   if (stl.tier === 'capital' || stl.tier === 'town') {
-    const segs = stl.tier === 'capital' ? 24 : 16;
-    const wallH = stl.tier === 'capital' ? 50 : 38;
+    for (const rotation of [0, Math.PI / 2]) {
+      const avenue = new THREE.Mesh(new THREE.BoxGeometry(stl.radius * 2, 1, 96), masonry('paving',0xd0bda3));
+      avenue.position.set(stl.x, 1.25 + rotation * 0.02, stl.y);
+      avenue.rotation.y = rotation;
+      avenue.receiveShadow = true;
+      g.add(avenue);
+    }
+    const segs = stl.tier === 'capital' ? 48 : 32;
+    const wallH = stl.tier === 'capital' ? 72 : 54;
     const wallT = stl.tier === 'capital' ? 24 : 18;
 
     for (let i = 0; i < segs; i++) {
@@ -1983,7 +2140,7 @@ function buildSettlement3D(
       const midAng = (ang0 + ang1) * 0.5;
       // Leave 4 wide cardinal gate openings for roads!
       const cardMod = Math.abs(Math.sin(midAng * 2));
-      if (cardMod < 0.28) continue;
+      if (cardMod < 0.22) continue;
 
       g.add(
         buildWallSegmentWithMerlons(
@@ -2026,70 +2183,100 @@ function buildSettlement3D(
       g.add(tower, cap);
     }
 
-    // Inner Half-Timbered Townhouses inside the fortified walls
-    const houseCount = stl.tier === 'capital' ? 10 : 6;
-    const houseR = stl.radius * 0.72;
-    for (let h = 0; h < houseCount; h++) {
-      const ha = (h / houseCount) * Math.PI * 2 + 0.32;
-      if (Math.abs(Math.sin(ha * 2)) < 0.25) continue;
-      g.add(
-        buildMedievalHouse(
-          stl.x + Math.cos(ha) * houseR,
-          stl.y + Math.sin(ha) * houseR,
-          -ha - Math.PI / 2,
-          stl.tier === 'capital' ? 1.05 : 0.9,
-          wallMat,
-          plasterMat,
-          timberMat,
-          roofMat,
-          windowGlowMat
-        )
-      );
+    // A tiled boulevard links each district without blocking the central crossroads.
+    const boulevard = new THREE.Mesh(
+      new THREE.RingGeometry(stl.radius * 0.54, stl.radius * 0.62, 96),
+      masonry('paving',0xc5b198)
+    );
+    boulevard.rotation.x = -Math.PI / 2;
+    boulevard.position.set(stl.x, 1.9, stl.y);
+    boulevard.receiveShadow = true;
+    g.add(boulevard);
+
+    // Pair lanterns around the circular boulevard in two draw calls per city.
+    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(2, 3, 40, 6), timberMat, 32);
+    const lamps = new THREE.InstancedMesh(new THREE.OctahedronGeometry(8), windowGlowMat, 32);
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < 32; i++) {
+      const a = (Math.floor(i / 2) + 0.5) * Math.PI / 8;
+      const distance = stl.radius * (i % 2 ? 0.63 : 0.53);
+      const x = stl.x + Math.cos(a) * distance;
+      const z = stl.y + Math.sin(a) * distance;
+      posts.setMatrixAt(i, matrix.makeTranslation(x, 21, z));
+      lamps.setMatrixAt(i, matrix.makeTranslation(x, 46, z));
     }
-  } else {
-    // Fortified Outpost wooden palisade + barracks
-    const tentCount = 4;
-    for (let i = 0; i < tentCount; i++) {
-      const ang = (i / tentCount) * Math.PI * 2 + 0.5;
-      g.add(
-        buildMedievalHouse(
-          stl.x + Math.cos(ang) * (stl.radius * 0.65),
-          stl.y + Math.sin(ang) * (stl.radius * 0.65),
-          -ang,
-          0.78,
-          wallMat,
-          plasterMat,
-          timberMat,
-          roofMat,
-          windowGlowMat
-        )
-      );
+    g.add(posts, lamps);
+
+    // Pedestrians use separate lanes on the ring road, away from service NPCs.
+    const crowd = stl.tier === 'capital' ? 24 : 14;
+    for (let i = 0; i < crowd; i++) {
+      const lane = i % 2 ? 1 : -1;
+      const radius = stl.radius * 0.58 + lane * 14;
+      const angle = i * Math.PI * 2 / crowd;
+      const npc = buildNpcFigure3D('resident', ['#cd7963','#4c9284','#526696','#eab76a'][i%4],
+        stl.x + Math.cos(angle)*radius, stl.y + Math.sin(angle)*radius, 0, animatedNpcs);
+      const actor = animatedNpcs[animatedNpcs.length - 1];
+      actor.phase = angle;
+      actor.walk = { x: stl.x, z: stl.y, radius, speed: lane * (39 + (i%5)*4) };
+      g.add(npc);
     }
+
+    // Small orchards between houses. Keep the four approaches to the gates open.
+    const trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), makeFlatMat('#ffffff'), 96);
+    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(4, 6, 42, 6), timberMat, 96);
+    const garden = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 3, 16), makeFlatMat('#627846'), 96);
+    const homes = stl.stations.filter(s => s.id === 'home');
+    let placed = 0;
+    for (let i = 0; i < homes.length; i++) {
+      const home = homes[i];
+      const a = Math.atan2(home.y - stl.y, home.x - stl.x);
+      for (const side of [-1, 1]) {
+        const angle = a + side * 100 / stl.radius;
+        for (const band of [0.72, 0.86]) {
+          const dx = Math.cos(angle) * stl.radius * band;
+          const dz = Math.sin(angle) * stl.radius * band;
+          if (Math.min(Math.abs(dx), Math.abs(dz)) < 94) continue;
+          const x = stl.x + dx, z = stl.y + dz;
+          const size = 24 + (placed * 13 % 14);
+          garden.setMatrixAt(placed, matrix.makeScale(46, 1, 51).setPosition(x, 2, z));
+          trunks.setMatrixAt(placed, matrix.makeTranslation(x, 22, z));
+          trees.setMatrixAt(placed, matrix.makeScale(size, size * 1.3, size).setPosition(x, size + 24, z));
+          trees.setColorAt(placed, new THREE.Color(['#387858','#59904c','#d38a68','#266049','#96a553'][i % 5]));
+          placed++;
+        }
+      }
+    }
+    trees.count = trunks.count = garden.count = placed;
+    trees.castShadow = true;
+    g.add(trees, trunks, garden);
+
   }
 
-  // Grand Citadel Keep Centerpiece (positioned slightly north of spawn so center spawn stays clear)
-  const keepZ = stl.y - (stl.tier === 'capital' ? 130 : 75);
-  const keepW = stl.tier === 'capital' ? 76 : 56;
-  const keepH = stl.tier === 'capital' ? 56 : 42;
-  const keep = new THREE.Mesh(new THREE.BoxGeometry(keepW, keepH, keepW * 0.85), wallMat);
-  keep.position.set(stl.x, keepH / 2, keepZ);
-  keep.castShadow = true;
-  keep.receiveShadow = true;
-  const keepRoof = new THREE.Mesh(new THREE.ConeGeometry(keepW * 0.76, 36, 4), roofMat);
-  keepRoof.position.set(stl.x, keepH + 18, keepZ);
-  keepRoof.rotation.y = Math.PI / 4;
-  keepRoof.castShadow = true;
+  if (stl.tier === 'outpost') {
+    const keepZ = stl.y - 150;
+    const keepW = 98;
+    const keepH = 72;
+    const keep = new THREE.Mesh(new THREE.BoxGeometry(keepW, keepH, keepW * 0.85), wallMat);
+    keep.position.set(stl.x, keepH / 2, keepZ);
+    keep.castShadow = true;
+    keep.receiveShadow = true;
+    const keepRoof = new THREE.Mesh(new THREE.ConeGeometry(keepW * 0.76, 36, 4), roofMat);
+    keepRoof.position.set(stl.x, keepH + 18, keepZ);
+    keepRoof.rotation.y = Math.PI / 4;
+    keepRoof.castShadow = true;
 
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 34, 6), timberMat);
-  pole.position.set(stl.x, keepH + 42, keepZ);
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(18, 22),
-    makeFlatMat(stl.accentColor || '#d4a853', { side: THREE.DoubleSide })
-  );
-  banner.position.set(stl.x + 9, keepH + 48, keepZ);
-  animatedBanners.push(banner);
-  g.add(keep, keepRoof, pole, banner);
-
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 34, 6), timberMat);
+    pole.position.set(stl.x, keepH + 42, keepZ);
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(18, 22),
+      makeFlatMat(stl.accentColor || '#d4a853', { side: THREE.DoubleSide })
+    );
+    banner.position.set(stl.x + 9, keepH + 48, keepZ);
+    animatedBanners.push(banner);
+    g.add(keep, keepRoof, pole, banner);
+  } else {
+    g.add(buildSkyline(stl.x, stl.y, stl.radius, stl.stations, windowGlowMat, nightGlowMats));
+  }
   // District stations
   for (const st of stl.stations) {
     g.add(
@@ -2152,12 +2339,12 @@ function buildGroundClutterInstanced(
 ): THREE.Group {
   const g = new THREE.Group();
   const isOpen = Boolean(ZONES[zone]?.isOpenWorld);
-  const tuftCount = isOpen ? 540 : 160;
-  const flowerCount = isOpen ? 220 : 80;
-  const pebbleCount = isOpen ? 240 : 75;
+  const tuftCount = isOpen ? 2160 : 640;
+  const flowerCount = isOpen ? 880 : 320;
+  const pebbleCount = isOpen ? 960 : 300;
 
   const isInsideSettlement = (px: number, pz: number) => {
-    if (zone === 'hub' && Math.hypot(px - 1500, pz - 1840) < 300) return true;
+    if (zone === 'hub') return true;
     return Boolean(layout.settlements?.some((s) => Math.hypot(px - s.x, pz - s.y) < s.radius + 34));
   };
 
@@ -2268,17 +2455,15 @@ export function buildZoneStaticScene(
   const animatedWaters: THREE.Mesh[] = [];
   const animatedBanners: THREE.Mesh[] = [];
   const animatedFlames: THREE.Mesh[] = [];
+  const pets = (layout.pets ?? []).map(createTownPet);
+  for (const pet of pets) group.add(pet.root);
   const animatedNpcs: BuiltZoneStatic3D['animatedNpcs'] = [];
   const animatedWaterJets: THREE.Mesh[] = [];
   const nightGlowMats: THREE.MeshStandardMaterial[] = [];
   const theme = getZoneTheme3D(zone, dungeonBgColor);
   const rng = seededRand(layout.width * 17 + layout.height * 31 + zone.length * 101);
 
-  const stoneMat = makeFlatMat('#6b665e', {
-    pbrSet: getArchTextureSet('stoneWall'),
-    bumpScale: 2.0,
-    roughness: 0.78,
-  });
+  const stoneMat = masonry('ashlar',0xa49a8e);
   const plasterMat = makeFlatMat('#dfd4be', {
     pbrSet: getArchTextureSet('timberWall'),
     bumpScale: 1.6,
@@ -2447,6 +2632,7 @@ export function buildZoneStaticScene(
           animatedNpcs,
           plasterMat,
           timberMat,
+          nightGlowMats,
           windowGlowMat
         )
       );
@@ -2498,7 +2684,8 @@ export function buildZoneStaticScene(
 
   const dispose = () => {
     group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
+      if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();
         if (Array.isArray(obj.material)) {
           obj.material.forEach((m) => m.dispose());
@@ -2516,6 +2703,7 @@ export function buildZoneStaticScene(
     animatedBanners,
     animatedFlames,
     animatedNpcs,
+    pets,
     animatedWaterJets,
     nightGlowMats,
     dispose,

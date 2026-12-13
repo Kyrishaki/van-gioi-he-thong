@@ -245,7 +245,7 @@ export function createOrganicLakeGeo(radius: number, seed = 77): THREE.BufferGeo
       Math.cos(a * 5 - seed * 0.7) * 0.065 +
       Math.sin(a * 2 + 1.1) * 0.08;
     const r = radius * lobe;
-    positions.push(Math.cos(a) * r, 0, Math.sin(a) * r);
+    positions.push(Math.cos(a) * r, Math.sin(a) * r, 0);
     uvs.push(0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5);
   }
   for (let i = 1; i <= segs; i++) {

@@ -258,11 +258,19 @@ export function buildSkyline(cx: number, cz: number, radius: number, lots: Lot[]
       add('light',x+side*w*.27,h-14,front+.6,9,15,1);
       add('trim',x+side*w*.27,h-22,front+1,13,2,4,pale);
       add('light',x+side*(w/2+.5),h-15,z,10,16,1,0xffffff,side*Math.PI/2);
+      if (site.paint % 2 === 0) {
+        // Timber shutters & rain hoods add residential facade relief inside existing instanced batches
+        add('beam',x+side*w*.27+side*6.2,h-14,front+1.2,2.8,14,1.6,wood);
+        add('trim',x+side*w*.27,h-5,front+2.4,13,2.2,5.5,roof);
+      }
     }
     if (h>40) {
       add('beam',x,h-26,z,w+3,3,d+3,wood);
       add('light',x,h-14,front+.5,8,14,1);
       for(const side of [-1,1]) add('beam',x+side*w*.12,h-14,front,2,24,3,wood);
+      // Hanging brass shop sign bracket on taller commercial buildings
+      add('brass',x+w*.38,24,front+7,1.4,1.4,14,gold);
+      add('flag',x+w*.38,18,front+11,1.2,9,10,site.tile%2?0x8a392b:0x2f5f72);
     }
     if(site.tile%2===0) {
       add('wall',x,h+10,z+d*.24,16,18,18,stone);

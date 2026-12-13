@@ -1,3 +1,4 @@
+import { festival } from '../../../shared/worldVariety';
 import React, { useState } from 'react';
 import {
   AlertTriangle,
@@ -263,6 +264,7 @@ export const GameHUD: React.FC<Props> = ({
   const surv = ensureCalendarSurvival(char.survival);
   const hungerPct = Math.max(0, Math.min(100, surv.hunger));
   const thirstPct = Math.max(0, Math.min(100, surv.thirst));
+  const daily = festival(surv.totalDaysElapsed);
   const worldMin = surv.worldTimeMinutes;
   const clock = formatStardewClock(worldMin);
   const dayPhase = getDayPhase(worldMin);
@@ -533,6 +535,7 @@ export const GameHUD: React.FC<Props> = ({
                 description:
                   'Mỗi 7 giây ngoài đời = +10 phút trong game (1 ngày từ 06:00 SA tới 02:00 ĐÊM). Mở bảng/menu sẽ tạm dừng đồng hồ.',
                 bullets: [
+                  { label: daily.name, value: daily.hint, color: '#f8ca76' },
                   { label: 'Mùa hiện tại', value: `${seasonMeta.icon} Mùa ${seasonMeta.name}`, color: seasonMeta.accent },
                   { label: 'Thời tiết', value: char.farm.weather, color: '#7dd3fc' },
                   { label: 'Ban đêm (20:00–02:00)', value: '+45% ATK & +30% HP quái', color: '#f2a3a6' },
@@ -560,6 +563,9 @@ export const GameHUD: React.FC<Props> = ({
               <span className="truncate rounded-[4px] bg-[#262421] px-1.5 py-0.5 text-[10px] text-[#aaa398]">
                 {char.farm.weather}
               </span>
+            </div>
+            <div className="mt-1 text-[11px] leading-tight text-amber-200">
+              <strong>✦ {daily.name}</strong> · {daily.hint}
             </div>
 
             <div className="mt-1.5 flex items-center justify-between gap-2">

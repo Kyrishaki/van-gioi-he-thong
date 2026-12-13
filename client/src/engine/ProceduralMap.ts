@@ -1,3 +1,4 @@
+import { rollFor, pick, shuffle, cacheAt } from '../../../shared/worldVariety';
 import { districtDoors } from './CityPlan';
 import type {
   RankTier,
@@ -8,7 +9,7 @@ import type {
   ZoneId,
 } from '../../../shared/types';
 import { getRealmForZone, REALMS, TERRAIN_META } from '../../../shared/realms';
-import { computeDistanceThreat, HUB_STATIONS, STARTER_SAFE_RADIUS, ZONES } from '../../../shared/zones';
+import { computeDistanceThreat, HUB_STATIONS, streetMarkets, STARTER_SAFE_RADIUS, ZONES } from '../../../shared/zones';
 
 export interface ObstacleRect {
   x: number;
@@ -53,6 +54,7 @@ export interface WorldPortal {
 }
 
 export interface StarterStation {
+  stall?: number;
   id: 'market' | 'craft' | 'farm' | 'fishing' | 'rift' | 'hub' | 'guild' | 'faction' | 'mentor' | 'home' | 'inn';
   label: string;
   icon: string;
@@ -123,8 +125,8 @@ export interface TownPet {
 
 function townPets(stations: Array<{ id: string; x: number; y: number }>): TownPet[] {
   return stations.filter(st => st.id === 'inn').flatMap(st => [
-    { kind: 'cat' as const, name: 'Mướp', x: st.x - 64, y: st.y + 112, happyUntil: 0 },
-    { kind: 'dog' as const, name: 'Đốm', x: st.x + 42, y: st.y + 118, happyUntil: 0 },
+    { kind: 'cat' as const, name: pick(rollFor('cat',st.x,st.y),['Mướp','Bông','Mây','Khoai','Mực','Mơ','Nếp','Quýt']), x: st.x - 64, y: st.y + 112, happyUntil: 0 },
+    { kind: 'dog' as const, name: pick(rollFor('dog',st.x,st.y),['Đốm','Gấu','Vàng','Cốm','Bắp','Milo','Mun','Sóc']), x: st.x + 42, y: st.y + 118, happyUntil: 0 },
   ]);
 }
 
@@ -508,6 +510,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
     });
 
     for (const city of settlements) {
+      city.stations.push(...streetMarkets(city.x, city.y, city.tier));
       city.stations.push({
         id: 'inn', label: 'Quán Bếp Hồng [F]', icon: '🍲', color: '#f4b461',
         x: city.x + (city.tier === 'outpost' ? 0 : 216),
@@ -697,8 +700,16 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
       else if (terr === 'swamp') kind = 'herb';
       else if (terr === 'ruins' || terr === 'lava') kind = 'ore';
 
+      const find = rollFor('resources',zone,worldSeed,i)();
+      if (terr === 'glacier') kind = 'ore';
       const nodeSpec =
-        kind === 'water'
+        kind === 'ore' && terr === 'lava' && find < .16
+          ? {templateId:'mat_hoa_tinh', label:'Xích Diễm Hỏa Tinh [F]', icon:'🔥',color:'#f97316'}
+        : kind === 'ore' && terr === 'glacier' && find < .16
+          ? {templateId:'mat_bang_tam', label:'Vạn Niên Băng Tâm [F]', icon:'🧊',color:'#67e8f9'}
+        : kind === 'herb' && (terr === 'forest' || !terr) && find < .24
+          ? {templateId:'mat_linh_moc', label:'Gỗ Linh Mộc [F]', icon:'🪵',color:'#a3be65'}
+        : kind === 'water'
           ? { templateId: 'mat_nuoc_suoi', label: 'Suối Linh Tuyền [F]', icon: '💧', color: '#38bdf8' }
           : kind === 'herb'
             ? terr === 'swamp' || terr === 'demon_waste'
@@ -747,7 +758,8 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
 
     // Map Shrines & Wild Treasure Chests
     const shrines: MapShrine[] = [];
-    const kinds: Array<'fortune' | 'heal' | 'chest'> = ['fortune', 'heal', 'chest'];
+    const kinds=shuffle(rollFor('shrines',zone,worldSeed),
+      Array.from({length:24},()=>['fortune','heal','chest'] as const).flat());
     for (let i = 0; i < 72; i++) {
       const kind = kinds[i % kinds.length];
       let x = Math.round(350 + rng() * (def.width - 700));
@@ -773,7 +785,7 @@ export function generateZoneLayout(zone: ZoneId, riftFloor = 1, worldSeed = 1): 
             ? `Đền Kỳ Ngộ [${threat.rank}] [F]`
             : kind === 'heal'
               ? `Suối Linh Khí [F]`
-              : `Bảo Rương [${threat.rank}] [F]`,
+              : `${cacheAt(worldSeed,zone,`shrine_${zone}_${i}`).title} [${threat.rank}] [F]`,
       });
     }
 

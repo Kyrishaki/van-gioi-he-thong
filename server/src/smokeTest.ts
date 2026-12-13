@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { festival, festivals, bonusGold, cacheAt, caches, household } from '../../shared/worldVariety';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -118,7 +119,20 @@ async function runSmokeTest() {
     // Verify 15 Huge Open-World Maps (17200x13000+), Random Starter Zone Spawn & Distance Scaling
     assert.equal(OPEN_WORLD_ZONE_IDS.length, 15, 'Expected 15 open-world maps');
     assert.ok(OPEN_WORLD_ZONE_IDS.includes('demon_realm') && OPEN_WORLD_ZONE_IDS.includes('heaven_realm'), 'Expected Ma Gioi & Thien Gioi maps');
+    for(let cycle=0;cycle<100;cycle++) {
+      const first=cycle*festivals.length+1;
+      const events=festivals.map((_,i)=>festival(first+i).kind);
+      assert.equal(new Set(events).size,festivals.length);
+      if(cycle) assert.notEqual(festival(first-1).kind,events[0]);
+    }
+    assert.equal(bonusGold('night',true,false),1);
+    assert.equal(bonusGold('night',false,true),1.25);
+    for(const [,a,b] of caches) assert.ok(STATIC_ITEMS[a] && STATIC_ITEMS[b]);
     const hubLayout = generateZoneLayout('hub');
+    const rooms=hubLayout.homes!.map(p=>household('hub',p.x,p.y));
+    assert.equal(new Set(rooms.map(h=>h.job)).size,8);
+    assert.equal(new Set(rooms.map(h=>h.mirror)).size,2);
+    assert.deepEqual(rooms[0],household('hub',hubLayout.homes![0].x,hubLayout.homes![0].y));
     assert.ok(hubLayout.homes!.length >= 500);
     assert.equal(hubLayout.pets?.length,4);
     assert.ok(HUB_STATIONS.every(st => st.x > 0 && st.x < hubLayout.width && st.y > 0 && st.y < hubLayout.height));
@@ -127,6 +141,14 @@ async function runSmokeTest() {
       for (const seed of [1, 21, 414]) {
         const layout = generateZoneLayout(zid, 1, seed);
         const spots = layout.huntingSpots!;
+        const treasures=layout.shrines.filter(sh=>sh.kind==='chest');
+        assert.equal(treasures.length,24);
+        for(const sh of treasures) assert.ok(sh.label.startsWith(cacheAt(seed,zid,sh.id).title));
+        assert.ok(layout.resourceNodes!.every(n=>STATIC_ITEMS[n.templateId]));
+        for(const city of layout.settlements!) {
+          const stalls=city.stations.filter(s=>s.stall!==undefined);
+          assert.equal(new Set(stalls.map(s=>s.stall)).size,city.tier==='outpost'?2:4);
+        }
         assert.ok(spots.length > 100);
         assert.ok(layout.homes!.length > 100);
         assert.equal(layout.pets?.length,10);

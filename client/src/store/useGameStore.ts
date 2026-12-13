@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { rollFor } from '../../../shared/worldVariety';
 import type {
   AuthUser,
   CaravanMissionState,
@@ -105,6 +106,7 @@ import { wsClient } from '../api/wsClient';
 import { sfx } from '../audio/sfx';
 
 export type ModalId =
+  | 'house'
   | null
   | 'system'
   | 'inventory'
@@ -194,6 +196,7 @@ interface GameStoreState {
   pvpResultBanner: { won: boolean; text: string } | null;
   riftModifiers: RiftModifier[];
   worldSeed: number;
+  zoneVisit: number;
   activeDungeon: ActiveDungeonState | null;
   chestReveal: ChestRevealState | null;
   autosavePaused: boolean;
@@ -489,6 +492,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   pvpResultBanner: null,
   riftModifiers: rollRiftModifiers(1),
   worldSeed: 1,
+  zoneVisit: 0,
   activeDungeon: null,
   chestReveal: null,
   autosavePaused: false,
@@ -527,6 +531,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setCharacter: (char, mailCount = 0) => {
+    let worldSeed = Math.floor(rollFor('atlas',char.id)()*2147483646)+1;
+    try {
+      const saved=Number(localStorage.getItem('atlas:'+char.id));
+      if(Number.isSafeInteger(saved) && saved>0 && saved<=2147483647) worldSeed=saved;
+    } catch { /* Use the character's default world without storage. */ }
+    if(get().character?.id===char.id) worldSeed=get().worldSeed;
     const normalizedChar: CharacterState = {
       ...char,
       survival: ensureCalendarSurvival(char.survival),
@@ -535,6 +545,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const sleepReport = computeOfflineSleepReward(normalizedChar, Date.now());
     set({
       character: normalizedChar,
+      worldSeed,
       derived,
       unclaimedMailCount: mailCount,
       activeModal: null,
@@ -2331,7 +2342,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const mods = zone === 'rift' ? rollRiftModifiers(nextFloor) : [];
     set({
       riftModifiers: mods,
-      worldSeed: get().worldSeed + 1,
+      zoneVisit: get().zoneVisit + 1,
       activeDungeon: zone === 'dungeon' ? get().activeDungeon : null,
       activeModal: null,
     });
@@ -2358,11 +2369,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return;
     }
     set({
-      worldSeed: get().worldSeed + 1,
+      worldSeed: get().worldSeed % 2147483647 + 1,
       activeModal: null,
     });
     sfx.playDash();
-    get().pushToast('🎲 Khu Tân Thủ Mới', 'Đã tái tạo vị trí Khu Tân Thủ ngẫu nhiên trên bản đồ!', 'system');
+    try { localStorage.setItem('atlas:'+cur.id,String(get().worldSeed)); }
+    catch { get().pushToast('Bản đồ tạm thời','Trình duyệt không cho lưu mã bản đồ.','warn'); }
+    get().pushToast('Thế giới mới', 'Đã đổi địa hình, thành trì và bãi săn. Mã '+get().worldSeed, 'system');
   },
 
   enterDungeon: (rank) => {

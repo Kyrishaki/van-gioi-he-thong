@@ -1,3 +1,4 @@
+import { horseCart, marketTrade, merchantBooth } from './MarketStreet';
 import { courtyardInn, createTownPet, yardFence } from './StreetLife';
 import { masonry } from './CityMaterials';
 import { buildSkyline, roofGeometry } from './CitySkyline';
@@ -1134,6 +1135,7 @@ export function createCaravanRig(): { group: THREE.Group; wheels: THREE.Mesh[] }
 
 export interface BuiltZoneStatic3D {
   pets: ReturnType<typeof createTownPet>[];
+  street: Array<{ root: THREE.Group; update: (now: number, dt?: number, playerX?: number, playerZ?: number) => void }>;
   group: THREE.Group;
   animatedPortals: Array<{ torus: THREE.Mesh; outerRing: THREE.Mesh; core: THREE.Mesh; baseY: number }>;
   animatedWaters: THREE.Mesh[];
@@ -1599,7 +1601,7 @@ function buildNpcFigure3D(
 }
 
 function buildStationMesh3D(
-  st: { id: string; x: number; y: number; radius: number; color: string },
+  st: { id: string; x: number; y: number; radius: number; color: string; stall?: number },
   animatedPortals: BuiltZoneStatic3D['animatedPortals'],
   animatedBanners: THREE.Mesh[],
   animatedFlames: THREE.Mesh[],
@@ -1607,16 +1609,23 @@ function buildStationMesh3D(
   stoneMat: THREE.Material,
   plasterMat: THREE.Material,
   timberMat: THREE.Material,
-  roofMatDefault: THREE.Material
+  roofMatDefault: THREE.Material,
+  nightGlowMats?: THREE.MeshStandardMaterial[]
 ): THREE.Group {
   const g = new THREE.Group();
   g.position.set(st.x, 0, st.y);
+  if (st.stall !== undefined) {
+    g.position.y = 1.8;
+    g.add(merchantBooth(st.stall, nightGlowMats));
+    return g;
+  }
   if (st.id === 'inn') {
     g.add(courtyardInn(),buildNpcFigure3D('inn','#923623',-11,46,0.38,animatedNpcs));
     return g;
   }
   if (st.id === 'home') {
     const windowLight = makeFlatMat('#ffcc82', { emissive: '#ffa548', emissiveIntensity: 0.74 });
+    nightGlowMats?.push(windowLight);
     const variant = Math.abs(Math.round(st.x * 0.37 + st.y * 0.13)) % 5;
     const scale = 1.15 + variant * 0.12;
     const roof = masonry('slate',[0x6c4132,0x693b34,0x395766,0x534656,0x915e42][variant]);
@@ -1944,13 +1953,45 @@ function buildHubRoyalCity3D(
   streets.position.set(cx,0.28,cz);
   streets.receiveShadow = true;
   g.add(streets);
-  const mainRoadEW = new THREE.Mesh(new THREE.BoxGeometry(W - pad * 2 + 120, 1.4, 96), roadMat);
+  const spanEW = W - pad * 2 + 120;
+  const spanNS = H - pad * 2 + 120;
+  const mainRoadEW = new THREE.Mesh(new THREE.BoxGeometry(spanEW, 1.4, 96), roadMat);
   mainRoadEW.position.set(cx, 0.7, cz);
   mainRoadEW.receiveShadow = true;
-  const mainRoadNS = new THREE.Mesh(new THREE.BoxGeometry(96, 1.4, H - pad * 2 + 120), roadMat);
+  const mainRoadNS = new THREE.Mesh(new THREE.BoxGeometry(96, 1.4, spanNS), roadMat);
   mainRoadNS.position.set(cx, 0.7, cz);
   mainRoadNS.receiveShadow = true;
   g.add(mainRoadEW, mainRoadNS);
+
+  // Dressed stone curbs, recessed drainage gutters & subtle cart-wheel wear ruts
+  const curbMat = makeFlatMat('#7f7568', { roughness: 0.9 });
+  const gutterMat = makeFlatMat('#3c3731', { roughness: 0.94 });
+  const rutMat = makeFlatMat('#8e7f6d', { roughness: 0.96, transparent: true, opacity: 0.42 });
+  for (const side of [-1, 1]) {
+    const gutterEW = new THREE.Mesh(new THREE.BoxGeometry(spanEW, 0.55, 5), gutterMat);
+    gutterEW.position.set(cx, 0.35, cz + side * 50.5);
+    gutterEW.receiveShadow = true;
+    const curbEW = new THREE.Mesh(new THREE.BoxGeometry(spanEW, 2.2, 6), curbMat);
+    curbEW.position.set(cx, 1.1, cz + side * 55.5);
+    curbEW.receiveShadow = true;
+
+    const gutterNS = new THREE.Mesh(new THREE.BoxGeometry(5, 0.55, spanNS), gutterMat);
+    gutterNS.position.set(cx + side * 50.5, 0.35, cz);
+    gutterNS.receiveShadow = true;
+    const curbNS = new THREE.Mesh(new THREE.BoxGeometry(6, 2.2, spanNS), curbMat);
+    curbNS.position.set(cx + side * 55.5, 1.1, cz);
+    curbNS.receiveShadow = true;
+
+    const rutEW = new THREE.Mesh(new THREE.PlaneGeometry(spanEW - 180, 5.5), rutMat);
+    rutEW.rotation.x = -Math.PI / 2;
+    rutEW.position.set(cx, 1.44, cz + side * 21);
+
+    const rutNS = new THREE.Mesh(new THREE.PlaneGeometry(5.5, spanNS - 180), rutMat);
+    rutNS.rotation.x = -Math.PI / 2;
+    rutNS.position.set(cx + side * 21, 1.44, cz);
+
+    g.add(gutterEW, curbEW, gutterNS, curbNS, rutEW, rutNS);
+  }
 
   const plaza = new THREE.Mesh(new THREE.CylinderGeometry(320, 330, 1.6, 36), roadMat);
   plaza.position.set(cx, 0.8, cz);
@@ -2088,7 +2129,8 @@ function buildHubRoyalCity3D(
         stoneMat,
         plasterMat,
         timberMat,
-        roofMat
+        roofMat,
+        nightGlowMats
       )
     );
   }
@@ -2289,7 +2331,8 @@ function buildSettlement3D(
         wallMat,
         plasterMat,
         timberMat,
-        roofMat
+        roofMat,
+        nightGlowMats
       )
     );
   }
@@ -2455,11 +2498,28 @@ export function buildZoneStaticScene(
   const animatedWaters: THREE.Mesh[] = [];
   const animatedBanners: THREE.Mesh[] = [];
   const animatedFlames: THREE.Mesh[] = [];
+  const street: BuiltZoneStatic3D['street'] = [];
+  const nightGlowMats: THREE.MeshStandardMaterial[] = [];
+  const neighborhoods = zone === 'hub'
+    ? [{x:layout.spawnX,y:layout.spawnY,radius:2200,stations:HUB_STATIONS}]
+    : layout.settlements ?? [];
+  for (const district of neighborhoods) {
+    for (const st of district.stations) {
+      if (st.stall !== undefined) street.push(marketTrade(st.x, st.y, st.stall));
+    }
+    if (district.radius >= 900) {
+      const span = district.radius * 0.74;
+      street.push(horseCart(district.x, district.y, span, 0, nightGlowMats));
+      if (district.radius > 1200) {
+        street.push(horseCart(district.x, district.y, span, span * 2 + Math.PI * 22, nightGlowMats));
+      }
+    }
+  }
+  for (const actor of street) group.add(actor.root);
   const pets = (layout.pets ?? []).map(createTownPet);
   for (const pet of pets) group.add(pet.root);
   const animatedNpcs: BuiltZoneStatic3D['animatedNpcs'] = [];
   const animatedWaterJets: THREE.Mesh[] = [];
-  const nightGlowMats: THREE.MeshStandardMaterial[] = [];
   const theme = getZoneTheme3D(zone, dungeonBgColor);
   const rng = seededRand(layout.width * 17 + layout.height * 31 + zone.length * 101);
 
@@ -2652,7 +2712,8 @@ export function buildZoneStaticScene(
           stoneMat,
           plasterMat,
           timberMat,
-          roofMat
+          roofMat,
+          nightGlowMats
         )
       );
     }
@@ -2669,7 +2730,8 @@ export function buildZoneStaticScene(
         stoneMat,
         plasterMat,
         timberMat,
-        roofMat
+        roofMat,
+        nightGlowMats
       )
     );
   }
@@ -2704,6 +2766,7 @@ export function buildZoneStaticScene(
     animatedFlames,
     animatedNpcs,
     pets,
+    street,
     animatedWaterJets,
     nightGlowMats,
     dispose,

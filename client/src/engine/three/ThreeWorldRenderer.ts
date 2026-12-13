@@ -96,6 +96,12 @@ export class ThreeWorldRenderer {
 
   // Dynamic entity pools
   private playerRig: CharacterRig3D;
+  private playerSilhouetteMat: THREE.MeshBasicMaterial;
+  private playerSilhouetteMesh: THREE.Mesh;
+  private rainOffsets: Float32Array;
+  private rainGeo: THREE.BufferGeometry;
+  private rainMat: THREE.LineBasicMaterial;
+  private rainLines: THREE.LineSegments;
   private pvpShadowRig: CharacterRig3D | null = null;
   private pvpLiveRig: CharacterRig3D | null = null;
   private onlineRigs = new Map<string, CharacterRig3D>();
@@ -263,6 +269,41 @@ export class ThreeWorldRenderer {
 
     this.playerRig = createCharacterRig('#3b82f6', 'melee', true);
     this.scene.add(this.playerRig.root);
+
+    // Golden X-Ray silhouette shown only when player is occluded behind tall walls/trees
+    this.playerSilhouetteMat = new THREE.MeshBasicMaterial({
+      color: '#fde047',
+      transparent: true,
+      opacity: 0.34,
+      depthFunc: THREE.GreaterDepth,
+      depthWrite: false,
+    });
+    this.playerSilhouetteMesh = new THREE.Mesh(this.sharedCapsuleGeo, this.playerSilhouetteMat);
+    this.playerSilhouetteMesh.renderOrder = 10;
+    this.playerSilhouetteMesh.frustumCulled = false;
+    this.scene.add(this.playerSilhouetteMesh);
+
+    // Pre-allocated 3D Rain Streaks for Linh Vũ weather (zero GC per frame)
+    const rainCount = 180;
+    this.rainOffsets = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      this.rainOffsets[i * 3] = (Math.random() - 0.5) * 1150;
+      this.rainOffsets[i * 3 + 1] = 10 + Math.random() * 260;
+      this.rainOffsets[i * 3 + 2] = (Math.random() - 0.5) * 1150;
+    }
+    this.rainGeo = new THREE.BufferGeometry();
+    this.rainGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rainCount * 6), 3));
+    this.rainMat = new THREE.LineBasicMaterial({
+      color: '#a5d8ff',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    this.rainLines = new THREE.LineSegments(this.rainGeo, this.rainMat);
+    this.rainLines.frustumCulled = false;
+    this.rainLines.visible = false;
+    this.scene.add(this.rainLines);
+
     this.scene.add(this.farmPlotsGroup);
     this.scene.add(this.aimPreviewGroup);
     this.scene.add(this.vfxLightningGroup);
@@ -472,7 +513,20 @@ export class ThreeWorldRenderer {
         const flicker = 0.9 + Math.sin(now * 0.018 + i * 2.3) * 0.16;
         f.scale.set(flicker, 0.85 + Math.cos(now * 0.02 + i) * 0.22, flicker);
       }
-      for (const pet of this.staticZone.pets) pet.update(now);
+      for (const actor of this.staticZone.street) {
+        const ax = actor.root.position.x - this.camTargetX;
+        const az = actor.root.position.z - this.camTargetZ;
+        if (ax * ax + az * az <= 2400 * 2400) {
+          actor.update(now, dt, snap.playerX, snap.playerY);
+        }
+      }
+      for (const pet of this.staticZone.pets) {
+        const px = pet.root.position.x - this.camTargetX;
+        const pz = pet.root.position.z - this.camTargetZ;
+        if (px * px + pz * pz <= 2400 * 2400) {
+          pet.update(now);
+        }
+      }
       for (const npc of this.staticZone.animatedNpcs) {
         if (npc.walk) {
           const { x, z, radius, speed } = npc.walk;
@@ -516,7 +570,39 @@ export class ThreeWorldRenderer {
     }
     posAttr.needsUpdate = true;
 
-    // 4. Sync Local Player (with race, gender, and ranked weapon aura)
+    // 3D Rain streaks when weather is Linh Vũ outdoors/hub
+    const showRain =
+      snap.char.farm?.weather === 'Linh Vũ' && snap.zone !== 'dungeon' && snap.zone !== 'rift';
+    this.rainLines.visible = showRain;
+    if (showRain) {
+      const rAttr = this.rainGeo.getAttribute('position') as THREE.BufferAttribute;
+      const rArr = rAttr.array as Float32Array;
+      const rCount = this.rainOffsets.length / 3;
+      for (let i = 0; i < rCount; i++) {
+        const i3 = i * 3;
+        this.rainOffsets[i3] -= 52 * stepDt;
+        this.rainOffsets[i3 + 1] -= 420 * stepDt;
+        if (this.rainOffsets[i3 + 1] < 2) {
+          this.rainOffsets[i3 + 1] = 255;
+          this.rainOffsets[i3] = (Math.random() - 0.5) * 1150;
+        }
+        const wx = this.camTargetX + this.rainOffsets[i3];
+        const wy = this.rainOffsets[i3 + 1];
+        const wz = this.camTargetZ + this.rainOffsets[i3 + 2];
+        const i6 = i * 6;
+        rArr[i6] = wx;
+        rArr[i6 + 1] = wy;
+        rArr[i6 + 2] = wz;
+        rArr[i6 + 3] = wx - 2.6;
+        rArr[i6 + 4] = wy + 18;
+        rArr[i6 + 5] = wz + 1.5;
+      }
+      rAttr.needsUpdate = true;
+    }
+
+    // 4. Sync Local Player (with race, gender, ranked weapon aura & occlusion silhouette)
+    this.playerSilhouetteMesh.position.set(snap.playerX, 18, snap.playerY);
+    this.playerSilhouetteMesh.visible = !snap.char.systemState?.isSleeping;
     updateCharacterRig(this.playerRig, {
       x: snap.playerX,
       y: snap.playerY,
@@ -1943,6 +2029,9 @@ export class ThreeWorldRenderer {
     this.skyMat.dispose();
     this.atmoGeo.dispose();
     this.atmoMat.dispose();
+    this.rainGeo.dispose();
+    this.rainMat.dispose();
+    this.playerSilhouetteMat.dispose();
     if (this.envRT) {
       this.envRT.dispose();
       this.envRT = null;

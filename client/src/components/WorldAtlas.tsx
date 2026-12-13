@@ -38,6 +38,12 @@ const AtlasArt = memo(function AtlasArt() {
       </pattern>
     </defs>
     <rect width="1000" height="580" fill="url(#atlasOcean)"/>
+    {/* Subtle nautical trade routes & sea swells */}
+    <g stroke="#3d8394" strokeOpacity=".28" strokeWidth="1.6" strokeDasharray="6 6" fill="none">
+      <path d="M244 289 Q 410 210 563 229"/>
+      <path d="M563 229 Q 635 360 660 507"/>
+      <path d="M386 105 Q 560 72 751 101"/>
+    </g>
     <g filter="url(#coast)">
       {lands.map((d,i)=><g key={d}>
         <path d={d} fill="none" stroke="#57b6ae" strokeOpacity=".35" strokeWidth="19"/>
@@ -45,6 +51,13 @@ const AtlasArt = memo(function AtlasArt() {
         <path d={d} stroke="#f4d69d" strokeWidth="3" fill="url(#atlasHills)" fillOpacity={i===2?.6:.35}/>
       </g>)}
       <path d="M325 111Q263 154 302 197T308 282L346 322M737 321Q819 312 789 410L798 487" fill="none" stroke="#417987" strokeWidth="6"/>
+    </g>
+    {/* Distinct biome climate landmarks (Frost peaks, Volcano crater, Desert dunes, Floating sky aura) */}
+    <g opacity=".72">
+      <path d="M362 92 L378 66 L392 92 M386 92 L404 62 L420 92" stroke="#e2f2ff" strokeWidth="2.5" fill="#cfe8ff" fillOpacity=".45"/>
+      <circle cx="432" cy="464" r="22" fill="#f97316" fillOpacity=".24" stroke="#fb923c" strokeWidth="1.2" strokeDasharray="3 3"/>
+      <path d="M266 426 Q284 416 302 426 M278 438 Q298 428 318 438" stroke="#f0d399" strokeWidth="2" fill="none"/>
+      <ellipse cx="870" cy="182" rx="44" ry="18" fill="none" stroke="#fde68a" strokeOpacity=".42" strokeDasharray="4 4"/>
     </g>
     <rect width="1000" height="580" fill="url(#atlasGrid)"/>
     <g transform="translate(558 376)" fill="none" stroke="#d6be84">
@@ -76,6 +89,7 @@ export const WorldAtlas = memo(function WorldAtlas({ current }: { current: ZoneI
             aria-label={ZONES[id].name} aria-pressed={active} className="cursor-pointer hover:brightness-125"
             onClick={()=>select(id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(id);}}}>
             <circle r={active?15:9} fill="#162b35" stroke={id===current?'#60ffbe':'#ffe3a0'} strokeWidth="3"/>
+            {id===current && <circle r="19" fill="none" stroke="#60ffbe" strokeOpacity=".55" strokeWidth="2" strokeDasharray="4 3"/>}
             <path d="M0 -7L5 0L0 7L-5 0Z" fill={id===current?'#60ffbe':'#ffe3a0'}/>
             <rect x="-58" y="14" width="116" height="28" rx="4" fill={active?'#ffe3a0':'#112431'} stroke="#dbc28b"/>
             <text textAnchor="middle" y="34" fontSize="16" fontWeight="600" fill={active?'#251b14':'#ffefce'}>{name}</text>

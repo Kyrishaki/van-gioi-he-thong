@@ -1,3 +1,4 @@
+import { HouseInterior } from './components/HouseInterior';
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { SHIFT_TAP_THRESHOLD_MS } from '../../shared/controls';
 import type { RankTier } from '../../shared/types';
@@ -424,6 +425,7 @@ export const App: React.FC = () => {
       <WorldChat compactMobile={mobileControls} />
 
       <Suspense fallback={null}>
+        {activeModal === 'house' && engineRef.current && <HouseInterior engine={engineRef.current} />}
         {activeModal === 'system' && <SystemPanel />}
         {activeModal === 'inventory' && <InventoryPanel />}
         {activeModal === 'pets' && <PetPanel />}

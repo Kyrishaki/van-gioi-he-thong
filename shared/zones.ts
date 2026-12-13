@@ -1,4 +1,5 @@
 import type { RankTier, RealmId, RiftModifier, SystemGenre, ZoneId } from './types';
+import { rollFor, shuffle } from './worldVariety';
 import { RANK_META } from './ranks';
 
 export interface ZoneDef {
@@ -22,6 +23,7 @@ export interface ZoneDef {
 }
 
 export interface HubStation {
+  stall?: number;
   id:
     | 'market'
     | 'craft'
@@ -528,7 +530,24 @@ export function computeDistanceThreat(
   };
 }
 
+export function streetMarkets(x:number, y:number, tier:'hub'|'capital'|'town'|'outpost') {
+  const offsets = tier==='hub' ? [-392,-298,-160,160,298,392] :
+    tier==='capital' ? [-362,-264,-166,166,264,362] : tier==='town' ? [-230,-138,138,230] : [-179,179];
+  const names=['Sạp trái cây','Sạp vải nhuộm','Sạp thảo mộc','Lò bánh'];
+  const rng=rollFor('market',x,y,tier);
+  const order=shuffle(rng,[0,1,2,3]);
+  return offsets.map((dx,index) => {
+    const i=order[index%4];
+    return {
+      id:'market' as const, stall:i, x:x+dx, y:y-(tier==='outpost'?48:68), radius:34,
+      label:names[i], subLabel:'Mua bán tại chợ [F]', icon:['🍎','🧵','🌿','🥖'][i],
+      color:['#cf5938','#456f98','#498564','#c58a42'][i],
+    };
+  });
+}
+
 export const HUB_STATIONS: HubStation[] = [
+  ...streetMarkets(3000,2200,'hub'),
   { id: 'inn', x: 3240, y: 2390, radius: 94, label: 'Quán Bếp Hồng',
     subLabel: 'Ăn cơm và uống trà [F]', color: '#f4b461', icon: '🍲' },
   { id: 'inn', x: 1900, y: 3020, radius: 94, label: 'Quán Lúa Mới',

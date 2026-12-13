@@ -5,7 +5,7 @@ import { cityTexture, masonry } from './CityMaterials';
 import { roofGeometry } from './CitySkyline';
 
 // Bake stationary details into one mesh per material per yard.
-function yardBuilder() {
+export function yardBuilder() {
   const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
   function put(geo: THREE.BufferGeometry, mat: THREE.Material, x:number,y:number,z:number, pitch=0) {
     geo.rotateX(pitch).translate(x,y,z);

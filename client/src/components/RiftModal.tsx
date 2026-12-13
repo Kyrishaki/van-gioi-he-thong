@@ -108,7 +108,7 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
             onClick={() => store.rerollOpenWorldSpawn()}
             className="lg-btn-ghost rounded-[8px] px-3 py-1.5 text-xs font-semibold text-[#4cc38a] cursor-pointer"
           >
-            🎲 Đổi Seed Map
+            🎲 Đổi bản đồ · {store.worldSeed}
           </button>
           <button
             onClick={() => store.recallToHub()}

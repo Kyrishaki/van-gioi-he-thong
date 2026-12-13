@@ -1,3 +1,4 @@
+import { cacheAt, festival, bonusGold, household, rollFor, pick, traits } from '../../../shared/worldVariety';
 import type { CharacterState, DerivedStats, MonsterSpecies, RankTier, SkillDef, SurvivalAilmentKind, TerrainKind, ZoneId } from '../../../shared/types';
 import { computeDerivedStats, applyExpGain } from '../../../shared/stats';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
@@ -124,7 +125,11 @@ export class GameEngine {
   private farmTickTimer = 0;
   private stardewTickAccum = 0;
   private spawnTimer = 0;
+  private visitedShrines = new Set<string>();
+  private harvested = new Map<string,number>();
+  private huntingRounds = new Map<string, number>();
   private huntingCooldowns = new Map<string, number>();
+  private nextTea = 0;
   private nextHomeRest = 0;
   private nextMeal = 0;
   private chatGroupTimer = 28;
@@ -134,6 +139,7 @@ export class GameEngine {
   private dungeonWaveCooldown = 0;
   private lastDungeonKey: string | null = null;
   private lastWorldSeed = 0;
+  private lastZoneVisit = 0;
   private hudTickAccum = 0.1;
   private idleMoveSec = 0;
   private debtTickTimer = 0;
@@ -264,7 +270,7 @@ export class GameEngine {
   }
 
   private onKeyDown = (e: KeyboardEvent) => {
-    if (isTypingFocused()) return;
+    if (isTypingFocused() || useGameStore.getState().activeModal === 'house') return;
     const code = e.code;
     this.keys.add(code);
     if (e.repeat) return;
@@ -546,7 +552,7 @@ export class GameEngine {
     const rect = this.canvas.getBoundingClientRect();
     const { x: wx, y: wy } = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
 
-    if (this.clickPet(wx,wy)) return;
+    if (this.clickPet(wx,wy) || this.clickDoor(wx,wy)) return;
     if (this.currentZone === 'hub') {
       const clickedStation = HUB_STATIONS.find(
         (st) =>
@@ -602,7 +608,7 @@ export class GameEngine {
       this.usingMouseAim = false;
       const { x: wx, y: wy } = this.screenToWorld(sx, sy);
 
-      if (this.clickPet(wx,wy)) return;
+      if (this.clickPet(wx,wy) || this.clickDoor(wx,wy)) return;
       if (this.currentZone === 'hub') {
         const clickedStation = HUB_STATIONS.find(
           (st) =>
@@ -1065,8 +1071,15 @@ export class GameEngine {
       force ||
       char.currentZone !== this.currentZone ||
       store.worldSeed !== this.lastWorldSeed ||
+      store.zoneVisit !== this.lastZoneVisit ||
       (char.currentZone === 'rift' && char.riftFloor !== this.currentRiftFloor)
     ) {
+      if(this.lastWorldSeed !== store.worldSeed) {
+        this.visitedShrines.clear();
+        this.harvested.clear();
+        this.huntingRounds.clear();
+        this.huntingCooldowns.clear();
+      }
       this.lastWorldSeed = store.worldSeed;
       this.enterZone(char.currentZone, char.riftFloor);
     }
@@ -1092,7 +1105,12 @@ export class GameEngine {
     this.currentZone = zone;
     this.currentRiftFloor = riftFloor;
     const store = useGameStore.getState();
+    this.lastZoneVisit = store.zoneVisit;
     this.layout = generateZoneLayout(zone, riftFloor, store.worldSeed);
+    if(ZONES[zone]?.isOpenWorld) {
+      for(const sh of this.layout.shrines) sh.used=this.visitedShrines.has(sh.id);
+      for(const node of this.layout.resourceNodes ?? []) node.respawnAt=this.harvested.get(zone+':'+node.id) ?? 0;
+    }
     this.playerX = this.layout.spawnX;
     this.playerY = this.layout.spawnY;
     this.snapCameraToPlayer();
@@ -1377,7 +1395,7 @@ export class GameEngine {
     });
   }
 
-  private pickSpeciesForOpenWorld(rank: RankTier, forceBoss: boolean, terrain: TerrainKind | null): MonsterSpecies {
+  private pickSpeciesForOpenWorld(rank: RankTier, forceBoss: boolean, terrain: TerrainKind | null, rng: () => number): MonsterSpecies {
     const realm = getRealmForZone(this.currentZone);
     let pool: MonsterSpecies[];
 
@@ -1403,7 +1421,7 @@ export class GameEngine {
 
     const filtered = forceBoss ? pool.filter((m) => m.isBoss) : pool.filter((m) => !m.isBoss);
     const list = filtered.length > 0 ? filtered : pool;
-    return list[Math.floor(Math.random() * list.length)] ?? MONSTERS[0];
+    return pick(rng, list) ?? MONSTERS[0];
   }
 
   private spawnOpenWorldMonsterAt(x: number, y: number, forceBoss = false, huntingId?: string) {
@@ -1417,9 +1435,12 @@ export class GameEngine {
     const onRoad = isPointOnRoad(this.layout, x, y);
     const baseThreat = ZONES[this.currentZone]?.baseThreat ?? 1;
     const threat = computeDistanceThreat(dist, sz.maxCornerDist, baseThreat);
-    const isBoss = forceBoss || (threat.rank !== 'F' && Math.random() < threat.bossChance);
-    const isElite = !isBoss && Math.random() < threat.eliteChance;
-    const species = this.pickSpeciesForOpenWorld(threat.rank, isBoss, terrain);
+    const rng = huntingId ? rollFor(huntingId, this.huntingRounds.get(huntingId) ?? 0) : Math.random;
+    const isBoss = forceBoss || (threat.rank !== 'F' && rng() < threat.bossChance);
+    const isElite = !isBoss && rng() < threat.eliteChance;
+    const species = this.pickSpeciesForOpenWorld(threat.rank, isBoss, terrain, rng);
+    const [trait, hpScale, atkScale, speedScale] = huntingId && !isBoss && rng() < .52
+      ? pick(rng, traits) : ['',1,1,1] as const;
 
     const char = useGameStore.getState().character;
     const isNight = isNightTime(char?.survival?.worldTimeMinutes);
@@ -1431,13 +1452,14 @@ export class GameEngine {
     const promoteAtkMult = (isBoss && !species.isBoss ? 1.5 : isElite && !species.isElite ? 1.3 : 1) * nightAtkMult;
     const promoteRewardMult = (isBoss && !species.isBoss ? 2.4 : isElite && !species.isElite ? 1.55 : 1) * (isNight ? 1.25 : 1);
 
-    const maxHp = Math.max(30, Math.round(species.maxHp * threat.hpMult * promoteHpMult));
+    const maxHp = Math.max(30, Math.round(species.maxHp * threat.hpMult * promoteHpMult * hpScale));
     const rankIdx = RANK_ORDER.indexOf(threat.rank);
 
     this.monsters.push({
       uid: huntingId ?? `owmob_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       speciesId: species.id,
-      name: isBoss && !species.isBoss ? `${species.name} [Thủ Lĩnh]` : isElite && !species.isElite ? `${species.name} [Tinh Anh]` : species.name,
+      name: species.name + (isBoss && !species.isBoss ? ' [Thủ Lĩnh]' : isElite && !species.isElite ? ' [Tinh Anh]' : '')
+        + (trait ? ' · '+trait : ''),
       level: threat.monsterLevel,
       rank: threat.rank,
       isBoss,
@@ -1449,9 +1471,9 @@ export class GameEngine {
       radius: isBoss ? Math.max(36, species.radius) : isElite ? Math.max(24, species.radius) : species.radius,
       hp: maxHp,
       maxHp,
-      atk: Math.max(5, Math.round(species.atk * threat.atkMult * promoteAtkMult)),
+      atk: Math.max(5, Math.round(species.atk * threat.atkMult * promoteAtkMult * atkScale)),
       def: Math.max(2, Math.round(species.def * threat.defMult)),
-      speed: Math.min(210, Math.round(species.speed * (1 + rankIdx * 0.035))),
+      speed: Math.min(210, Math.round(species.speed * speedScale * (1 + rankIdx * 0.035))),
       color: species.color,
       behavior: isBoss ? 'boss' : species.behavior,
       captureBaseRate: Math.max(0.08, species.captureBaseRate - rankIdx * 0.035),
@@ -1493,6 +1515,7 @@ export class GameEngine {
 
   private retireMonster(m: SimMonster) {
     if (m.uid.startsWith('hunt_')) {
+      this.huntingRounds.set(m.uid, (this.huntingRounds.get(m.uid) ?? 0) + 1);
       this.huntingCooldowns.set(m.uid, Date.now() + (m.isBoss ? 600_000 : 180_000));
     }
     this.monsters = this.monsters.filter(other => other.uid !== m.uid);
@@ -2161,6 +2184,11 @@ export class GameEngine {
     store.pushToast(name,'Một phần cơm nóng và trà miễn phí · +35 độ no · +25 nước');
   }
 
+  private clickDoor(x:number,y:number) {
+    const door=this.nearbyDoor();
+    return Boolean(door && Math.hypot(door.x-x,door.y-y)<54 && this.tryInteract());
+  }
+
   private nearbyDoor() {
     return this.layout.homes?.find(door =>
       Math.abs(door.x - this.playerX) < 46 && Math.hypot(door.x - this.playerX, door.y - this.playerY) < 46);
@@ -2204,7 +2232,7 @@ export class GameEngine {
       return;
     }
     if (this.nearbyDoor()) {
-      this.nearbyPrompt = '[F] 🏠 Gõ cửa · Xin nghỉ chân và hỏi đường';
+      this.nearbyPrompt = '[F] 🏠 Vào nhà · Nghỉ chân và hỏi đường';
       return;
     }
     const canFish = char ? getCharacterCapabilities(char, { bypassAll: store.adminGodMode }).fishing.unlocked : false;
@@ -2345,31 +2373,55 @@ export class GameEngine {
     return best;
   }
 
-  private visitHome(label: string) {
+  public homeLabel = '';
+  public home = household('hub',0,0);
+  private enterHouse(label: string, door: {x:number;y:number}) {
+    this.onWindowBlur();
+    this.touchMoveX = this.touchMoveY = this.dashTime = 0;
+    this.home = household(this.currentZone,door.x,door.y);
+    this.homeLabel = this.home.job + ' ' + this.home.name + ' · ' + label.replace(' [F]', '');
+    useGameStore.getState().setActiveModal('house');
+  }
+
+  public homeAction(action: 'talk'|'rest'|'tea'): string {
+    if (useGameStore.getState().activeModal !== 'house') return '';
     const store = useGameStore.getState();
     const now = Date.now();
     const stats = store.derived;
-    const rest = stats && now >= this.nextHomeRest;
+    const event = festival(ensureCalendarSurvival(store.character?.survival).totalDaysElapsed);
+    const amount = event.kind === 'tea' ? 35 : 20;
+    const percent = event.kind === 'rest' ? 35 : 25;
+    if (action === 'tea') {
+      const survival = store.character?.survival;
+      if (!survival || survival.thirst >= 100) return 'Bạn đã uống đủ nước rồi.';
+      if (now < this.nextTea) return 'Trà đang ủ. Mời bạn đợi thêm ' + Math.ceil((this.nextTea-now)/1000) + ' giây.';
+      this.nextTea = now + 60000;
+      store.updateCharacter(c => ({...c,survival:{...survival,thirst:Math.min(100,survival.thirst+amount)}}));
+      return `${this.home.tea} · Hồi ${Math.min(amount,100-survival.thirst)} điểm nước.`;
+    }
+    const rest = action === 'rest' && stats && now >= this.nextHomeRest;
     if (rest) {
+      if (store.character && store.character.hp >= stats.maxHp && store.character.mp >= stats.maxMp)
+        return 'Bạn đã đầy HP và MP.';
       this.nextHomeRest = now + 60000;
       store.updateCharacter(c => ({
-        ...c, hp: Math.min(stats.maxHp, c.hp + Math.ceil(stats.maxHp * 0.25)),
-        mp: Math.min(stats.maxMp, c.mp + Math.ceil(stats.maxMp * 0.25)),
+        ...c, hp: Math.min(stats.maxHp, c.hp + Math.ceil(stats.maxHp * percent / 100)),
+        mp: Math.min(stats.maxMp, c.mp + Math.ceil(stats.maxMp * percent / 100)),
       }));
       this.vfx.emitLevelUpAura(this.playerX, this.playerY);
     }
     const p = this.nearestHuntingSpot();
-    let hint = 'Hãy đi qua cổng thế giới để tìm bãi săn.';
+    let hint = this.layout.huntingSpots?.length ? 'Các bãi thường đang hồi, hãy quay lại sau.' : 'Hãy đi qua cổng thế giới để tìm bãi săn.';
     if (p) {
       const dx = p.x - this.playerX, dy = p.y - this.playerY;
       const d = Math.hypot(dx, dy);
       const direction = ['Đông','Đông Nam','Nam','Tây Nam','Tây','Tây Bắc','Bắc','Đông Bắc'];
       hint = `Bãi săn cách đây ${Math.round(d / 2)} m về hướng ${direction[(Math.round(Math.atan2(dy, dx) * 4 / Math.PI) + 8) % 8]}.`;
     }
-    store.pushToast(label.replace(' [F]', ''), (rest ? 'Mời dùng trà, hồi 25% HP và MP. ' :
-      `Nghỉ tiếp sau ${Math.ceil((this.nextHomeRest - now) / 1000)} giây. `) + hint, 'system');
+    if (action === 'talk') return this.home.greeting + ' ' + hint;
+    return rest ? `Bạn đã nghỉ chân, hồi tối đa ${percent}% HP và MP.` :
+      `Bạn có thể nghỉ tiếp sau ${Math.ceil((this.nextHomeRest - now) / 1000)} giây.`;
   }
-
   private tryInteract(): boolean {
     const pet=this.nearbyPet();
     if (pet) {
@@ -2377,12 +2429,13 @@ export class GameEngine {
       if (now>=pet.happyUntil) {
         pet.happyUntil=now+2400;
         const p=petPosition(pet,now);
-        this.addFloatingText(p.x,p.y-24,pet.kind==='cat'?'♥ Mướp kêu rừ rừ':'♥ Đốm vẫy đuôi','#fda4af',13);
+        this.addFloatingText(p.x,p.y-24,'♥ '+pet.name+(pet.kind==='cat'?' kêu rừ rừ':' vẫy đuôi'),'#fda4af',13);
       }
       return true;
     }
-    if (this.nearbyDoor()) {
-      this.visitHome('Người dân trong phố');
+    const door = this.nearbyDoor();
+    if (door) {
+      this.enterHouse('Nhà dân',door);
       return true;
     }
     const store = useGameStore.getState();
@@ -2395,7 +2448,7 @@ export class GameEngine {
           else if (st.id === 'portal_volcano') store.travelToZone('volcano', undefined, { fromPortal: true });
           else if (st.id === 'portal_glacier') store.travelToZone('glacier', undefined, { fromPortal: true });
           else if (st.id === 'inn') this.eatAtInn(st.label);
-          else if (st.id === 'home') this.visitHome(st.label);
+          else if (st.id === 'home') this.enterHouse(st.label,st);
           else if (st.id === 'mentor') store.openMentorModal('skills');
           else store.setActiveModal(st.id);
           return true;
@@ -2503,7 +2556,10 @@ export class GameEngine {
       for (const rn of this.layout.resourceNodes) {
         if (rn.respawnAt <= now && Math.hypot(this.playerX - rn.x, this.playerY - rn.y) <= 44) {
           rn.respawnAt = now + 45000;
-          const qty = rn.kind === 'water' ? 2 : 1 + (Math.random() < 0.35 ? 1 : 0);
+          this.harvested.set(this.currentZone+':'+rn.id,rn.respawnAt);
+          const event = festival(ensureCalendarSurvival(store.character?.survival).totalDaysElapsed).kind;
+          const qty = (rn.kind === 'water' ? 2 : 1 + (Math.random() < 0.35 ? 1 : 0))
+            + Number(event === 'harvest' || event === rn.kind);
           store.addItemToInventory(createStaticItem(rn.templateId, qty));
           sfx.playHarvest();
           this.addFloatingText(this.playerX, this.playerY - 30, `+${qty} ${rn.icon}`, rn.color, 13);
@@ -2518,7 +2574,7 @@ export class GameEngine {
           if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
             if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
             else if (st.id === 'inn') this.eatAtInn(st.label);
-            else if (st.id === 'home') this.visitHome(st.label);
+            else if (st.id === 'home') this.enterHouse(st.label,st);
             else if (st.id === 'mentor') store.openMentorModal('skills');
             else store.setActiveModal(st.id);
             return true;
@@ -2530,7 +2586,7 @@ export class GameEngine {
         if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
           if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
           else if (st.id === 'inn') this.eatAtInn(st.label);
-          else if (st.id === 'home') this.visitHome(st.label);
+          else if (st.id === 'home') this.enterHouse(st.label,st);
           else if (st.id === 'mentor') store.openMentorModal('skills');
           else store.setActiveModal(st.id);
           return true;
@@ -2550,6 +2606,7 @@ export class GameEngine {
     for (const sh of this.layout.shrines) {
       if (!sh.used && Math.hypot(this.playerX - sh.x, this.playerY - sh.y) <= sh.radius + 36) {
         sh.used = true;
+        if(ZONES[this.currentZone]?.isOpenWorld) this.visitedShrines.add(sh.id);
         if (sh.kind === 'dungeon_chest') {
           store.claimDungeonBossChest();
         } else {
@@ -2627,7 +2684,10 @@ export class GameEngine {
         store.addItemToInventory(createStaticItem(`chest_${rank}`, 1));
       }
       sfx.playLevelUp();
-      store.pushToast(`Mở Bảo Rương [${rank}]!`, `+${gold} LT & [${gear.name}]!`, 'loot');
+      const cache=ZONES[this.currentZone]?.isOpenWorld ? cacheAt(store.worldSeed,this.currentZone,sh.id) : null;
+      const supply=cache ? createStaticItem(cache.item,1) : null;
+      if(supply) store.addItemToInventory(supply);
+      store.pushToast(`${cache?.title ?? 'Bảo Rương'} [${rank}]`, `+${gold} LT · ${gear.name}`+(supply?' · '+supply.name:''), 'loot');
     } else {
       // Fortune shrine random Kỳ Ngộ!
       const statKeys = ['atk', 'def', 'int', 'agi', 'vit', 'luk', 'spi'] as const;
@@ -4319,7 +4379,9 @@ export class GameEngine {
         : 1;
     const hasCritCheat = (char.systemState?.cheatHundredCritCharges ?? 0) > 0;
     const cheatKillMult = hasCritCheat ? (Math.random() < 0.15 ? 50 : 10) : 1;
-    const rawGold = Math.round((gMin + Math.random() * (gMax - gMin)) * modGoldMult * cheatKillMult);
+    const event = m.uid.startsWith('hunt_') ? festival(ensureCalendarSurvival(char.survival).totalDaysElapsed).kind : null;
+    const dailyGold = event ? bonusGold(event, !!(m.isElite || m.isBoss), isNightTime(char.survival?.worldTimeMinutes)) : 1;
+    const rawGold = Math.round((gMin + Math.random() * (gMax - gMin)) * modGoldMult * cheatKillMult * dailyGold);
     const baseGold = scaleStrictGoldReward(rawGold, 'monster');
 
     if (hasCritCheat) {
@@ -4345,7 +4407,7 @@ export class GameEngine {
           ? store.riftModifiers.reduce((a, b) => a * (b.dropRateMult ?? 1), 1)
           : 1;
       for (const dr of sp.drops) {
-        if (Math.random() < dr.chance * dropMult) {
+        if (Math.random() < dr.chance * dropMult * (event === 'drops' ? 1.25 : 1)) {
           store.addItemToInventory(createStaticItem(dr.templateId, 1));
           this.addFloatingText(m.x, m.y - 25, `+${createStaticItem(dr.templateId).name}`, '#4ade80', 11);
         }
@@ -4409,7 +4471,7 @@ export class GameEngine {
     }
 
     // Grant EXP (scaled by expGainMult), +5 Stat Points per level, Kills, Viewers & Mission progress
-    const expGain = Math.max(1, Math.round(m.expReward * (store.derived?.expGainMult ?? 1) * cheatKillMult));
+    const expGain = Math.max(1, Math.round(m.expReward * (event === 'xp' ? 1.15 : 1) * (store.derived?.expGainMult ?? 1) * cheatKillMult));
     store.updateCharacter((c) => {
       const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, expGain);
       const nextMutCharge = c.systemId === 'mutation' ? (c.systemState.mutationCharge ?? 0) + (m.isBoss ? 55 : 18) : 0;
@@ -4873,9 +4935,10 @@ export class GameEngine {
     const hpRatio = m.hp / m.maxHp;
     const hasCaptureCheat = (char.systemState?.cheatExecuteCharges ?? 0) > 0;
     const hpFactor = hpRatio > 0.65 ? 0.15 : hpRatio > 0.35 ? 0.55 : 1.0;
+    const extra = m.uid.startsWith('hunt_') && festival(ensureCalendarSurvival(char.survival).totalDaysElapsed).kind === 'capture' ? .05 : 0;
     const chance = hasCaptureCheat
       ? 1.0
-      : Math.min(0.85, m.captureBaseRate * hpFactor + derived.captureBonus * 0.6 + orbPower * 0.7);
+      : Math.min(0.85, m.captureBaseRate * hpFactor + derived.captureBonus * 0.6 + orbPower * 0.7 + extra);
 
     if (hasCaptureCheat) {
       store.updateCharacter((c) => ({
@@ -5062,6 +5125,7 @@ export class GameEngine {
 
   private render() {
     const store = useGameStore.getState();
+    if (store.activeModal === 'house') return;
     const char = store.character;
     const derived = store.derived;
     if (!char || !derived || char.isDead) return;

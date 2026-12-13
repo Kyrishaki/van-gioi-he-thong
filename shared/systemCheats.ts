@@ -91,6 +91,13 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   supreme_dao_fruit_sys: 'sleep_level',
   storyteller_coin_sys: 'sleep_level',
   exp_orb_collector_sys: 'sleep_level',
+  sleepwalk_hustler_sys: 'sleep_level',
+  hammock_nap_dao_sys: 'sleep_level',
+  cloud_bed_immortal_sys: 'sleep_level',
+  astral_dreamscape_sys: 'sleep_level',
+  hibernation_pod_sys: 'sleep_level',
+  immortal_slumber_dao_sys: 'sleep_level',
+  eternal_bedtime_emperor_sys: 'sleep_level',
 
   // 2. 100x Multiplier / Luck / Karma Hack
   hundred_crit: 'hundred_crit',
@@ -99,6 +106,7 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   karma_reversal_heaven_sys: 'hundred_crit',
   eternal_sneeze: 'hundred_crit',
   imperial_sovereign_sys: 'hundred_crit',
+  hundredfold_harvest_sys: 'hundred_crit',
 
   // 3. Money / Pay-to-Win Hack
   tycoon: 'money_cheat',
@@ -109,6 +117,12 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   debt_curse: 'money_cheat',
   thief_god: 'money_cheat',
   bounty_hunter_sys: 'money_cheat',
+  coupon_hoarder_sys: 'money_cheat',
+  street_stall_mogul_sys: 'money_cheat',
+  crypto_spirit_miner_sys: 'money_cheat',
+  central_bank_printer_sys: 'money_cheat',
+  nether_treasury_vault_sys: 'money_cheat',
+  omniverse_reserve_bank_sys: 'money_cheat',
 
   // 4. Sign-in / Spatial / Chat Group Hack
   signin: 'signin_cheat',
@@ -117,6 +131,7 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   broken_radar: 'signin_cheat',
   chat_group: 'signin_cheat',
   imperial_guard_sys: 'signin_cheat',
+  shadow_smuggler_sys: 'signin_cheat',
 
   // 5. Devour / Steal Stats Forever Hack
   devour: 'devour_cheat',
@@ -128,6 +143,7 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   primordial_dragon_soul_sys: 'devour_cheat',
   poison_brewer_sys: 'devour_cheat',
   mosquito_aura: 'devour_cheat',
+  blood_bank_broker_sys: 'devour_cheat',
 
   // 6. Craft / Forge / Farm 100% Hack
   enhance: 'craft_cheat',
@@ -141,6 +157,8 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   mecha_pilot: 'craft_cheat',
   apocalypse_base: 'craft_cheat',
   nuclear_core: 'craft_cheat',
+  scrap_recycling_boss_sys: 'craft_cheat',
+  autofarm_macro_sys: 'craft_cheat',
 
   // 7. Time-Rewind / Law Editor / Simulation Hack
   time_loop: 'time_sim_cheat',
@@ -149,6 +167,9 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   universe_law_editor: 'time_sim_cheat',
   world_creator: 'time_sim_cheat',
   infinite_primordial_evo: 'time_sim_cheat',
+  glitch_bug_tester_sys: 'time_sim_cheat',
+  quantum_cheat_engine_sys: 'time_sim_cheat',
+  root_admin_console_sys: 'time_sim_cheat',
 
   // 8. Instant Execute / 100% Capture / Copy Hack
   one_slash: 'execute_cheat',
@@ -166,6 +187,7 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   blood_arena_sys: 'execute_cheat',
   multiverse_arena_sys: 'execute_cheat',
   wasteland_merc_sys: 'execute_cheat',
+  packet_sniffer_hack_sys: 'execute_cheat',
 
   // 9. Survival God / Immortal / Hustle Hack
   shelter: 'survival_cheat',
@@ -180,6 +202,12 @@ const EXPLICIT_CHEAT_ARCHETYPE: Record<string, CheatArchetype> = {
   river_angler_sys: 'survival_cheat',
   live_stream: 'survival_cheat',
   superstar: 'survival_cheat',
+  expired_ration_sys: 'survival_cheat',
+  night_watchman_sys: 'survival_cheat',
+  bunker_prepper_sys: 'survival_cheat',
+  bio_dome_oasis_sys: 'survival_cheat',
+  ark_zero_survival_sys: 'survival_cheat',
+  immortal_genesis_ark_sys: 'survival_cheat',
 };
 
 const CUSTOM_CHEAT_NAMES: Partial<Record<string, { code: string; desc: string; rules: string[] }>> = {
@@ -247,6 +275,146 @@ const CUSTOM_CHEAT_NAMES: Partial<Record<string, { code: string; desc: string; r
     code: 'CHEAT: THÂN THỂ BẤT TỬ SINH TỒN (0 ĐÓI KHÁT)',
     desc: 'Khóa thanh Đói & Khát ở mức tối ưu trong 3 phút, miễn nhiễm chướng khí & hồi đầy HP/MP/Thể Lực.',
     rules: ['Bỏ qua hoàn toàn cơn đói, khát và độc tố ban đêm', 'Nhận viện trợ lương khô & đan dược khẩn cấp'],
+  },
+  sleepwalk_hustler_sys: {
+    code: 'CHEAT: MỘNG DU TREO MÁY THAY CHỦ',
+    desc: 'Ban ngày ngáp ngủ nhưng linh hồn tự động đánh quái gom EXP và Linh Thạch xuyên đêm.',
+    rules: ['Tắt game đi ngủ vẫn tích lũy EXP mộng du', 'Ngủ trưa tức thì nhận thêm +15 phút tu vi'],
+  },
+  coupon_hoarder_sys: {
+    code: 'CHEAT: SĂN VOUCHER 0 ĐỒNG CHỢ ĐÊM',
+    desc: 'Biến Linh Thạch lẻ thành chỉ số vĩnh viễn và xin trợ cấp khi ví cạn đáy.',
+    rules: ['Bỏ qua lạm phát — mua sức mạnh bằng tiền lẻ', 'Ví dưới 80 LT tự kích hoạt gói cứu trợ sinh tồn'],
+  },
+  expired_ration_sys: {
+    code: 'CHEAT: DẠ DÀY SẮT ĂN ĐỒ HẾT HẠN',
+    desc: 'Bất chấp đồ hộp quá đát — khóa tụt Đói/Khát suốt 3 phút và hồi đầy sinh lực.',
+    rules: ['Miễn nhiễm đói khát, ngộ độc và bệnh tật trong 180s', 'Tự sinh lương khô & nước sạch khẩn cấp'],
+  },
+  glitch_bug_tester_sys: {
+    code: 'CHEAT: KHAI THÁC BUG SERVER LẬU',
+    desc: 'Lợi dụng lỗ hổng hệ thống để reset sạch hồi chiêu, đẩy đêm thành ngày và xóa mọi debuff.',
+    rules: ['Reset toàn bộ hồi chiêu kỹ năng về 0s', 'Tua đồng hồ thế giới về 08:00 sáng và giải độc tức thì'],
+  },
+  hammock_nap_dao_sys: {
+    code: 'CHEAT: ĐUNG ĐƯA VÕNG NGỦ LÊN CẢNH GIỚI',
+    desc: 'Chỉ cần nằm võng đung đưa hay tắt game đi ngủ, linh khí tự chảy vào đan điền.',
+    rules: ['Tăng mạnh EXP & Linh Thạch khi ngủ offline', 'Tự đột phá điểm chỉ số vĩnh viễn sau mỗi giấc ngủ'],
+  },
+  scrap_recycling_boss_sys: {
+    code: 'CHEAT: ÉP PHẾ LIỆU THÀNH THẦN KHÍ 100%',
+    desc: 'Biến sắt vụn thành tinh hoa cường hóa, bảo kê 100% ép đồ và làm chín Linh Điền.',
+    rules: ['+3 lượt cường hóa 100% không xịt', 'Tưới nước & ép chín sạch nông trại ngay lập tức'],
+  },
+  night_watchman_sys: {
+    code: 'CHEAT: ĐÈN PIN BẤT TỬ CANH ĐÊM',
+    desc: 'Xua tan sương độc ban đêm, khóa Đói/Khát 180s và hồi đầy HP/MP.',
+    rules: ['Miễn nhiễm chướng khí & đói khát ban đêm trong 3 phút', 'Hồi phục 100% thanh sinh tồn & cấp tiếp tế'],
+  },
+  street_stall_mogul_sys: {
+    code: 'CHEAT: XOAY VỐN SẠP HÀNG BẠC TỶ',
+    desc: 'Rửa tiền vỉa hè thành EXP và chỉ số vĩnh viễn hoặc nhận vốn cứu đói tức thì.',
+    rules: ['Đổi 250 LT thành EXP + Chỉ số vĩnh viễn', 'Dưới 80 LT được cấp ngay vốn khởi nghiệp'],
+  },
+  crypto_spirit_miner_sys: {
+    code: 'CHEAT: TRÂU CÀY LINH COIN 24/7',
+    desc: 'Dàn máy đào chạy bằng linh khí in Linh Thạch và chuyển hóa tiền thành cấp độ.',
+    rules: ['Đổi 250 LT thành EXP + Chỉ số tức thì', 'Hỗ trợ vốn khẩn cấp khi cạn Linh Thạch'],
+  },
+  bunker_prepper_sys: {
+    code: 'CHEAT: HẦM TRÚ ẨN KHO LƯƠNG VÔ TẬN',
+    desc: 'Mở kho đồ hộp và máy lọc nước vô hạn — miễn Đói/Khát suốt 3 phút!',
+    rules: ['Khóa 100% Đói/Khát & giải sạch bệnh tật 180s', 'Cấp phát lương khô, nước sạch và đan dược dự trữ'],
+  },
+  cloud_bed_immortal_sys: {
+    code: 'CHEAT: VÂN SÀNG THỤY MIÊN ĐẠI PHÁP',
+    desc: 'Nằm mây ngủ say tự động hấp thụ tinh hoa nhật nguyệt, tỉnh dậy nhảy cấp vù vù.',
+    rules: ['Nhân tốc độ tích lũy EXP & chỉ số khi ngủ offline', 'Nút ngủ trưa tức thì nhận 15 phút tu vi'],
+  },
+  shadow_smuggler_sys: {
+    code: 'CHEAT: CHÌA KHÓA VẠN NĂNG MỞ RƯƠNG LẬU',
+    desc: 'Không cần ra vùng nguy hiểm vẫn bẻ khóa rương tiếp tế ngay tại chỗ.',
+    rules: ['Triệu hồi gói hàng lậu gồm lương thực, nước, đan dược', 'Cộng +2 điểm chỉ số vĩnh viễn mỗi lần điểm danh lậu'],
+  },
+  autofarm_macro_sys: {
+    code: 'CHEAT: AUTO CLICK NÔNG TRẠI & LÒ RÈN',
+    desc: 'Bật kịch bản tự động: ép đồ thành công 100% và thu hoạch tức thì toàn bộ ruộng!',
+    rules: ['+3 lượt cường hóa 100% không tụt cấp', 'Tưới và ép chín sạch Linh Điền chỉ trong 1 click'],
+  },
+  bio_dome_oasis_sys: {
+    code: 'CHEAT: MÁI VÒM SINH QUYỂN 0 ĐỘC TỐ',
+    desc: 'Tách biệt hoàn toàn khỏi khắc nghiệt tận thế: miễn đói khát, giải độc và hồi đầy máu.',
+    rules: ['Đóng băng thanh Đói/Khát 180s giữa mọi vùng nguy hiểm', 'Hồi đầy 100% HP/MP/Thể Lực và xóa mọi hiệu ứng xấu'],
+  },
+  astral_dreamscape_sys: {
+    code: 'CHEAT: MỘNG CẢNH TINH HÀ ĐỘT PHÁ',
+    desc: 'Linh hồn chu du tinh hải trong giấc mơ — càng ngủ sâu EXP và chỉ số tăng càng khủng.',
+    rules: ['Cày EXP & Linh Thạch cực cao khi ngủ hoặc offline', 'Cộng thẳng điểm chỉ số vĩnh viễn lúc tỉnh giấc'],
+  },
+  blood_bank_broker_sys: {
+    code: 'CHEAT: RÚT HUYẾT TỦY LÃI KÉP VĨNH VIỄN',
+    desc: 'Hút sinh khí vạn vật trả nợ máu: đầy No/Khát tức thì và tăng vĩnh viễn chỉ số.',
+    rules: ['Hồi 100% No/Khát & 45% HP không cần thức ăn', 'Cộng vĩnh viễn +2 chỉ số mỗi lần kích hoạt'],
+  },
+  packet_sniffer_hack_sys: {
+    code: 'CHEAT: HACK TỌA ĐỘ YẾU ĐIỂM 600%',
+    desc: 'Đọc thẳng mã nguồn mục tiêu để tung đòn 600% xuyên giáp hoặc bắt thú 100%!',
+    rules: ['Nạp +2 phát Nhất Đao 600% xuyên mọi phòng thủ', 'Biến Ngự Thú Hoàn thành tỷ lệ bắt sống 100%'],
+  },
+  central_bank_printer_sys: {
+    code: 'CHEAT: MÁY IN LINH THẠCH QUỐC GIA',
+    desc: 'In tiền trực tiếp mua cấp độ & chỉ số vĩnh viễn — hết tiền có ngay gói cứu trợ.',
+    rules: ['Chuyển hóa 250 LT thành EXP & Chỉ số vĩnh viễn', 'Cứu trợ khẩn cấp khi Linh Thạch xuống thấp'],
+  },
+  hibernation_pod_sys: {
+    code: 'CHEAT: KHOANG NGỦ ĐÔNG TÁI TẠO GEN',
+    desc: 'Ngủ đông trong kén sinh học vừa hồi phục cơ thể vừa tăng cấp và đột phá chỉ số.',
+    rules: ['Nhận lượng lớn EXP & chỉ số vĩnh viễn khi ngủ/offline', 'Tua nhanh 15 phút ngủ đông chỉ bằng 1 nút bấm'],
+  },
+  hundredfold_harvest_sys: {
+    code: 'CHEAT: BÁCH BỘI THU HOẠCH NHÂN 100 LẦN',
+    desc: 'Bật công tắc bội thu cho Linh Điền, câu cá và săn quái với hệ số x10–x50!',
+    rules: ['Nạp +3 lượt nhân 10×–50× EXP & Linh Thạch', 'Tặng kèm +1 Vé Quay Vạn Giới mỗi lần kích hoạt'],
+  },
+  quantum_cheat_engine_sys: {
+    code: 'CHEAT: CHEAT ENGINE QUÉT RAM VŨ TRỤ',
+    desc: 'Đóng băng hồi chiêu về 0s, tua đêm thành sáng và hồi phục 80% sinh lực ngay lập tức.',
+    rules: ['Reset sạch hồi chiêu mọi kỹ năng chiến đấu', 'Ghi đè thời gian thành 08:00 sáng & xóa mọi bệnh tật'],
+  },
+  immortal_slumber_dao_sys: {
+    code: 'CHEAT: THỤY MIÊN ĐẠI ĐẠO VẠN NĂM',
+    desc: 'Ngủ càng lâu tu vi càng thâm hậu — offline đi ngủ ngoài đời vẫn nhảy cảnh giới ầm ầm!',
+    rules: ['Hiệu suất EXP & Chỉ số khi ngủ thuộc nhóm cao nhất', 'Thức dậy nhận báo cáo đột phá chỉ số vĩnh viễn'],
+  },
+  ark_zero_survival_sys: {
+    code: 'CHEAT: HẠM ĐỘI ARK-0 MIỄN NHIỄM TẬN THẾ',
+    desc: 'Kích hoạt lá chắn sinh tồn tối thượng: 0 đói, 0 khát, 0 độc tố suốt 3 phút.',
+    rules: ['Khóa chặt thanh Đói/Khát ở mức 100% trong 180s', 'Hồi phục toàn diện HP/MP/Thể Lực và viện trợ vật tư'],
+  },
+  nether_treasury_vault_sys: {
+    code: 'CHEAT: MỞ KHO BÁU U MINH MUA SỨC MẠNH',
+    desc: 'Rút vàng cổ thần biến thành EXP + Chỉ số vĩnh viễn bất chấp quy tắc cày cấp.',
+    rules: ['Đổi 250 LT thành lượng lớn EXP & Chỉ số vĩnh viễn', 'Cứu trợ Linh Thạch tức thì nếu túi dưới 80 LT'],
+  },
+  root_admin_console_sys: {
+    code: 'CHEAT: QUYỀN ADMIN (/GM) CHỈNH THỰC TẠI',
+    desc: 'Chạy lệnh quản trị viên: xóa sạch hồi chiêu, đẩy giờ về ban ngày và phục hồi tức thì!',
+    rules: ['Thực thi /reset_cd xóa 100% hồi chiêu chiêu thức', 'Thực thi /day_heal đẩy sáng sớm & xóa sạch mọi trạng thái xấu'],
+  },
+  eternal_bedtime_emperor_sys: {
+    code: 'CHEAT: THẦN NGỦ AFK CHÍ TÔN TỐI THƯỢNG',
+    desc: 'Đỉnh cao nằm thẳng: tắt máy đi ngủ vẫn farm EXP, Linh Thạch và chỉ số nhanh hơn cày tay!',
+    rules: ['Tốc độ EXP & Vàng khi ngủ tối thượng cấp SSS', 'Đắp chăn ngủ 15 phút tức thì nhận ngay thưởng lớn'],
+  },
+  omniverse_reserve_bank_sys: {
+    code: 'CHEAT: NGÂN HÀNG ĐA VŨ TRỤ KHÔNG GIỚI HẠN',
+    desc: 'Thanh khoản vô biên: dùng Linh Thạch mua thẳng cấp độ và chỉ số không cần đánh quái.',
+    rules: ['Biến Linh Thạch thành EXP & +Chỉ số vĩnh viễn', 'Luôn cấp thanh khoản cứu trợ khi cạn túi'],
+  },
+  immortal_genesis_ark_sys: {
+    code: 'CHEAT: THÂN THỂ BẤT HOẠI MIỄN ĐÓI KHÁT',
+    desc: 'Thân thể sáng thế tự cấp năng lượng: 3 phút bất tử sinh tồn và hồi đầy toàn bộ trạng thái!',
+    rules: ['Miễn nhiễm Đói, Khát và mọi độc tố trong 180 giây', 'Hồi 100% HP/MP/Thể Lực kèm gói cứu sinh khẩn cấp'],
   },
 };
 

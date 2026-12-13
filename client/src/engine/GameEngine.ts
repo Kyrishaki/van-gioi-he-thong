@@ -78,6 +78,42 @@ function isTypingFocused(): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
+interface InteractTarget {
+  id: string;
+  prompt: string;
+  priority: number;
+  dist: number;
+  execute: () => void;
+}
+
+type HuntingSpotStatus =
+  | 'alive'
+  | 'spawnable_now'
+  | 'approach_to_spawn'
+  | 'too_close_empty'
+  | 'cap_reached'
+  | 'cooldown';
+
+interface HuntingSpotEvaluation {
+  index: number;
+  key: string;
+  x: number;
+  y: number;
+  boss: boolean;
+  distance: number;
+  status: HuntingSpotStatus;
+  cooldownRemainingMs: number;
+}
+
+type BufferedAction =
+  | { kind: 'dash'; expiresAt: number }
+  | { kind: 'basic_attack'; expiresAt: number }
+  | { kind: 'skill'; slot: 0 | 1 | 2 | 3 | 'system'; expiresAt: number };
+
+const INPUT_BUFFER_WINDOW_MS = 120;
+const BOSS_STUN_DR_WINDOW_MS = 10_000;
+const BOSS_STUN_IMMUNE_MS = 6_000;
+
 export class GameEngine {
   private canvas: HTMLCanvasElement;
   private overlayCanvas: HTMLCanvasElement | null = null;
@@ -186,6 +222,15 @@ export class GameEngine {
   private lastPvpSessionId: string | null = null;
   private nearbyPrompt: string | null = null;
   private lastNearbySig = '';
+  private selectedInteractId: string | null = null;
+  private manualInteractSelect = false;
+  private inputBuffer: BufferedAction | null = null;
+  private hitstopTime = 0;
+  private lastSimDt = 0.016;
+  private bossStunDr = new Map<
+    string,
+    { stacks: number; windowExpiresAt: number; immuneUntil: number; lastImmuneTextAt: number }
+  >();
 
   // Cooldown overlay & open-world telemetry
   public onHudTick?: (info: {
@@ -359,6 +404,12 @@ export class GameEngine {
       this.beginAimSlot(3);
     } else if (code === 'KeyZ') {
       this.beginAimSlot('system');
+    } else if (code === 'Backquote' || code === 'BracketRight' || (code === 'KeyF' && e.shiftKey)) {
+      if (this.cycleInteractTarget()) {
+        e.preventDefault();
+      } else if (code === 'KeyF') {
+        this.tryInteract();
+      }
     } else if (code === 'KeyF') {
       this.tryInteract();
     } else if (code === 'Tab') {
@@ -552,27 +603,12 @@ export class GameEngine {
     const rect = this.canvas.getBoundingClientRect();
     const { x: wx, y: wy } = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
 
-    if (this.clickPet(wx,wy) || this.clickDoor(wx,wy)) return;
-    if (this.currentZone === 'hub') {
-      const clickedStation = HUB_STATIONS.find(
-        (st) =>
-          st.id !== 'dummy' &&
-          Math.hypot(wx - st.x, wy - st.y) <= st.radius + 20 &&
-          Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 36
-      );
-      if (clickedStation && this.tryInteract()) return;
-    } else if (this.layout.settlements) {
-      const clickedSettlementStation = this.layout.settlements.some((stl) =>
-        stl.stations.some(
-          (st) =>
-            Math.hypot(wx - st.x, wy - st.y) <= st.radius + 20 &&
-            Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 36
-        )
-      );
-      if (clickedSettlementStation && this.tryInteract()) return;
-    }
+    if (this.handleWorldInteractClick(wx, wy, false)) return;
 
     this.mouseDown = true;
+    if ((this.attackCd > 0 && this.attackCd <= 0.12) || (this.dashTime > 0 && this.dashTime <= 0.12)) {
+      this.inputBuffer = { kind: 'basic_attack', expiresAt: Date.now() + INPUT_BUFFER_WINDOW_MS };
+    }
   };
 
   private onMouseUp = () => {
@@ -587,6 +623,7 @@ export class GameEngine {
     this.keys.clear();
     this.mouseDown = false;
     this.aimingSlot = null;
+    this.inputBuffer = null;
   };
 
   private onTouchStart = (e: TouchEvent) => {
@@ -608,25 +645,7 @@ export class GameEngine {
       this.usingMouseAim = false;
       const { x: wx, y: wy } = this.screenToWorld(sx, sy);
 
-      if (this.clickPet(wx,wy) || this.clickDoor(wx,wy)) return;
-      if (this.currentZone === 'hub') {
-        const clickedStation = HUB_STATIONS.find(
-          (st) =>
-            st.id !== 'dummy' &&
-            Math.hypot(wx - st.x, wy - st.y) <= st.radius + 26 &&
-            Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 42
-        );
-        if (clickedStation && this.tryInteract()) return;
-      } else if (this.layout.settlements) {
-        const clickedSettlementStation = this.layout.settlements.some((stl) =>
-          stl.stations.some(
-            (st) =>
-              Math.hypot(wx - st.x, wy - st.y) <= st.radius + 26 &&
-              Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 42
-          )
-        );
-        if (clickedSettlementStation && this.tryInteract()) return;
-      }
+      if (this.handleWorldInteractClick(wx, wy, true)) return;
     }
   };
 
@@ -749,6 +768,19 @@ export class GameEngine {
   }
   public triggerInteract() {
     this.tryInteract();
+  }
+  public cycleInteractTarget(): boolean {
+    const targets = this.collectInteractTargets();
+    if (targets.length <= 1) return false;
+    const curIdx = this.selectedInteractId ? targets.findIndex((t) => t.id === this.selectedInteractId) : 0;
+    const nextIdx = curIdx >= 0 ? (curIdx + 1) % targets.length : 1;
+    const picked = targets[nextIdx];
+    this.selectedInteractId = picked.id;
+    this.manualInteractSelect = true;
+    this.nearbyPrompt = this.formatNearbyPrompt(targets, picked, nextIdx);
+    this.hudTickAccum = 0.1;
+    this.addFloatingText(this.playerX, this.playerY - 38, `🎯 ${picked.prompt.replace(/^\[F\]\s*/i, '')}`, '#fbbf24', 11);
+    return true;
   }
   public adjustZoomBy(delta: number) {
     this.renderer3d?.adjustZoom(delta);
@@ -1122,6 +1154,11 @@ export class GameEngine {
     this.activeAppraisedId = null;
     this.vfx.clear();
     this.aimingSlot = null;
+    this.inputBuffer = null;
+    this.hitstopTime = 0;
+    this.selectedInteractId = null;
+    this.manualInteractSelect = false;
+    this.bossStunDr.clear();
     this.dungeonWaveCooldown = 0;
     this.hudTickAccum = 0.1;
     this.rebuildActivePets();
@@ -1494,22 +1531,65 @@ export class GameEngine {
     });
   }
 
-  private updateHuntingSpots() {
-    const now = Date.now();
+  private pruneHuntingCooldowns(now = Date.now()) {
     for (const [key, expiry] of this.huntingCooldowns) {
       if (expiry <= now) this.huntingCooldowns.delete(key);
     }
-    this.monsters = this.monsters.filter(m => !m.uid.startsWith('hunt_') ||
-      Math.hypot(m.x - this.playerX, m.y - this.playerY) < 2250);
-    const active = new Set(this.monsters.map(m => m.uid));
+  }
+
+  private evaluateHuntingSpots(now = Date.now()): HuntingSpotEvaluation[] {
+    this.pruneHuntingCooldowns(now);
     const spots = this.layout.huntingSpots ?? [];
-    for (let i = 0; i < spots.length && this.monsters.length < 36; i++) {
+    const active = new Set(this.monsters.filter((m) => m.hp > 0).map((m) => m.uid));
+    const atCap = this.monsters.length >= 36;
+    const result: HuntingSpotEvaluation[] = [];
+
+    for (let i = 0; i < spots.length; i++) {
       const p = spots[i];
-      const distance = Math.hypot(p.x - this.playerX, p.y - this.playerY);
-      if (distance > 1550 || distance < 360) continue;
       const key = `hunt_${this.lastWorldSeed}_${this.currentZone}_${i}`;
-      if (active.has(key) || this.huntingCooldowns.has(key)) continue;
-      this.spawnOpenWorldMonsterAt(p.x, p.y, p.boss, key);
+      const distance = Math.hypot(p.x - this.playerX, p.y - this.playerY);
+      const cooldownUntil = this.huntingCooldowns.get(key) ?? 0;
+      const cooldownRemainingMs = Math.max(0, cooldownUntil - now);
+
+      let status: HuntingSpotStatus;
+      if (active.has(key)) {
+        status = 'alive';
+      } else if (cooldownRemainingMs > 0) {
+        status = 'cooldown';
+      } else if (distance > 1550) {
+        status = 'approach_to_spawn';
+      } else if (distance < 360) {
+        status = 'too_close_empty';
+      } else if (atCap) {
+        status = 'cap_reached';
+      } else {
+        status = 'spawnable_now';
+      }
+
+      result.push({
+        index: i,
+        key,
+        x: p.x,
+        y: p.y,
+        boss: p.boss,
+        distance,
+        status,
+        cooldownRemainingMs,
+      });
+    }
+    return result;
+  }
+
+  private updateHuntingSpots() {
+    const now = Date.now();
+    this.monsters = this.monsters.filter(
+      (m) => !m.uid.startsWith('hunt_') || Math.hypot(m.x - this.playerX, m.y - this.playerY) < 2250
+    );
+    const evaluated = this.evaluateHuntingSpots(now);
+    for (const spot of evaluated) {
+      if (this.monsters.length >= 36) break;
+      if (spot.status !== 'spawnable_now') continue;
+      this.spawnOpenWorldMonsterAt(spot.x, spot.y, spot.boss, spot.key);
     }
   }
 
@@ -1518,7 +1598,48 @@ export class GameEngine {
       this.huntingRounds.set(m.uid, (this.huntingRounds.get(m.uid) ?? 0) + 1);
       this.huntingCooldowns.set(m.uid, Date.now() + (m.isBoss ? 600_000 : 180_000));
     }
-    this.monsters = this.monsters.filter(other => other.uid !== m.uid);
+    this.bossStunDr.delete(m.uid);
+    this.monsters = this.monsters.filter((other) => other.uid !== m.uid);
+  }
+
+  private triggerHitstop(durationSec: number) {
+    this.hitstopTime = Math.max(this.hitstopTime, Math.min(0.11, durationSec));
+  }
+
+  private processInputBuffer(now: number, char: CharacterState) {
+    const buf = this.inputBuffer;
+    if (!buf) return;
+    if (now > buf.expiresAt) {
+      this.inputBuffer = null;
+      return;
+    }
+    if (buf.kind === 'dash') {
+      if (this.dashCd <= 0) {
+        this.inputBuffer = null;
+        this.tryDash();
+      }
+      return;
+    }
+    if (this.dashTime > 0) return;
+    if (buf.kind === 'skill') {
+      if (buf.slot === 'system') {
+        if (this.systemSkillCd <= 0) {
+          this.inputBuffer = null;
+          this.tryCastSystemSkill();
+        }
+      } else {
+        const skillId = char.equippedSkills[buf.slot];
+        if (!skillId || (this.skillCooldowns[skillId] ?? 0) <= 0) {
+          this.inputBuffer = null;
+          this.tryCastSlot(buf.slot);
+        }
+      }
+      return;
+    }
+    if (buf.kind === 'basic_attack' && this.attackCd <= 0) {
+      this.inputBuffer = null;
+      this.performBasicAttack();
+    }
   }
   private step(dt: number) {
     this.lastDt = dt;
@@ -1560,15 +1681,22 @@ export class GameEngine {
       this.aimAngle = tgt ? Math.atan2(tgt.y - this.playerY, tgt.x - this.playerX) : this.lastMoveAngle;
     }
 
-    // Cooldowns & VFX / Animation timers
+    // Cooldowns & VFX / Animation timers (HUD & cooldowns keep ticking during hitstop)
     this.attackCd = Math.max(0, this.attackCd - dt);
     this.dashCd = Math.max(0, this.dashCd - dt);
     this.captureCd = Math.max(0, this.captureCd - dt);
     this.appraisalCd = Math.max(0, this.appraisalCd - dt);
     this.systemSkillCd = Math.max(0, this.systemSkillCd - dt);
-    this.attackSwing = Math.max(0, this.attackSwing - dt * 4.5);
     for (const k of Object.keys(this.skillCooldowns)) {
       this.skillCooldowns[k] = Math.max(0, this.skillCooldowns[k] - dt);
+    }
+    const inHitstop = this.hitstopTime > 0;
+    if (inHitstop) {
+      this.hitstopTime = Math.max(0, this.hitstopTime - dt);
+    }
+    this.lastSimDt = inHitstop ? 0 : dt;
+    if (!inHitstop) {
+      this.attackSwing = Math.max(0, this.attackSwing - dt * 4.5);
     }
     this.vfx.update(dt);
     this.vfx.emitAmbient(this.currentZone, this.camX, this.camY, viewW, viewH, dt);
@@ -1901,12 +2029,13 @@ export class GameEngine {
       }
     }
 
-    // Movement
+    // Movement & buffered actions (frozen briefly during hitstop impact frames)
     this.isMoving = false;
-    if (store.activeModal && this.aimingSlot !== null) {
-      this.aimingSlot = null;
+    if (store.activeModal) {
+      if (this.aimingSlot !== null) this.aimingSlot = null;
+      this.inputBuffer = null;
     }
-    if (!store.activeModal) {
+    if (!inHitstop && !store.activeModal) {
       let mx = 0;
       let my = 0;
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) my -= 1;
@@ -1919,7 +2048,7 @@ export class GameEngine {
       }
 
       if (this.dashTime > 0) {
-        this.dashTime -= dt;
+        this.dashTime = Math.max(0, this.dashTime - dt);
         this.isMoving = true;
         this.walkPhase += dt * 18;
         const dashSpd = derived.moveSpeed * 2.85;
@@ -1952,7 +2081,9 @@ export class GameEngine {
         this.idleMoveSec = 0;
       }
 
-      if ((this.mouseDown || this.touchAttackHeld) && this.attackCd <= 0) {
+      this.processInputBuffer(now, char);
+
+      if ((this.mouseDown || this.touchAttackHeld) && this.dashTime <= 0 && this.attackCd <= 0) {
         this.performBasicAttack();
       }
     }
@@ -1973,52 +2104,54 @@ export class GameEngine {
     // Nearby prompt check
     this.updateNearbyPrompt();
 
-    // Monster spawn in combat maps or Dungeon wave progression
-    if (this.currentZone === 'dungeon') {
-      const dung = store.activeDungeon;
-      if (dung && !dung.cleared && this.monsters.length === 0) {
-        if (dung.wave < dung.totalWaves) {
-          this.dungeonWaveCooldown += dt;
-          if (this.dungeonWaveCooldown >= 1.1) {
-            this.dungeonWaveCooldown = 0;
-            store.advanceDungeonWave();
-            this.spawnDungeonWave(dung.wave + 1);
+    if (!inHitstop) {
+      // Monster spawn in combat maps or Dungeon wave progression
+      if (this.currentZone === 'dungeon') {
+        const dung = store.activeDungeon;
+        if (dung && !dung.cleared && this.monsters.length === 0) {
+          if (dung.wave < dung.totalWaves) {
+            this.dungeonWaveCooldown += dt;
+            if (this.dungeonWaveCooldown >= 1.1) {
+              this.dungeonWaveCooldown = 0;
+              store.advanceDungeonWave();
+              this.spawnDungeonWave(dung.wave + 1);
+            }
+          } else if (!this.layout.shrines.some((s) => s.kind === 'dungeon_chest')) {
+            this.layout.shrines.push({
+              id: `dung_chest_${Date.now()}`,
+              x: 820,
+              y: 550,
+              radius: 40,
+              used: false,
+              kind: 'dungeon_chest',
+              label: `🧰 Mở Rương Kho Báu ${dung.rank} [F]`,
+            });
+            sfx.playSystemDing();
+            this.addFloatingText(820, 490, '🧰 RƯƠNG KHO BÁU ĐÃ XUẤT HIỆN!', '#fde047', 17);
           }
-        } else if (!this.layout.shrines.some((s) => s.kind === 'dungeon_chest')) {
-          this.layout.shrines.push({
-            id: `dung_chest_${Date.now()}`,
-            x: 820,
-            y: 550,
-            radius: 40,
-            used: false,
-            kind: 'dungeon_chest',
-            label: `🧰 Mở Rương Kho Báu ${dung.rank} [F]`,
-          });
-          sfx.playSystemDing();
-          this.addFloatingText(820, 490, '🧰 RƯƠNG KHO BÁU ĐÃ XUẤT HIỆN!', '#fde047', 17);
+        }
+      } else if (ZONES[this.currentZone]?.isOpenWorld) {
+        this.spawnTimer += dt;
+        // Stream existing camps as the player travels. Respawn time is per defeated creature.
+        if (this.spawnTimer >= 0.75) {
+          this.spawnTimer = 0;
+          this.updateHuntingSpots();
+        }
+      } else if (this.currentZone !== 'hub' && this.currentZone !== 'pvp_arena') {
+        this.spawnTimer += dt;
+        if (this.spawnTimer >= 4.5 && this.monsters.length < 11) {
+          this.spawnTimer = 0;
+          this.spawnMonster(false);
         }
       }
-    } else if (ZONES[this.currentZone]?.isOpenWorld) {
-      this.spawnTimer += dt;
-      // Stream existing camps as the player travels. Respawn time is per defeated creature.
-      if (this.spawnTimer >= 0.75) {
-        this.spawnTimer = 0;
-        this.updateHuntingSpots();
-      }
-    } else if (this.currentZone !== 'hub' && this.currentZone !== 'pvp_arena') {
-      this.spawnTimer += dt;
-      if (this.spawnTimer >= 4.5 && this.monsters.length < 11) {
-        this.spawnTimer = 0;
-        this.spawnMonster(false);
-      }
-    }
 
-    this.updateAllies(dt, now);
-    this.updateMonsters(dt, now);
-    this.updateShadowPvp(dt, now);
-    this.updateProjectiles(dt, now);
-    this.updateFx(dt, now);
-    this.updateDrops(dt);
+      this.updateAllies(dt, now);
+      this.updateMonsters(dt, now);
+      this.updateShadowPvp(dt, now);
+      this.updateProjectiles(dt, now);
+      this.updateFx(dt, now);
+      this.updateDrops(dt);
+    }
     this.updateFloatingTexts(dt);
 
     // Sync live PvP telemetry
@@ -2149,49 +2282,498 @@ export class GameEngine {
     return null;
   }
 
-  private clickPet(x:number,y:number) {
-    const pet=this.nearbyPet();
-    if (!pet) return false;
-    const p=petPosition(pet,Date.now());
-    return Math.hypot(x-p.x,y-p.y)<34 && this.tryInteract();
+  private interactPet(pet: NonNullable<ZoneLayout['pets']>[number]) {
+    const now = Date.now();
+    if (now >= pet.happyUntil) {
+      pet.happyUntil = now + 2400;
+      const p = petPosition(pet, now);
+      this.addFloatingText(
+        p.x,
+        p.y - 24,
+        '♥ ' + pet.name + (pet.kind === 'cat' ? ' kêu rừ rừ' : ' vẫy đuôi'),
+        '#fda4af',
+        13
+      );
+    }
   }
 
-  private nearbyPet() {
-    const now=Date.now();
-    return this.layout.pets?.find(pet => {
-      if (Math.abs(pet.x-this.playerX)>70 || Math.abs(pet.y-this.playerY)>60) return false;
-      const p=petPosition(pet,now);
-      return Math.hypot(p.x-this.playerX,p.y-this.playerY)<=39;
+  private executeStation(st: { id: string; label: string; x: number; y: number }) {
+    const store = useGameStore.getState();
+    if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
+    else if (st.id === 'portal_open_world') store.travelToZone('open_world', undefined, { fromPortal: true });
+    else if (st.id === 'portal_forest') store.travelToZone('forest', undefined, { fromPortal: true });
+    else if (st.id === 'portal_volcano') store.travelToZone('volcano', undefined, { fromPortal: true });
+    else if (st.id === 'portal_glacier') store.travelToZone('glacier', undefined, { fromPortal: true });
+    else if (st.id === 'inn') this.eatAtInn(st.label);
+    else if (st.id === 'home') this.enterHouse(st.label, st);
+    else if (st.id === 'mentor') store.openMentorModal('skills');
+    else store.setActiveModal(st.id as Parameters<typeof store.setActiveModal>[0]);
+  }
+
+  private getZoneStations(): Array<{
+    id: string;
+    label: string;
+    icon: string;
+    x: number;
+    y: number;
+    radius: number;
+    settlementName?: string;
+    interactPad: number;
+  }> {
+    if (this.currentZone === 'hub') {
+      return HUB_STATIONS.filter((st) => st.id !== 'dummy').map((st) => ({
+        id: st.id,
+        label: st.label,
+        icon: st.icon,
+        x: st.x,
+        y: st.y,
+        radius: st.radius,
+        interactPad: 32,
+      }));
+    }
+    if (this.currentZone === 'pvp_arena') return [];
+    if (this.layout.settlements) {
+      return this.layout.settlements.flatMap((stl) =>
+        stl.stations.map((st) => ({
+          id: st.id,
+          label: st.label,
+          icon: st.icon,
+          x: st.x,
+          y: st.y,
+          radius: st.radius,
+          settlementName: stl.name,
+          interactPad: 30,
+        }))
+      );
+    }
+    if (this.layout.starterZone) {
+      return this.layout.starterZone.stations.map((st) => ({
+        id: st.id,
+        label: st.label,
+        icon: st.icon,
+        x: st.x,
+        y: st.y,
+        radius: st.radius,
+        interactPad: 30,
+      }));
+    }
+    return [];
+  }
+
+  private handleWorldInteractClick(wx: number, wy: number, isTouch: boolean): boolean {
+    const doorClickR = isTouch ? 58 : 52;
+    const door = this.layout.homes?.find((d) => Math.hypot(d.x - wx, d.y - wy) <= doorClickR);
+    if (door) {
+      const inRange = Math.abs(door.x - this.playerX) < 46 && Math.hypot(door.x - this.playerX, door.y - this.playerY) < 46;
+      if (inRange) {
+        this.selectedInteractId = `door:${door.x}:${door.y}`;
+        this.manualInteractSelect = false;
+        this.enterHouse('Nhà dân', door);
+        this.updateNearbyPrompt();
+      } else {
+        this.addFloatingText(door.x, door.y - 26, '🏠 Tiến lại gần cửa nhà để vào', '#fbbf24', 11);
+      }
+      return true;
+    }
+
+    const stationClickPad = isTouch ? 26 : 20;
+    const stationRangeBonus = isTouch ? 12 : 4;
+    const stations = this.getZoneStations();
+    const clickedStation = stations.find((st) => Math.hypot(wx - st.x, wy - st.y) <= st.radius + stationClickPad);
+    if (clickedStation) {
+      const distPlayer = Math.hypot(this.playerX - clickedStation.x, this.playerY - clickedStation.y);
+      if (distPlayer <= clickedStation.radius + clickedStation.interactPad + stationRangeBonus) {
+        this.selectedInteractId = `station:${clickedStation.id}:${clickedStation.x}:${clickedStation.y}`;
+        this.manualInteractSelect = false;
+        this.executeStation(clickedStation);
+        this.updateNearbyPrompt();
+      } else {
+        const cleanName = clickedStation.label.replace(/\s*\[[A-Z]+\]/g, '');
+        this.addFloatingText(clickedStation.x, clickedStation.y - 28, `Tiến lại gần ${cleanName} để mở`, '#fbbf24', 11);
+      }
+      return true;
+    }
+
+    const now = Date.now();
+    const petClickR = isTouch ? 40 : 34;
+    const clickedPet = this.layout.pets?.find((pet) => {
+      const p = petPosition(pet, now);
+      return Math.hypot(wx - p.x, wy - p.y) <= petClickR;
     });
+    if (clickedPet) {
+      const p = petPosition(clickedPet, now);
+      const inRange =
+        Math.abs(clickedPet.x - this.playerX) <= 70 &&
+        Math.abs(clickedPet.y - this.playerY) <= 60 &&
+        Math.hypot(p.x - this.playerX, p.y - this.playerY) <= 39;
+      if (inRange) {
+        this.selectedInteractId = `pet:${clickedPet.x}:${clickedPet.y}:${clickedPet.name}`;
+        this.manualInteractSelect = false;
+        this.interactPet(clickedPet);
+        this.updateNearbyPrompt();
+      } else {
+        this.addFloatingText(p.x, p.y - 24, `🐾 Tiến lại gần ${clickedPet.name}`, '#fda4af', 11);
+      }
+      return true;
+    }
+
+    return false;
   }
 
   private eatAtInn(label: string) {
-    const store=useGameStore.getState();
-    const now=Date.now();
-    const name=label.replace(' [F]', '');
-    const survival=store.character?.survival;
-    if (!survival || (survival.hunger>=100 && survival.thirst>=100)) {
-      store.pushToast(name,'Bạn đang no và đủ nước. Hãy ghé lại sau chuyến đi!');
+    const store = useGameStore.getState();
+    const now = Date.now();
+    const name = label.replace(' [F]', '');
+    const survival = store.character?.survival;
+    if (!survival || (survival.hunger >= 100 && survival.thirst >= 100)) {
+      store.pushToast(name, 'Bạn đang no và đủ nước. Hãy ghé lại sau chuyến đi!');
       return;
     }
-    if (this.nextMeal>now) {
-      store.pushToast(name,`Bếp đang nấu. Còn ${Math.ceil((this.nextMeal-now)/1000)} giây nữa.`);
+    if (this.nextMeal > now) {
+      store.pushToast(name, `Bếp đang nấu. Còn ${Math.ceil((this.nextMeal - now) / 1000)} giây nữa.`);
       return;
     }
-    this.nextMeal=now+90000;
-    store.updateCharacter(c=>({...c,survival:{...survival,
-      hunger:Math.min(100,survival.hunger+35),thirst:Math.min(100,survival.thirst+25)}}));
-    store.pushToast(name,'Một phần cơm nóng và trà miễn phí · +35 độ no · +25 nước');
+    this.nextMeal = now + 90000;
+    store.updateCharacter((c) => ({
+      ...c,
+      survival: {
+        ...survival,
+        hunger: Math.min(100, survival.hunger + 35),
+        thirst: Math.min(100, survival.thirst + 25),
+      },
+    }));
+    store.pushToast(name, 'Một phần cơm nóng và trà miễn phí · +35 độ no · +25 nước');
   }
 
-  private clickDoor(x:number,y:number) {
-    const door=this.nearbyDoor();
-    return Boolean(door && Math.hypot(door.x-x,door.y-y)<54 && this.tryInteract());
+  private collectInteractTargets(): InteractTarget[] {
+    const targets: InteractTarget[] = [];
+    const store = useGameStore.getState();
+    const char = store.character;
+    const now = Date.now();
+
+    // 1. Doors (prioritized above wandering pets)
+    for (const door of this.layout.homes ?? []) {
+      const dist = Math.hypot(door.x - this.playerX, door.y - this.playerY);
+      if (Math.abs(door.x - this.playerX) < 46 && dist < 46) {
+        targets.push({
+          id: `door:${door.x}:${door.y}`,
+          prompt: '[F] 🏠 Vào nhà · Nghỉ chân và hỏi đường',
+          priority: 1,
+          dist,
+          execute: () => this.enterHouse('Nhà dân', door),
+        });
+      }
+    }
+
+    // 2. Hub / Settlement / StarterZone service stations
+    for (const st of this.getZoneStations()) {
+      const dist = Math.hypot(this.playerX - st.x, this.playerY - st.y);
+      if (dist <= st.radius + st.interactPad) {
+        const unlocked = char ? canAccessModal(char, st.id, store.adminGodMode).allowed : true;
+        const cleanLabel = st.label.replace(/\s*\[[A-Z]+\]/g, '').replace(' [E]', '').replace(' [F]', '');
+        const suffix = st.settlementName ? ` (${st.settlementName})` : '';
+        const prompt = unlocked
+          ? `[F] ${st.icon} ${cleanLabel}${suffix}`
+          : this.currentZone === 'hub'
+            ? `🔒 ${st.label} (Chưa mở khóa — mua tại Chợ)`
+            : `🔒 ${st.icon} ${cleanLabel}${suffix} — Mua tại [M]`;
+        targets.push({
+          id: `station:${st.id}:${st.x}:${st.y}`,
+          prompt,
+          priority: 2,
+          dist,
+          execute: () => this.executeStation(st),
+        });
+      }
+    }
+
+    const canFish = char ? getCharacterCapabilities(char, { bypassAll: store.adminGodMode }).fishing.unlocked : false;
+
+    if (this.currentZone !== 'hub' && this.currentZone !== 'pvp_arena') {
+      // 3. World Relic Event
+      const ev = store.worldEvent;
+      if (ev && !ev.claimedByCharId && ev.zone === this.currentZone) {
+        const dist = Math.hypot(this.playerX - ev.x, this.playerY - ev.y);
+        if (dist <= 58) {
+          targets.push({
+            id: `world_event:${ev.id}`,
+            prompt: `[F] ✨ Thu Thập Dị Bảo [${ev.relicRank}] ${ev.relicName}`,
+            priority: 3,
+            dist,
+            execute: () => {
+              if (!store.character) return;
+              const charId = store.character.id;
+              api
+                .claimWorldEvent(ev.id, charId)
+                .then((res) => {
+                  store.addItemToInventory(res.item);
+                  store.setWorldEvent(res.event);
+                  store.setRelicCarrier(60_000);
+                  sfx.playLevelUp();
+                  store.pushToast(
+                    '✨ Đoạt Dị Bảo Sự Kiện!',
+                    `Nhận [${res.item.name}]! Chạy về Thành Trì trong 60s để khóa (+300 LT)!`,
+                    'loot'
+                  );
+                })
+                .catch((err) => {
+                  store.pushToast('Chậm tay rồi!', err instanceof Error ? err.message : 'Bảo vật đã có người nhặt!', 'warn');
+                  api.getCurrentWorldEvent().then((r) => store.setWorldEvent(r.current)).catch(() => {});
+                });
+            },
+          });
+        }
+      }
+
+      // 4. Player City
+      const nearCity = store.worldCities.find(
+        (c) => !c.isAutonomous && c.zone === this.currentZone && Math.hypot(this.playerX - c.x, this.playerY - c.y) <= 220 + (c.buildings?.walls ?? 1) * 24
+      );
+      if (nearCity) {
+        targets.push({
+          id: `city:${nearCity.id}`,
+          prompt: `[F] 👑 Vào Thành Người Chơi: ${nearCity.name} (${nearCity.marketName})`,
+          priority: 4,
+          dist: Math.hypot(this.playerX - nearCity.x, this.playerY - nearCity.y),
+          execute: () => store.setActiveModal('faction'),
+        });
+      }
+
+      // 5. World Tombstones
+      const nearTomb = store.worldTombstones.find(
+        (tb) => tb.zone === this.currentZone && Math.hypot(this.playerX - tb.x, this.playerY - tb.y) <= 48
+      );
+      if (nearTomb) {
+        targets.push({
+          id: `tomb:${nearTomb.id}`,
+          prompt: nearTomb.lootedByName
+            ? `[F] 🪦 Bái Tế Mộ Bia ${nearTomb.charName} (+15% ATK)`
+            : `[F] 🪦 Nhận Di Sản Mộ Bia ${nearTomb.charName}`,
+          priority: 5,
+          dist: Math.hypot(this.playerX - nearTomb.x, this.playerY - nearTomb.y),
+          execute: () => {
+            if (!store.character) return;
+            const charId = store.character.id;
+            if (!nearTomb.lootedByName) {
+              api
+                .lootTombstone(nearTomb.id, charId)
+                .then((res) => {
+                  if (res.goldGain > 0) store.grantGold(res.goldGain, `Di sản ${res.tombName}`);
+                  if (res.item) store.addItemToInventory(res.item);
+                  sfx.playLevelUp();
+                  store.pushToast('🪦 Kế Thừa Di Sản!', `Nhận +${res.goldGain} LT từ mộ bia ${res.tombName}!`, 'loot');
+                  api.listTombstones().then((r) => store.setWorldTombstones(r.tombstones)).catch(() => {});
+                })
+                .catch(() => {});
+            } else {
+              api
+                .payTombstoneRespects(nearTomb.id)
+                .then((res) => {
+                  store.updateCharacter((c) => ({
+                    ...c,
+                    buffs: [
+                      ...c.buffs.filter((b) => b.id !== 'tomb_respect'),
+                      { id: 'tomb_respect', name: 'Anh Linh Chúc Phúc', atkBonus: 25, expiresAt: Date.now() + 90000 },
+                    ],
+                  }));
+                  store.triggerHiddenQuest('hq_grave_keeper');
+                  sfx.playSystemDing();
+                  store.pushToast(
+                    '🙏 Bái Tế Anh Linh!',
+                    `${nearTomb.charName} ban phúc +25 ATK trong 90s (Tổng bái tế: ${res.respectsCount})!`,
+                    'system'
+                  );
+                })
+                .catch(() => {});
+            }
+          },
+        });
+      }
+
+      // 6. Treasure Marker
+      const tm = store.character?.activeTreasureMarker;
+      if (tm && tm.zone === this.currentZone) {
+        const dist = Math.hypot(this.playerX - tm.x, this.playerY - tm.y);
+        if (dist <= 48) {
+          targets.push({
+            id: `treasure:${tm.zone}:${tm.x}:${tm.y}`,
+            prompt: `[F] ⛏️ Đào Kho Báu (${tm.label})`,
+            priority: 6,
+            dist,
+            execute: () => {
+              store.grantGold(260, 'Kho Báu Tàng Bảo Đồ');
+              store.addItemToInventory(createStaticItem('chest_A', 1));
+              store.addItemToInventory(createStaticItem('mat_linh_ngoc', 1));
+              store.updateCharacter((c) => ({ ...c, activeTreasureMarker: null }));
+              sfx.playLevelUp();
+              store.pushToast('🧰 Đào Trúng Kho Báu!', '+260 LT, +1 Rương A & +1 Thái Cổ Linh Ngọc!', 'loot');
+            },
+          });
+        }
+      }
+
+      // 7. Resource Nodes
+      for (const rn of this.layout.resourceNodes ?? []) {
+        const dist = Math.hypot(this.playerX - rn.x, this.playerY - rn.y);
+        if (rn.respawnAt <= now && dist <= 44) {
+          targets.push({
+            id: `node:${rn.id}`,
+            prompt: `[F] ${rn.icon} Thu hoạch ${rn.label.replace(' [E]', '').replace(' [F]', '')}`,
+            priority: 7,
+            dist,
+            execute: () => {
+              const curNow = Date.now();
+              if (rn.respawnAt > curNow) return;
+              rn.respawnAt = curNow + 45000;
+              this.harvested.set(this.currentZone + ':' + rn.id, rn.respawnAt);
+              const event = festival(ensureCalendarSurvival(store.character?.survival).totalDaysElapsed).kind;
+              const qty =
+                (rn.kind === 'water' ? 2 : 1 + (Math.random() < 0.35 ? 1 : 0)) +
+                Number(event === 'harvest' || event === rn.kind);
+              store.addItemToInventory(createStaticItem(rn.templateId, qty));
+              sfx.playHarvest();
+              this.addFloatingText(this.playerX, this.playerY - 30, `+${qty} ${rn.icon}`, rn.color, 13);
+            },
+          });
+        }
+      }
+
+      // 8. World Portals / Shrines / Exit Portal
+      for (const wp of this.layout.worldPortals ?? []) {
+        const dist = Math.hypot(this.playerX - wp.x, this.playerY - wp.y);
+        if (dist <= wp.radius + 34) {
+          targets.push({
+            id: `portal:${wp.targetZone}:${wp.x}:${wp.y}`,
+            prompt: `Dịch chuyển tới ${wp.label}`,
+            priority: 8,
+            dist,
+            execute: () => store.travelToZone(wp.targetZone, undefined, { fromPortal: true }),
+          });
+        }
+      }
+
+      for (const sh of this.layout.shrines) {
+        const dist = Math.hypot(this.playerX - sh.x, this.playerY - sh.y);
+        if (!sh.used && dist <= sh.radius + 36) {
+          targets.push({
+            id: `shrine:${sh.id}`,
+            prompt: sh.label,
+            priority: 8,
+            dist,
+            execute: () => {
+              if (sh.used) return;
+              sh.used = true;
+              if (ZONES[this.currentZone]?.isOpenWorld) this.visitedShrines.add(sh.id);
+              if (sh.kind === 'dungeon_chest') {
+                store.claimDungeonBossChest();
+              } else {
+                this.activateShrine(sh);
+              }
+            },
+          });
+        }
+      }
+
+      if (this.layout.exitPortal) {
+        const ep = this.layout.exitPortal;
+        const dist = Math.hypot(this.playerX - ep.x, this.playerY - ep.y);
+        if (dist <= ep.radius + 35) {
+          targets.push({
+            id: `exit:${ep.x}:${ep.y}`,
+            prompt: ep.label,
+            priority: 8,
+            dist,
+            execute: () => {
+              if (this.currentZone === 'rift') store.setActiveModal('rift');
+              else store.travelToZone('hub', undefined, { fromPortal: true });
+            },
+          });
+        }
+      }
+
+      // 9. Fishing
+      if (canFish) {
+        const nw = findNearestWater(this.layout, this.playerX, this.playerY);
+        const curTerr = getTerrainAt(this.layout, this.playerX, this.playerY);
+        if (
+          this.currentZone === 'deep_ocean' ||
+          curTerr === 'water' ||
+          curTerr === 'swamp' ||
+          (nw !== null && nw.distPx <= 95)
+        ) {
+          targets.push({
+            id: 'fishing:water',
+            prompt: '[N] / [F] 🎣 Thả Cần Câu Cá',
+            priority: 9,
+            dist: nw?.distPx ?? 0,
+            execute: () => store.setActiveModal('fishing'),
+          });
+        }
+      }
+    }
+
+    // 10. Nearby Player Peer
+    if (this.currentZone !== 'pvp_arena') {
+      const nearPeer = this.findNearbyInteractPeer();
+      if (nearPeer) {
+        const pDef = nearPeer.primaryProf ? PROFESSION_MAP[nearPeer.primaryProf] : null;
+        targets.push({
+          id: `peer:${nearPeer.peer.charId}`,
+          prompt: pDef
+            ? `[F] ${pDef.icon} Tương tác ${pDef.name} · ${nearPeer.peer.name}`
+            : `[F] 🧙 Thỉnh giáo Cao Thủ ${nearPeer.peer.name} (Lv.${nearPeer.peer.level})`,
+          priority: 10,
+          dist: Math.hypot(this.playerX - nearPeer.peer.x, this.playerY - nearPeer.peer.y),
+          execute: () => {
+            const p = nearPeer.primaryProf;
+            if (p === 'blacksmith' || p === 'alchemist') store.setActiveModal('craft');
+            else if (p === 'merchant') store.setActiveModal('market');
+            else if (p === 'botanist') store.setActiveModal('farm');
+            else if (p === 'tamer' || p === 'angler') store.openMentorModal('titles_professions');
+            else store.openMentorModal('skills');
+          },
+        });
+      }
+    }
+
+    // 11. Wandering Town Pets (lowest priority so doors/services are never hijacked)
+    for (const pet of this.layout.pets ?? []) {
+      if (Math.abs(pet.x - this.playerX) > 70 || Math.abs(pet.y - this.playerY) > 60) continue;
+      const p = petPosition(pet, now);
+      const dist = Math.hypot(p.x - this.playerX, p.y - this.playerY);
+      if (dist <= 39) {
+        targets.push({
+          id: `pet:${pet.x}:${pet.y}:${pet.name}`,
+          prompt: `[F] 🐾 Vuốt ve ${pet.name}`,
+          priority: 11,
+          dist,
+          execute: () => this.interactPet(pet),
+        });
+      }
+    }
+
+    targets.sort((a, b) => a.priority - b.priority || a.dist - b.dist || a.id.localeCompare(b.id));
+    return targets;
   }
 
-  private nearbyDoor() {
-    return this.layout.homes?.find(door =>
-      Math.abs(door.x - this.playerX) < 46 && Math.hypot(door.x - this.playerX, door.y - this.playerY) < 46);
+  private resolveActiveInteractTarget(targets: InteractTarget[]): { active: InteractTarget | null; index: number } {
+    if (targets.length === 0) {
+      this.selectedInteractId = null;
+      this.manualInteractSelect = false;
+      return { active: null, index: -1 };
+    }
+    if (this.manualInteractSelect && this.selectedInteractId) {
+      const idx = targets.findIndex((t) => t.id === this.selectedInteractId);
+      if (idx !== -1) return { active: targets[idx], index: idx };
+      this.manualInteractSelect = false;
+    }
+    this.selectedInteractId = targets[0].id;
+    return { active: targets[0], index: 0 };
+  }
+
+  private formatNearbyPrompt(targets: InteractTarget[], active: InteractTarget, index: number): string {
+    if (targets.length <= 1) return active.prompt;
+    return `${active.prompt} [${index + 1}/${targets.length} · ~ đổi]`;
   }
 
   private updateNearbyPrompt() {
@@ -2219,158 +2801,62 @@ export class GameEngine {
         onlinePlayers: store.onlinePlayers,
       });
 
-      const sig = `${Object.keys(evaluated.services).sort().join(',')}|${evaluated.nearbyProfessions.sort().join(',')}`;
+      const sig = `${Object.keys(evaluated.services).sort().join(',')}|${evaluated.nearbyProfessions.sort().join(',')}|${evaluated.services.market?.sourceName ?? ''}`;
       if (sig !== this.lastNearbySig) {
         this.lastNearbySig = sig;
         store.setNearbyInteraction(evaluated);
       }
     }
 
-    const pet=this.nearbyPet();
-    if (pet) {
-      this.nearbyPrompt = `[F] 🐾 Vuốt ve ${pet.name}`;
-      return;
-    }
-    if (this.nearbyDoor()) {
-      this.nearbyPrompt = '[F] 🏠 Vào nhà · Nghỉ chân và hỏi đường';
-      return;
-    }
-    const canFish = char ? getCharacterCapabilities(char, { bypassAll: store.adminGodMode }).fishing.unlocked : false;
-    if (this.currentZone === 'hub') {
-      for (const st of HUB_STATIONS) {
-        if (st.id === 'dummy') continue;
-        if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 32) {
-          const unlocked = char ? canAccessModal(char, st.id, store.adminGodMode).allowed : true;
-          this.nearbyPrompt = unlocked ? `[F] ${st.icon} ${st.label.replace(/\s*\[[A-Z]+\]/g, '')}` : `🔒 ${st.label} (Chưa mở khóa — mua tại Chợ)`;
-          return;
-        }
-      }
-      const nearPeer = this.findNearbyInteractPeer();
-      if (nearPeer) {
-        const pDef = nearPeer.primaryProf ? PROFESSION_MAP[nearPeer.primaryProf] : null;
-        this.nearbyPrompt = pDef
-          ? `[F] ${pDef.icon} Tương tác ${pDef.name} · ${nearPeer.peer.name}`
-          : `[F] 🧙 Thỉnh giáo Cao Thủ ${nearPeer.peer.name} (Lv.${nearPeer.peer.level})`;
-      }
-    } else if (this.currentZone !== 'pvp_arena') {
-      const ev = store.worldEvent;
-      if (ev && !ev.claimedByCharId && ev.zone === this.currentZone && Math.hypot(this.playerX - ev.x, this.playerY - ev.y) <= 58) {
-        this.nearbyPrompt = `[F] ✨ Thu Thập Dị Bảo [${ev.relicRank}] ${ev.relicName}`;
-        return;
-      }
-      const nearCity = store.worldCities.find(
-        (c) => !c.isAutonomous && c.zone === this.currentZone && Math.hypot(this.playerX - c.x, this.playerY - c.y) <= 220 + (c.buildings?.walls ?? 1) * 24
-      );
-      if (nearCity) {
-        this.nearbyPrompt = `[F] 👑 Vào Thành Người Chơi: ${nearCity.name} (${nearCity.marketName})`;
-        return;
-      }
-      const nearTomb = store.worldTombstones.find(
-        (tb) => tb.zone === this.currentZone && Math.hypot(this.playerX - tb.x, this.playerY - tb.y) <= 48
-      );
-      if (nearTomb) {
-        this.nearbyPrompt = nearTomb.lootedByName
-          ? `[F] 🪦 Bái Tế Mộ Bia ${nearTomb.charName} (+15% ATK)`
-          : `[F] 🪦 Nhận Di Sản Mộ Bia ${nearTomb.charName}`;
-        return;
-      }
-      const tm = store.character?.activeTreasureMarker;
-      if (tm && tm.zone === this.currentZone && Math.hypot(this.playerX - tm.x, this.playerY - tm.y) <= 48) {
-        this.nearbyPrompt = `[F] ⛏️ Đào Kho Báu (${tm.label})`;
-        return;
-      }
-      if (this.layout.resourceNodes) {
-        const now = Date.now();
-        for (const rn of this.layout.resourceNodes) {
-          if (rn.respawnAt <= now && Math.hypot(this.playerX - rn.x, this.playerY - rn.y) <= 44) {
-            this.nearbyPrompt = `[F] ${rn.icon} Thu hoạch ${rn.label.replace(' [E]', '').replace(' [F]', '')}`;
-            return;
-          }
-        }
-      }
-      if (this.layout.settlements) {
-        for (const stl of this.layout.settlements) {
-          for (const st of stl.stations) {
-            if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
-              const unlocked = char ? canAccessModal(char, st.id, store.adminGodMode).allowed : true;
-              this.nearbyPrompt = unlocked
-                ? `[F] ${st.icon} ${st.label.replace(' [E]', '').replace(' [F]', '')} (${stl.name})`
-                : `🔒 ${st.icon} ${st.label.replace(' [E]', '').replace(' [F]', '')} (${stl.name}) — Mua tại [M]`;
-              return;
-            }
-          }
-        }
-      } else if (this.layout.starterZone) {
-        for (const st of this.layout.starterZone.stations) {
-          if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
-            const unlocked = char ? canAccessModal(char, st.id, store.adminGodMode).allowed : true;
-            this.nearbyPrompt = unlocked
-              ? `[F] ${st.icon} ${st.label.replace(' [E]', '').replace(' [F]', '')}`
-              : `🔒 ${st.icon} ${st.label.replace(' [E]', '').replace(' [F]', '')} — Mua tại [M]`;
-            return;
-          }
-        }
-      }
-      if (this.layout.worldPortals) {
-        for (const wp of this.layout.worldPortals) {
-          if (Math.hypot(this.playerX - wp.x, this.playerY - wp.y) <= wp.radius + 34) {
-            this.nearbyPrompt = `Dịch chuyển tới ${wp.label}`;
-            return;
-          }
-        }
-      }
-      for (const sh of this.layout.shrines) {
-        if (!sh.used && Math.hypot(this.playerX - sh.x, this.playerY - sh.y) <= sh.radius + 36) {
-          this.nearbyPrompt = sh.label;
-          return;
-        }
-      }
-      if (
-        this.layout.exitPortal &&
-        Math.hypot(this.playerX - this.layout.exitPortal.x, this.playerY - this.layout.exitPortal.y) <=
-          this.layout.exitPortal.radius + 35
-      ) {
-        this.nearbyPrompt = this.layout.exitPortal.label;
-        return;
-      }
-      if (canFish) {
-        const nw = findNearestWater(this.layout, this.playerX, this.playerY);
-        const curTerr = getTerrainAt(this.layout, this.playerX, this.playerY);
-        if (
-          this.currentZone === 'deep_ocean' ||
-          curTerr === 'water' ||
-          curTerr === 'swamp' ||
-          (nw !== null && nw.distPx <= 95)
-        ) {
-          this.nearbyPrompt = '[N] / [F] 🎣 Thả Cần Câu Cá';
-          return;
-        }
-      }
-      const nearPeer = this.findNearbyInteractPeer();
-      if (nearPeer) {
-        const pDef = nearPeer.primaryProf ? PROFESSION_MAP[nearPeer.primaryProf] : null;
-        this.nearbyPrompt = pDef
-          ? `[F] ${pDef.icon} Tương tác ${pDef.name} · ${nearPeer.peer.name}`
-          : `[F] 🧙 Thỉnh giáo Cao Thủ ${nearPeer.peer.name} (Lv.${nearPeer.peer.level})`;
-      }
+    const targets = this.collectInteractTargets();
+    const { active, index } = this.resolveActiveInteractTarget(targets);
+    if (active) {
+      this.nearbyPrompt = this.formatNearbyPrompt(targets, active, index);
     }
   }
 
-  private nearestHuntingSpot() {
-    const spots = this.layout.huntingSpots ?? [];
-    let best: { x: number; y: number; label: string; color: string } | null = null;
-    let distance = Infinity;
-    const now = Date.now();
-    for (let i = 0; i < spots.length; i++) {
-      const p = spots[i];
-      const d = Math.hypot(p.x - this.playerX, p.y - this.playerY);
-      if (d >= distance || p.boss) continue;
-      const key = `hunt_${this.lastWorldSeed}_${this.currentZone}_${i}`;
-      if ((this.huntingCooldowns.get(key) ?? 0) > now) continue;
-      distance = d;
-      best = { x: p.x, y: p.y, label: '🐾 Bãi săn', color: '#fbbf24' };
+  private nearestHuntingSpot(): { x: number; y: number; label: string; color: string; status: HuntingSpotStatus } | null {
+    const evaluated = this.evaluateHuntingSpots(Date.now());
+    let best: HuntingSpotEvaluation | null = null;
+    for (const spot of evaluated) {
+      if (spot.boss) continue;
+      if (spot.status !== 'alive' && spot.status !== 'spawnable_now' && spot.status !== 'approach_to_spawn') {
+        continue;
+      }
+      if (!best || spot.distance < best.distance) {
+        best = spot;
+      }
     }
-    return best;
+    return best
+      ? { x: best.x, y: best.y, label: '🐾 Bãi săn', color: '#fbbf24', status: best.status }
+      : null;
+  }
+
+  private formatHuntingHint(p: { x: number; y: number; status: HuntingSpotStatus }): string {
+    const dx = p.x - this.playerX;
+    const dy = p.y - this.playerY;
+    const d = Math.hypot(dx, dy);
+    const direction = ['Đông', 'Đông Nam', 'Nam', 'Tây Nam', 'Tây', 'Tây Bắc', 'Bắc', 'Đông Bắc'];
+    const dirLabel = direction[(Math.round((Math.atan2(dy, dx) * 4) / Math.PI) + 8) % 8];
+    const stateTag = p.status === 'alive' ? 'đang có quái' : 'có thể sinh quái khi tiếp cận';
+    return `Bãi săn cách đây ${Math.round(d / 2)} m về hướng ${dirLabel} (${stateTag}).`;
+  }
+
+  private formatNoHuntingSpotHint(): string {
+    if (!(this.layout.huntingSpots?.length)) {
+      return 'Khu vực này không có bãi săn. Hãy đi qua cổng thế giới để tìm bãi săn.';
+    }
+    const evaluated = this.evaluateHuntingSpots(Date.now()).filter((s) => !s.boss);
+    const cooldowns = evaluated.filter((s) => s.status === 'cooldown' && s.cooldownRemainingMs > 0);
+    if (cooldowns.length > 0) {
+      const minWaitMs = Math.min(...cooldowns.map((s) => s.cooldownRemainingMs));
+      const waitSec = Math.max(1, Math.ceil(minWaitMs / 1000));
+      return `Tất cả bãi thường đang hồi (gần nhất còn ${waitSec} giây). Hãy mở bản đồ [M] hoặc chuyển khu để săn tiếp.`;
+    }
+    if (evaluated.some((s) => s.status === 'too_close_empty')) {
+      return 'Bãi săn gần nhất ở ngay dưới chân nên chưa thể sinh quái; hãy đi xa hơn 180 m hoặc mở bản đồ tìm bãi khác.';
+    }
+    return 'Hiện chưa có bãi săn phù hợp quanh đây. Hãy mở bản đồ để chọn hướng đi khác.';
   }
 
   public homeLabel = '';
@@ -2399,262 +2885,41 @@ export class GameEngine {
       store.updateCharacter(c => ({...c,survival:{...survival,thirst:Math.min(100,survival.thirst+amount)}}));
       return `${this.home.tea} · Hồi ${Math.min(amount,100-survival.thirst)} điểm nước.`;
     }
-    const rest = action === 'rest' && stats && now >= this.nextHomeRest;
-    if (rest) {
-      if (store.character && store.character.hp >= stats.maxHp && store.character.mp >= stats.maxMp)
-        return 'Bạn đã đầy HP và MP.';
+    if (action === 'rest') {
+      if (!stats || !store.character) return 'Không thể nghỉ ngơi lúc này.';
+      if (store.character.hp >= stats.maxHp && store.character.mp >= stats.maxMp) {
+        return 'Bạn đã khỏe, HP và MP đã đầy (không mất lượt nghỉ).';
+      }
+      if (now < this.nextHomeRest) {
+        return `Bạn có thể nghỉ tiếp sau ${Math.max(1, Math.ceil((this.nextHomeRest - now) / 1000))} giây.`;
+      }
       this.nextHomeRest = now + 60000;
-      store.updateCharacter(c => ({
-        ...c, hp: Math.min(stats.maxHp, c.hp + Math.ceil(stats.maxHp * percent / 100)),
-        mp: Math.min(stats.maxMp, c.mp + Math.ceil(stats.maxMp * percent / 100)),
+      const hpAdd = Math.ceil((stats.maxHp * percent) / 100);
+      const mpAdd = Math.ceil((stats.maxMp * percent) / 100);
+      const actualHpGain = Math.max(0, Math.min(stats.maxHp, store.character.hp + hpAdd) - store.character.hp);
+      const actualMpGain = Math.max(0, Math.min(stats.maxMp, store.character.mp + mpAdd) - store.character.mp);
+      store.updateCharacter((c) => ({
+        ...c,
+        hp: Math.min(stats.maxHp, c.hp + hpAdd),
+        mp: Math.min(stats.maxMp, c.mp + mpAdd),
       }));
       this.vfx.emitLevelUpAura(this.playerX, this.playerY);
+      const p = this.nearestHuntingSpot();
+      const hint = p ? this.formatHuntingHint(p) : this.formatNoHuntingSpotHint();
+      return `Bạn đã nghỉ chân (+${Math.round(actualHpGain)} HP, +${Math.round(actualMpGain)} MP, tối đa ${percent}%). ${hint}`;
     }
     const p = this.nearestHuntingSpot();
-    let hint = this.layout.huntingSpots?.length ? 'Các bãi thường đang hồi, hãy quay lại sau.' : 'Hãy đi qua cổng thế giới để tìm bãi săn.';
-    if (p) {
-      const dx = p.x - this.playerX, dy = p.y - this.playerY;
-      const d = Math.hypot(dx, dy);
-      const direction = ['Đông','Đông Nam','Nam','Tây Nam','Tây','Tây Bắc','Bắc','Đông Bắc'];
-      hint = `Bãi săn cách đây ${Math.round(d / 2)} m về hướng ${direction[(Math.round(Math.atan2(dy, dx) * 4 / Math.PI) + 8) % 8]}.`;
-    }
-    if (action === 'talk') return this.home.greeting + ' ' + hint;
-    return rest ? `Bạn đã nghỉ chân, hồi tối đa ${percent}% HP và MP.` :
-      `Bạn có thể nghỉ tiếp sau ${Math.ceil((this.nextHomeRest - now) / 1000)} giây.`;
+    const hint = p ? this.formatHuntingHint(p) : this.formatNoHuntingSpotHint();
+    return `${this.home.greeting} ${hint}`;
   }
+
   private tryInteract(): boolean {
-    const pet=this.nearbyPet();
-    if (pet) {
-      const now=Date.now();
-      if (now>=pet.happyUntil) {
-        pet.happyUntil=now+2400;
-        const p=petPosition(pet,now);
-        this.addFloatingText(p.x,p.y-24,'♥ '+pet.name+(pet.kind==='cat'?' kêu rừ rừ':' vẫy đuôi'),'#fda4af',13);
-      }
-      return true;
-    }
-    const door = this.nearbyDoor();
-    if (door) {
-      this.enterHouse('Nhà dân',door);
-      return true;
-    }
-    const store = useGameStore.getState();
-    if (this.currentZone === 'hub') {
-      for (const st of HUB_STATIONS) {
-        if (st.id === 'dummy') continue;
-        if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 32) {
-          if (st.id === 'portal_open_world') store.travelToZone('open_world', undefined, { fromPortal: true });
-          else if (st.id === 'portal_forest') store.travelToZone('forest', undefined, { fromPortal: true });
-          else if (st.id === 'portal_volcano') store.travelToZone('volcano', undefined, { fromPortal: true });
-          else if (st.id === 'portal_glacier') store.travelToZone('glacier', undefined, { fromPortal: true });
-          else if (st.id === 'inn') this.eatAtInn(st.label);
-          else if (st.id === 'home') this.enterHouse(st.label,st);
-          else if (st.id === 'mentor') store.openMentorModal('skills');
-          else store.setActiveModal(st.id);
-          return true;
-        }
-      }
-      const nearPeer = this.findNearbyInteractPeer();
-      if (nearPeer) {
-        const p = nearPeer.primaryProf;
-        if (p === 'blacksmith' || p === 'alchemist') store.setActiveModal('craft');
-        else if (p === 'merchant') store.setActiveModal('market');
-        else if (p === 'botanist') store.setActiveModal('farm');
-        else if (p === 'tamer' || p === 'angler') store.openMentorModal('titles_professions');
-        else store.openMentorModal('skills');
-        return true;
-      }
-      return false;
-    }
-
-    const ev = store.worldEvent;
-    if (
-      ev &&
-      !ev.claimedByCharId &&
-      ev.zone === this.currentZone &&
-      store.character &&
-      Math.hypot(this.playerX - ev.x, this.playerY - ev.y) <= 58
-    ) {
-      const charId = store.character.id;
-      api
-        .claimWorldEvent(ev.id, charId)
-        .then((res) => {
-          store.addItemToInventory(res.item);
-          store.setWorldEvent(res.event);
-          store.setRelicCarrier(60_000);
-          sfx.playLevelUp();
-          store.pushToast(
-            '✨ Đoạt Dị Bảo Sự Kiện!',
-            `Nhận [${res.item.name}]! Chạy về Thành Trì trong 60s để khóa (+300 LT)!`,
-            'loot'
-          );
-        })
-        .catch((err) => {
-          store.pushToast('Chậm tay rồi!', err instanceof Error ? err.message : 'Bảo vật đã có người nhặt!', 'warn');
-          api.getCurrentWorldEvent().then((r) => store.setWorldEvent(r.current)).catch(() => {});
-        });
-      return true;
-    }
-
-    const nearCity = store.worldCities.find(
-      (c) => !c.isAutonomous && c.zone === this.currentZone && Math.hypot(this.playerX - c.x, this.playerY - c.y) <= 220 + (c.buildings?.walls ?? 1) * 24
-    );
-    if (nearCity) {
-      store.setActiveModal('faction');
-      return true;
-    }
-
-    const nearTomb = store.worldTombstones.find(
-      (tb) => tb.zone === this.currentZone && Math.hypot(this.playerX - tb.x, this.playerY - tb.y) <= 48
-    );
-    if (nearTomb && store.character) {
-      const charId = store.character.id;
-      if (!nearTomb.lootedByName) {
-        api
-          .lootTombstone(nearTomb.id, charId)
-          .then((res) => {
-            if (res.goldGain > 0) store.grantGold(res.goldGain, `Di sản ${res.tombName}`);
-            if (res.item) store.addItemToInventory(res.item);
-            sfx.playLevelUp();
-            store.pushToast('🪦 Kế Thừa Di Sản!', `Nhận +${res.goldGain} LT từ mộ bia ${res.tombName}!`, 'loot');
-            api.listTombstones().then((r) => store.setWorldTombstones(r.tombstones)).catch(() => {});
-          })
-          .catch(() => {});
-      } else {
-        api
-          .payTombstoneRespects(nearTomb.id)
-          .then((res) => {
-            store.updateCharacter((c) => ({
-              ...c,
-              buffs: [
-                ...c.buffs.filter((b) => b.id !== 'tomb_respect'),
-                { id: 'tomb_respect', name: 'Anh Linh Chúc Phúc', atkBonus: 25, expiresAt: Date.now() + 90000 },
-              ],
-            }));
-            store.triggerHiddenQuest('hq_grave_keeper');
-            sfx.playSystemDing();
-            store.pushToast('🙏 Bái Tế Anh Linh!', `${nearTomb.charName} ban phúc +25 ATK trong 90s (Tổng bái tế: ${res.respectsCount})!`, 'system');
-          })
-          .catch(() => {});
-      }
-      return true;
-    }
-
-    const tm = store.character?.activeTreasureMarker;
-    if (tm && tm.zone === this.currentZone && Math.hypot(this.playerX - tm.x, this.playerY - tm.y) <= 48) {
-      store.grantGold(260, 'Kho Báu Tàng Bảo Đồ');
-      store.addItemToInventory(createStaticItem('chest_A', 1));
-      store.addItemToInventory(createStaticItem('mat_linh_ngoc', 1));
-      store.updateCharacter((c) => ({ ...c, activeTreasureMarker: null }));
-      sfx.playLevelUp();
-      store.pushToast('🧰 Đào Trúng Kho Báu!', '+260 LT, +1 Rương A & +1 Thái Cổ Linh Ngọc!', 'loot');
-      return true;
-    }
-
-    if (this.layout.resourceNodes) {
-      const now = Date.now();
-      for (const rn of this.layout.resourceNodes) {
-        if (rn.respawnAt <= now && Math.hypot(this.playerX - rn.x, this.playerY - rn.y) <= 44) {
-          rn.respawnAt = now + 45000;
-          this.harvested.set(this.currentZone+':'+rn.id,rn.respawnAt);
-          const event = festival(ensureCalendarSurvival(store.character?.survival).totalDaysElapsed).kind;
-          const qty = (rn.kind === 'water' ? 2 : 1 + (Math.random() < 0.35 ? 1 : 0))
-            + Number(event === 'harvest' || event === rn.kind);
-          store.addItemToInventory(createStaticItem(rn.templateId, qty));
-          sfx.playHarvest();
-          this.addFloatingText(this.playerX, this.playerY - 30, `+${qty} ${rn.icon}`, rn.color, 13);
-          return true;
-        }
-      }
-    }
-
-    if (this.layout.settlements) {
-      for (const stl of this.layout.settlements) {
-        for (const st of stl.stations) {
-          if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
-            if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
-            else if (st.id === 'inn') this.eatAtInn(st.label);
-            else if (st.id === 'home') this.enterHouse(st.label,st);
-            else if (st.id === 'mentor') store.openMentorModal('skills');
-            else store.setActiveModal(st.id);
-            return true;
-          }
-        }
-      }
-    } else if (this.layout.starterZone) {
-      for (const st of this.layout.starterZone.stations) {
-        if (Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30) {
-          if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
-          else if (st.id === 'inn') this.eatAtInn(st.label);
-          else if (st.id === 'home') this.enterHouse(st.label,st);
-          else if (st.id === 'mentor') store.openMentorModal('skills');
-          else store.setActiveModal(st.id);
-          return true;
-        }
-      }
-    }
-
-    if (this.layout.worldPortals) {
-      for (const wp of this.layout.worldPortals) {
-        if (Math.hypot(this.playerX - wp.x, this.playerY - wp.y) <= wp.radius + 34) {
-          store.travelToZone(wp.targetZone, undefined, { fromPortal: true });
-          return true;
-        }
-      }
-    }
-
-    for (const sh of this.layout.shrines) {
-      if (!sh.used && Math.hypot(this.playerX - sh.x, this.playerY - sh.y) <= sh.radius + 36) {
-        sh.used = true;
-        if(ZONES[this.currentZone]?.isOpenWorld) this.visitedShrines.add(sh.id);
-        if (sh.kind === 'dungeon_chest') {
-          store.claimDungeonBossChest();
-        } else {
-          this.activateShrine(sh);
-        }
-        return true;
-      }
-    }
-
-    if (
-      this.layout.exitPortal &&
-      Math.hypot(this.playerX - this.layout.exitPortal.x, this.playerY - this.layout.exitPortal.y) <=
-        this.layout.exitPortal.radius + 35
-    ) {
-      if (this.currentZone === 'rift') {
-        store.setActiveModal('rift');
-      } else {
-        store.travelToZone('hub', undefined, { fromPortal: true });
-      }
-      return true;
-    }
-
-    const char = store.character;
-    const canFish = char ? getCharacterCapabilities(char, { bypassAll: store.adminGodMode }).fishing.unlocked : false;
-    if (canFish) {
-      const nw = findNearestWater(this.layout, this.playerX, this.playerY);
-      const curTerr = getTerrainAt(this.layout, this.playerX, this.playerY);
-      if (
-        this.currentZone === 'deep_ocean' ||
-        curTerr === 'water' ||
-        curTerr === 'swamp' ||
-        (nw !== null && nw.distPx <= 95)
-      ) {
-        store.setActiveModal('fishing');
-        return true;
-      }
-    }
-    const nearPeer = this.findNearbyInteractPeer();
-    if (nearPeer) {
-      const p = nearPeer.primaryProf;
-      if (p === 'blacksmith' || p === 'alchemist') store.setActiveModal('craft');
-      else if (p === 'merchant') store.setActiveModal('market');
-      else if (p === 'botanist') store.setActiveModal('farm');
-      else if (p === 'tamer' || p === 'angler') store.openMentorModal('titles_professions');
-      else store.openMentorModal('skills');
-      return true;
-    }
-    return false;
+    const targets = this.collectInteractTargets();
+    const { active } = this.resolveActiveInteractTarget(targets);
+    if (!active) return false;
+    active.execute();
+    this.updateNearbyPrompt();
+    return true;
   }
 
   private activateShrine(sh: MapShrine) {
@@ -2703,76 +2968,7 @@ export class GameEngine {
   }
 
   private hasNearbyInteractable(): boolean {
-    if (this.nearbyPet() || this.nearbyDoor()) return true;
-    if (this.currentZone === 'hub') {
-      return HUB_STATIONS.some(
-        (st) => st.id !== 'dummy' && Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 32
-      );
-    }
-    if (this.currentZone === 'pvp_arena') return false;
-    const tm = useGameStore.getState().character?.activeTreasureMarker;
-    if (tm && tm.zone === this.currentZone && Math.hypot(this.playerX - tm.x, this.playerY - tm.y) <= 48) {
-      return true;
-    }
-    if (
-      this.layout.resourceNodes?.some(
-        (rn) => rn.respawnAt <= Date.now() && Math.hypot(this.playerX - rn.x, this.playerY - rn.y) <= 44
-      )
-    ) {
-      return true;
-    }
-    if (
-      this.layout.settlements?.some((stl) =>
-        stl.stations.some((st) => Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30)
-      )
-    ) {
-      return true;
-    }
-    if (
-      this.layout.starterZone?.stations.some(
-        (st) => Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 30
-      )
-    ) {
-      return true;
-    }
-    if (
-      this.layout.worldPortals?.some(
-        (wp) => Math.hypot(this.playerX - wp.x, this.playerY - wp.y) <= wp.radius + 34
-      )
-    ) {
-      return true;
-    }
-    if (
-      this.layout.shrines.some(
-        (sh) => !sh.used && Math.hypot(this.playerX - sh.x, this.playerY - sh.y) <= sh.radius + 36
-      )
-    ) {
-      return true;
-    }
-    if (
-      this.layout.exitPortal &&
-      Math.hypot(this.playerX - this.layout.exitPortal.x, this.playerY - this.layout.exitPortal.y) <=
-        this.layout.exitPortal.radius + 35
-    ) {
-      return true;
-    }
-    const storeState = useGameStore.getState();
-    const canFish = storeState.character
-      ? getCharacterCapabilities(storeState.character, { bypassAll: storeState.adminGodMode }).fishing.unlocked
-      : false;
-    if (canFish) {
-      const nw = findNearestWater(this.layout, this.playerX, this.playerY);
-      const curTerr = getTerrainAt(this.layout, this.playerX, this.playerY);
-      if (
-        this.currentZone === 'deep_ocean' ||
-        curTerr === 'water' ||
-        curTerr === 'swamp' ||
-        (nw !== null && nw.distPx <= 95)
-      ) {
-        return true;
-      }
-    }
-    return false;
+    return this.collectInteractTargets().length > 0;
   }
 
   private buildAimPreview(): SkillAimPreview | null {
@@ -3095,7 +3291,13 @@ export class GameEngine {
     const store = useGameStore.getState();
     const char = store.character;
     const derived = store.derived;
-    if (!char || !derived || this.dashCd > 0) return;
+    if (!char || !derived) return;
+    if (this.dashCd > 0) {
+      if (this.dashCd <= 0.12) {
+        this.inputBuffer = { kind: 'dash', expiresAt: Date.now() + INPUT_BUFFER_WINDOW_MS };
+      }
+      return;
+    }
     if (char.stamina < 32) {
       this.addFloatingText(this.playerX, this.playerY - 38, 'Hết Thể Lực Lướt!', '#f59e0b', 11);
       return;
@@ -3261,8 +3463,16 @@ export class GameEngine {
     const skill = SKILL_MAP[skillId];
     if (!skill) return;
 
+    if (this.dashTime > 0 && this.dashTime <= 0.12) {
+      this.inputBuffer = { kind: 'skill', slot: slotIdx, expiresAt: Date.now() + INPUT_BUFFER_WINDOW_MS };
+      return;
+    }
     const cdLeft = this.skillCooldowns[skillId] ?? 0;
     if (cdLeft > 0) {
+      if (cdLeft <= 0.12) {
+        this.inputBuffer = { kind: 'skill', slot: slotIdx, expiresAt: Date.now() + INPUT_BUFFER_WINDOW_MS };
+        return;
+      }
       this.addFloatingText(this.playerX, this.playerY - 40, `Chờ ${cdLeft.toFixed(1)}s`, '#94a3b8', 11);
       return;
     }
@@ -3682,12 +3892,12 @@ export class GameEngine {
           tickTimer: 0.25,
           ownerIsPlayer: true,
         });
-        const stunUntil = Date.now() + 3400;
+        const now = Date.now();
         for (const m of this.monsters) {
           if (Math.hypot(m.x - this.playerX, m.y - this.playerY) <= freezeR + m.radius) {
-            m.stunUntil = Math.max(m.stunUntil, stunUntil);
-            m.slowUntil = Math.max(m.slowUntil, stunUntil + 1200);
-            this.damageMonster(m, rawDamage * 0.75, isCrit, 'stun');
+            const appliedMs = this.applyMonsterStun(m, 3400, now);
+            m.slowUntil = Math.max(m.slowUntil, now + Math.max(1200, appliedMs + 1200));
+            this.damageMonster(m, rawDamage * 0.75, isCrit);
           }
         }
         this.addFloatingText(this.playerX, this.playerY - 48, '⏳ THỜI KHÔNG NGƯNG ĐỌNG!', skillColor, 14);
@@ -3741,7 +3951,15 @@ export class GameEngine {
     const sysDef = SYSTEM_MAP[char.systemId];
     if (!sysDef) return;
 
+    if (this.dashTime > 0 && this.dashTime <= 0.12) {
+      this.inputBuffer = { kind: 'skill', slot: 'system', expiresAt: Date.now() + INPUT_BUFFER_WINDOW_MS };
+      return;
+    }
     if (this.systemSkillCd > 0) {
+      if (this.systemSkillCd <= 0.12) {
+        this.inputBuffer = { kind: 'skill', slot: 'system', expiresAt: Date.now() + INPUT_BUFFER_WINDOW_MS };
+        return;
+      }
       this.addFloatingText(this.playerX, this.playerY - 40, `Hệ Thống CD ${this.systemSkillCd.toFixed(1)}s`, '#22d3ee', 12);
       return;
     }
@@ -4257,6 +4475,7 @@ export class GameEngine {
     if (pvp.mode === 'live' && pvp.roomId) {
       const finalDmg = Math.max(5, Math.round(rawDmg * 0.72));
       wsClient.send({ type: 'pvp:hit', roomId: pvp.roomId, damage: finalDmg, isCrit });
+      if (isCrit) this.triggerHitstop(0.035);
       this.addFloatingText(pvp.remoteX ?? 600, (pvp.remoteY ?? 400) - 25, `${isCrit ? '💥' : ''}${finalDmg}`, isCrit ? '#facc15' : '#f8fafc', isCrit ? 16 : 13);
       return;
     }
@@ -4264,6 +4483,7 @@ export class GameEngine {
     if (pvp.mode === 'shadow' && this.shadowOpp) {
       const mitigated = Math.max(4, Math.round(rawDmg - this.shadowOpp.derived.defense * 0.45));
       this.shadowOpp.hp = Math.max(0, this.shadowOpp.hp - mitigated);
+      if (isCrit) this.triggerHitstop(0.035);
       store.updateActivePvpRemote({ opponentHp: this.shadowOpp.hp });
       this.addFloatingText(this.shadowOpp.x, this.shadowOpp.y - 28, `${isCrit ? '💥' : ''}${mitigated}`, isCrit ? '#facc15' : '#f8fafc', isCrit ? 16 : 13);
 
@@ -4303,6 +4523,54 @@ export class GameEngine {
       });
   }
 
+  /**
+   * Apply stun with Diminishing Returns on Bosses:
+   * consecutive stuns within 10s decay 100% -> 50% -> 25% -> 6s stun immunity.
+   */
+  private applyMonsterStun(m: SimMonster, baseDurationMs: number, now: number): number {
+    if (m.isDummy) return 0;
+    if (!m.isBoss) {
+      m.stunUntil = Math.max(m.stunUntil, now + baseDurationMs);
+      return baseDurationMs;
+    }
+    const cur = this.bossStunDr.get(m.uid) ?? {
+      stacks: 0,
+      windowExpiresAt: 0,
+      immuneUntil: 0,
+      lastImmuneTextAt: 0,
+    };
+    if (now < cur.immuneUntil) {
+      if (now - cur.lastImmuneTextAt >= 1200) {
+        cur.lastImmuneTextAt = now;
+        this.bossStunDr.set(m.uid, cur);
+        this.addFloatingText(m.x, m.y - m.radius - 20, '🛡️ KHÁNG CHOÁNG!', '#cbd5e1', 12);
+      }
+      return 0;
+    }
+    if (now >= cur.windowExpiresAt) {
+      cur.stacks = 0;
+    }
+    if (cur.stacks >= 3) {
+      cur.stacks = 0;
+      cur.windowExpiresAt = 0;
+      cur.immuneUntil = now + BOSS_STUN_IMMUNE_MS;
+      cur.lastImmuneTextAt = now;
+      this.bossStunDr.set(m.uid, cur);
+      this.addFloatingText(m.x, m.y - m.radius - 22, '🛡️ MIỄN NHIỄM CHOÁNG (6s)!', '#fde047', 13);
+      return 0;
+    }
+    const mult = cur.stacks === 0 ? 1 : cur.stacks === 1 ? 0.5 : 0.25;
+    const durationMs = Math.max(150, Math.round(baseDurationMs * mult));
+    cur.stacks += 1;
+    cur.windowExpiresAt = now + BOSS_STUN_DR_WINDOW_MS;
+    this.bossStunDr.set(m.uid, cur);
+    m.stunUntil = Math.max(m.stunUntil, now + durationMs);
+    if (mult < 1) {
+      this.addFloatingText(m.x, m.y - m.radius - 20, `⚡ Choáng ${Math.round(mult * 100)}%`, '#93c5fd', 11);
+    }
+    return durationMs;
+  }
+
   private damageMonster(m: SimMonster, rawDmg: number, isCrit: boolean, status?: SimProjectile['statusEffect']) {
     const store = useGameStore.getState();
     const char = store.character;
@@ -4333,7 +4601,10 @@ export class GameEngine {
     if (effectiveCrit) sfx.playCrit();
     else sfx.playHit();
     this.vfx.emitHitSparks(m.x, m.y, effectiveCrit ? '#fde047' : '#38bdf8', effectiveCrit, this.aimAngle);
-    if (effectiveCrit) this.vfx.triggerShake(4, 0.1);
+    if (effectiveCrit) {
+      this.vfx.triggerShake(4, 0.1);
+      this.triggerHitstop(0.035);
+    }
 
     this.addFloatingText(
       m.x + (Math.random() - 0.5) * 16,
@@ -4352,7 +4623,7 @@ export class GameEngine {
     if (status === 'burn') m.burnUntil = now + 4000;
     if (status === 'slow') m.slowUntil = now + 3500;
     if (status === 'poison') m.poisonUntil = now + 4500;
-    if (status === 'stun') m.stunUntil = now + 1500;
+    if (status === 'stun') this.applyMonsterStun(m, 1500, now);
     if (status === 'bleed') m.bleedUntil = now + 4000;
 
     if (m.isDummy && m.hp < 500000) {
@@ -4367,6 +4638,9 @@ export class GameEngine {
   private handleMonsterDeath(m: SimMonster) {
     this.retireMonster(m);
     this.vfx.emitDeathBurst(m.x, m.y, m.color, m.isBoss);
+    if (m.isBoss) {
+      this.triggerHitstop(0.075);
+    }
     const store = useGameStore.getState();
     const char = store.character;
     if (!char) return;
@@ -5057,10 +5331,15 @@ export class GameEngine {
           this.spawnAoeFx(mx, my, Math.max(75, fx.radius * 0.56), fx.damagePerTick ?? 45, fx.color, 'burn');
         }
       } else if (fx.kind === 'time_freeze') {
-        const freezeEnd = Date.now() + 300;
+        const now = Date.now();
+        const freezeEnd = now + 300;
         for (const m of this.monsters) {
           if (Math.hypot(m.x - fx.x, m.y - fx.y) <= fx.radius + m.radius) {
-            m.stunUntil = Math.max(m.stunUntil, freezeEnd);
+            if (m.isBoss) {
+              m.slowUntil = Math.max(m.slowUntil, freezeEnd);
+            } else {
+              m.stunUntil = Math.max(m.stunUntil, freezeEnd);
+            }
           }
         }
       }
@@ -5220,7 +5499,7 @@ export class GameEngine {
     };
 
     if (this.renderMode === '3d' && this.renderer3d) {
-      this.renderer3d.render(snap, cw, ch, this.lastDt);
+      this.renderer3d.render(snap, cw, ch, this.lastSimDt);
       if (this.overlayCtx) {
         renderOverlay2D(this.overlayCtx, cw, ch, snap, (wx, wy, wz) =>
           this.renderer3d!.worldToScreen(wx, wy, wz)

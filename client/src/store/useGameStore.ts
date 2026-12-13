@@ -3350,6 +3350,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (isPassout) {
       sfx.playHit();
     } else {
+      sfx.playDawnChime();
       sfx.playHarvest();
     }
 

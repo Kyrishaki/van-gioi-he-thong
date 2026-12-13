@@ -102,10 +102,11 @@ async function runSmokeTest() {
   try {
     console.log(`[SMOKE] Server started on ${base}`);
 
-    // 1. Verify catalog counts, Ranks (F..SSS), Systems, Talents, Skills, Dungeons & Chests
-    assert.equal(SYSTEMS.length, 80, 'Expected 80 Chinese Webnovel Systems (10+ per tier F..SSS)');
-    assert.equal(TALENTS.length, 105, 'Expected 105 Talents (10+ per tier F..SSS)');
-    assert.equal(SKILLS.length, 71, 'Expected 71 Classless & Racial Skills');
+    // 1. Verify catalog counts (> 100 across every core pool), Ranks (F..SSS), Dungeons & Chests
+    assert.ok(SYSTEMS.length >= 105, `Expected >= 105 Systems (got ${SYSTEMS.length})`);
+    assert.ok(TALENTS.length >= 105, `Expected >= 105 Talents (got ${TALENTS.length})`);
+    assert.ok(SKILLS.length >= 110, `Expected >= 110 Skills (got ${SKILLS.length})`);
+    assert.equal(new Set(SKILLS.map((s) => s.id)).size, SKILLS.length, 'No duplicate Skill IDs');
     assert.equal(MONSTERS.length, 81 + 112 * FAUNA_GENERATIONS);
     assert.equal(new Set(MONSTERS.map(m => m.id)).size, MONSTERS.length);
     assert.equal(new Set(MONSTER_FORMS.values()).size, 8);
@@ -193,7 +194,7 @@ async function runSmokeTest() {
     assert.equal(formatCalendarDate(1, 'spring', 1), 'T2 · Ngày 1 Xuân · Năm 1', 'Calendar date formatting accurate');
     const alcQual = rollAlchemyQuality(4, 25, 25);
     assert.ok(alcQual.mult >= 0.85, 'Alchemy quality roll valid');
-    assert.equal(CHARACTER_ORIGINS.length, 70, 'Expected 70 Character Origins (10 per tier F..SSS)');
+    assert.ok(CHARACTER_ORIGINS.length >= 105, `Expected >= 105 Character Origins (got ${CHARACTER_ORIGINS.length})`);
     const story = generatePersonalStoryline({ name: 'Lâm Phàm', originId: 'phe_sai', systemId: 'hundred_crit' });
     assert.equal(story.chapters.length, 5, 'Personal storyline must have 5 chapters');
     assert.ok(WORLD_MAP_ITEMS.length >= 17, 'Expected 15 region maps + all-realms + treasure map');
@@ -668,10 +669,10 @@ async function runSmokeTest() {
     wsA.close();
     wsB.close();
 
-    // 7. Races, Entry Gates, 71 Skills, 25-Node Skill Tree & Admin Mode
-    assert.equal(RACE_ORDER.length, 70, '70 distinct races defined (10 per tier F..SSS)');
+    // 7. Races, Entry Gates, >100 Skills, 25-Node Skill Tree & Admin Mode
+    assert.ok(RACE_ORDER.length >= 105, `Expected >= 105 distinct races (got ${RACE_ORDER.length})`);
     assert.equal(PASS_ITEMS.length, 7, '7 regional pass items defined');
-    assert.equal(SKILLS.length, 71, '71 skills (58 base + 8 expanded racial + 5 Tier F) defined');
+    assert.ok(SKILLS.length >= 110, `Expected >= 110 skills (got ${SKILLS.length})`);
     assert.equal(SKILL_TREE_BRANCH_ORDER.length, 5, '5 skill tree branches defined');
     assert.equal(SKILL_TREE_NODES.length, 25, '25 skill tree nodes defined');
     for (const beh of [
@@ -1069,9 +1070,10 @@ async function runSmokeTest() {
     );
 
     // 13. Gender/Age/Background Bio, Base-Stat Professions, Tutorial Quests, Hidden Quests & Titles
-    assert.ok(BACKGROUND_POOL.length >= 70, 'At least 70 character backgrounds defined');
+    assert.ok(BACKGROUND_POOL.length >= 105, `Expected >= 105 character backgrounds (got ${BACKGROUND_POOL.length})`);
     assert.equal(PROFESSIONS.length, 6, 'Expected 6 base-stat professions');
-    assert.ok(TITLES.length >= 18, 'At least 18 equippable titles defined');
+    assert.ok(TITLES.length >= 105, `Expected >= 105 equippable titles (got ${TITLES.length})`);
+    assert.equal(new Set(TITLES.map((t) => t.id)).size, TITLES.length, 'No duplicate Title IDs');
     assert.equal(TUTORIAL_QUESTS.length, 8, 'Expected 8 beginner tutorial quests');
     assert.equal(HIDDEN_QUESTS.length, 10, 'Expected 10 hidden quests');
 

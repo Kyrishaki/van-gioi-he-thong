@@ -168,6 +168,8 @@ export class GameEngine {
   private nextTea = 0;
   private nextHomeRest = 0;
   private nextMeal = 0;
+  private hydratedCooldownCharId: string | null = null;
+  private footstepTimer = 0;
   private chatGroupTimer = 28;
   private godChoiceTimer = 45;
   private pvpSyncTimer = 0;
@@ -1143,6 +1145,9 @@ export class GameEngine {
       for(const sh of this.layout.shrines) sh.used=this.visitedShrines.has(sh.id);
       for(const node of this.layout.resourceNodes ?? []) node.respawnAt=this.harvested.get(zone+':'+node.id) ?? 0;
     }
+    if (store.character) {
+      this.hydratePersistedCooldowns(store.character);
+    }
     this.playerX = this.layout.spawnX;
     this.playerY = this.layout.spawnY;
     this.snapCameraToPlayer();
@@ -1593,10 +1598,94 @@ export class GameEngine {
     }
   }
 
+  private hydratePersistedCooldowns(char: CharacterState): void {
+    if (this.hydratedCooldownCharId === char.id) return;
+    this.hydratedCooldownCharId = char.id;
+    const now = Date.now();
+    const hc = char.homeCooldowns;
+    if (!hc) return;
+    if (typeof hc.nextTeaAt === 'number' && hc.nextTeaAt > now) {
+      this.nextTea = hc.nextTeaAt;
+    }
+    if (typeof hc.nextRestAt === 'number' && hc.nextRestAt > now) {
+      this.nextHomeRest = hc.nextRestAt;
+    }
+    if (hc.huntingCooldowns) {
+      for (const [k, expiry] of Object.entries(hc.huntingCooldowns)) {
+        if (typeof expiry === 'number' && expiry > now) {
+          this.huntingCooldowns.set(k, expiry);
+        }
+      }
+    }
+  }
+
+  private syncPersistedCooldowns(now = Date.now()): void {
+    this.pruneHuntingCooldowns(now);
+    const store = useGameStore.getState();
+    if (!store.character) return;
+    const huntingCooldowns: Record<string, number> = {};
+    for (const [k, expiry] of this.huntingCooldowns) {
+      if (expiry > now) huntingCooldowns[k] = expiry;
+    }
+    store.updateCharacter((c) => ({
+      ...c,
+      homeCooldowns: {
+        ...(this.nextTea > now ? { nextTeaAt: this.nextTea } : {}),
+        ...(this.nextHomeRest > now ? { nextRestAt: this.nextHomeRest } : {}),
+        huntingCooldowns,
+      },
+    }));
+  }
+
+  private syncAudioAtmosphere(
+    zone: ZoneId,
+    worldMin: number,
+    isSleeping: boolean,
+    weather: string | undefined,
+    season: string
+  ): void {
+    const store = useGameStore.getState();
+    const night = isNightTime(worldMin);
+    const hasBoss =
+      zone === 'dungeon' ||
+      Boolean(store.worldBoss?.active && store.worldBoss.zone === zone) ||
+      this.monsters.some((m) => m.isBoss && Math.hypot(m.x - this.playerX, m.y - this.playerY) < 780);
+    const inCombat = this.monsters.some(
+      (m) => !m.isDummy && Math.hypot(m.x - this.playerX, m.y - this.playerY) < 580
+    );
+
+    if (isSleeping) {
+      sfx.setBgmState('SLEEP');
+    } else if (hasBoss) {
+      sfx.setBgmState('BOSS');
+    } else if (inCombat) {
+      sfx.setBgmState('COMBAT');
+    } else if (zone === 'hub') {
+      sfx.setBgmState(night ? 'HUB_NIGHT' : 'HUB_DAY');
+    } else {
+      sfx.setBgmState('EXPLORE_CALM');
+    }
+
+    if (weather === 'Linh Vũ' && zone !== 'dungeon' && zone !== 'rift') {
+      sfx.setAmbiencePreset('RAIN');
+    } else if (season === 'winter' || zone === 'glacier') {
+      sfx.setAmbiencePreset('WINTER');
+    } else if (zone === 'volcano' || zone === 'demon_realm') {
+      sfx.setAmbiencePreset('VOLCANO');
+    } else if (zone === 'hub') {
+      sfx.setAmbiencePreset(night ? 'HUB_NIGHT' : 'HUB_DAY');
+    } else if (zone === 'deep_ocean') {
+      sfx.setAmbiencePreset('STREAM');
+    } else {
+      sfx.setAmbiencePreset(night ? 'FOREST_NIGHT' : 'FOREST_DAY');
+    }
+  }
+
   private retireMonster(m: SimMonster) {
     if (m.uid.startsWith('hunt_')) {
       this.huntingRounds.set(m.uid, (this.huntingRounds.get(m.uid) ?? 0) + 1);
       this.huntingCooldowns.set(m.uid, Date.now() + (m.isBoss ? 600_000 : 180_000));
+      this.syncPersistedCooldowns();
     }
     this.bossStunDr.delete(m.uid);
     this.monsters = this.monsters.filter((other) => other.uid !== m.uid);
@@ -1770,12 +1859,14 @@ export class GameEngine {
           }));
           if (!latestChar.systemState?.isSleeping) {
             if (nextMin === STARDEW_LATE_WARN_MIN) {
+              sfx.playMidnightChime();
               store.pushToast(
                 '🌙 Đã Nửa Đêm (00:00)!',
                 'Trời đã rất khuya — hãy đi ngủ trước 02:00 để không bị kiệt sức ngất xỉu!',
                 'warn'
               );
             } else if (nextMin === STARDEW_URGENT_WARN_MIN) {
+              sfx.playUrgentHeartbeat();
               store.pushToast(
                 '💤 Sắp Kiệt Sức (01:00 ĐÊM)!',
                 'Còn 1 giờ nữa tới 02:00! Về thành hoặc bấm Qua Đêm ngay!',
@@ -1793,6 +1884,14 @@ export class GameEngine {
     if (this.farmTickTimer >= 1) {
       this.farmTickTimer = 0;
       store.tickFarmPlots();
+      const sNow = ensureCalendarSurvival(char.survival);
+      this.syncAudioAtmosphere(
+        this.currentZone,
+        sNow.worldTimeMinutes,
+        Boolean(char.systemState?.isSleeping),
+        char.farm?.weather,
+        sNow.season
+      );
 
       // Idle Max System passive points & HP/MP regen + Survival loop (hunger, thirst, day/night, terrain hazards)
       const inSafe = this.isPlayerInSafeZone();
@@ -2079,6 +2178,22 @@ export class GameEngine {
         const spd = derived.moveSpeed * riftSpeedBoost * roadBoost;
         this.movePlayer((mx / len) * spd * dt, (my / len) * spd * dt);
         this.idleMoveSec = 0;
+        this.footstepTimer -= dt;
+        if (this.footstepTimer <= 0) {
+          this.footstepTimer = 0.36;
+          const terrain = getTerrainAt(this.layout, this.playerX, this.playerY);
+          const surface =
+            terrain === 'water' || this.currentZone === 'deep_ocean'
+              ? 'water'
+              : terrain === 'glacier' || this.currentZone === 'glacier'
+                ? 'snow'
+                : terrain === 'swamp'
+                  ? 'mud'
+                  : this.currentZone === 'hub' || roadBoost > 1 || findSettlementAt(this.layout, this.playerX, this.playerY)
+                    ? 'stone'
+                    : 'grass';
+          sfx.playFootstep(surface);
+        }
       }
 
       this.processInputBuffer(now, char);
@@ -2883,6 +2998,7 @@ export class GameEngine {
       if (now < this.nextTea) return 'Trà đang ủ. Mời bạn đợi thêm ' + Math.ceil((this.nextTea-now)/1000) + ' giây.';
       this.nextTea = now + 60000;
       store.updateCharacter(c => ({...c,survival:{...survival,thirst:Math.min(100,survival.thirst+amount)}}));
+      this.syncPersistedCooldowns(now);
       return `${this.home.tea} · Hồi ${Math.min(amount,100-survival.thirst)} điểm nước.`;
     }
     if (action === 'rest') {
@@ -2903,6 +3019,7 @@ export class GameEngine {
         hp: Math.min(stats.maxHp, c.hp + hpAdd),
         mp: Math.min(stats.maxMp, c.mp + mpAdd),
       }));
+      this.syncPersistedCooldowns(now);
       this.vfx.emitLevelUpAura(this.playerX, this.playerY);
       const p = this.nearestHuntingSpot();
       const hint = p ? this.formatHuntingHint(p) : this.formatNoHuntingSpotHint();

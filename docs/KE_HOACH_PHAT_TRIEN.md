@@ -87,7 +87,7 @@ P0 ưu tiên cho bản chơi thử. P1 hoàn thiện trải nghiệm chính. P2 
 - [ ] P0 Hiển thị tên chủ nhà và hành động khả dụng ngay khi tới gần đồ vật.
 - [ ] P0 Cho phép đi tới đồ vật bằng chạm, bàn phím và điều khiển trên màn hình.
 - [ ] P0 Giữ nguyên tọa độ cửa và hướng nhìn khi rời phòng.
-- [ ] P0 Ngăn nhận phần thưởng nghỉ hai lần khi nhấn liên tục hoặc chuyển nhà.
+- [x] P0 Ngăn nhận phần thưởng nghỉ hai lần khi nhấn liên tục hoặc chuyển nhà.
 - [ ] P0 Xử lý rõ tình huống dịch chuyển, mất kết nối hoặc nhân vật chết khi ở trong nhà.
 - [ ] P1 Sinh bố cục riêng cho nhà dân, nhà thợ rèn, quán trọ và phòng thương nhân.
 - [ ] P1 Cho đọc thư, xem bản đồ treo tường và hỏi về vật kỷ niệm.
@@ -98,10 +98,10 @@ P0 ưu tiên cho bản chơi thử. P1 hoàn thiện trải nghiệm chính. P2 
 ## 07 · Sạp hàng, chợ và kinh tế
 > Mua một món bằng hai lần bấm sát nhau rồi kiểm tra tiền, kho, số lượng hàng và nhật ký máy chủ.
 
-- [ ] P0 Tách danh mục nông sản, vải, thảo dược và bánh theo đúng biển sạp.
-- [ ] P0 Hiển thị số lượng, tổng giá và tiền còn lại trước khi mua.
-- [ ] P0 Xác nhận giao dịch trên máy chủ và xử lý yêu cầu lặp chỉ một lần.
-- [ ] P0 Kiểm tra sức chứa túi trước khi trừ tiền, kể cả khi nhận nhiều món.
+- [x] P0 Tách danh mục nông sản, vải, thảo dược và bánh theo đúng biển sạp.
+- [x] P0 Hiển thị số lượng, tổng giá và tiền còn lại trước khi mua.
+- [x] P0 Xác nhận giao dịch trên máy chủ và xử lý yêu cầu lặp chỉ một lần.
+- [x] P0 Kiểm tra sức chứa túi trước khi trừ tiền, kể cả khi nhận nhiều món.
 - [ ] P0 Ghi lại nguồn tiền vào và ra để quan sát lạm phát theo cấp người chơi.
 - [ ] P1 Hiển thị giá trung bình gần đây và phí thực nhận khi đăng bán.
 - [ ] P1 Cho từng quầy có giờ bán, nguồn cung và lịch nhập hàng.
@@ -130,7 +130,7 @@ P0 ưu tiên cho bản chơi thử. P1 hoàn thiện trải nghiệm chính. P2 
 - [ ] P0 Thêm tùy chọn giữ hoặc nhấn để đánh thường và chọn mục tiêu.
 - [ ] P0 Hiển thị lý do kỹ năng thất bại vì thiếu năng lượng, ngoài tầm hoặc đang hồi.
 - [ ] P0 Hủy thao tác đang giữ khi mở cửa sổ, mất tiêu điểm hoặc chuyển cảnh.
-- [ ] P0 Chặn đòn đánh vô tình khi người chơi đang chọn người bán hay thú nuôi.
+- [x] P0 Chặn đòn đánh vô tình khi người chơi đang chọn người bán hay thú nuôi.
 - [ ] P1 Thêm luyện tập né theo hướng, phản công và đổi mục tiêu tại sân tập.
 - [ ] P1 Cho phép lưu cấu hình phím riêng theo thiết bị.
 - [ ] P1 Hiển thị chỉ số sát thương và thời gian hạ mục tiêu tại cọc luyện tập.
@@ -141,8 +141,8 @@ P0 ưu tiên cho bản chơi thử. P1 hoàn thiện trải nghiệm chính. P2 
 > Dọn một bãi, quay về thành rồi trở lại. Kiểm tra thời gian hồi và số lượng quái trước và sau khi đổi vùng.
 
 - [ ] P0 Giữ khoảng cách sinh quái an toàn với thành, tiền đồn và điểm hồi sinh.
-- [ ] P0 Lưu thời gian hồi bãi săn qua lần tải lại để tránh làm mới quái bằng đăng nhập.
-- [ ] P0 Kiểm tra loài tự sinh có mã duy nhất, chỉ số hợp lệ và phần thưởng đúng cấp.
+- [x] P0 Lưu thời gian hồi bãi săn qua lần tải lại để tránh làm mới quái bằng đăng nhập.
+- [x] P0 Kiểm tra loài tự sinh có mã duy nhất, chỉ số hợp lệ và phần thưởng đúng cấp.
 - [ ] P0 Phân biệt biến thể chỉ đổi màu với loài có cơ chế chơi mới trong sổ quái.
 - [ ] P1 Tạo tổ, nơi uống nước, đường tuần tra và phạm vi quay về cho mỗi đàn.
 - [ ] P1 Thêm dấu chân, tiếng kêu và tổ bỏ trống để người chơi lần theo con mồi.
@@ -225,7 +225,7 @@ P0 ưu tiên cho bản chơi thử. P1 hoàn thiện trải nghiệm chính. P2 
 > Chụp màn hình máy tính, điện thoại ngang và điện thoại dọc trong một trận đông người. Không để nút che hướng chạy hay cảnh báo.
 
 - [ ] P0 Giữ HP, MP, trạng thái nguy hiểm và kỹ năng hồi ở vị trí cố định.
-- [ ] P0 Chỉ hiện một lời nhắc tương tác chính và cho đổi mục tiêu khi nhiều đối tượng gần nhau.
+- [x] P0 Chỉ hiện một lời nhắc tương tác chính và cho đổi mục tiêu khi nhiều đối tượng gần nhau.
 - [ ] P0 Thêm tùy chọn thu gọn nhiệm vụ, trò chuyện và thông báo.
 - [ ] P0 Gom thông báo trùng và giới hạn số dòng nổi trên nhân vật.
 - [ ] P0 Ưu tiên nhãn mục tiêu đang chọn khi nhiều tên chồng lên nhau.
@@ -253,13 +253,13 @@ P0 ưu tiên cho bản chơi thử. P1 hoàn thiện trải nghiệm chính. P2 
 > Chơi với âm nhạc tắt rồi với toàn bộ âm thanh tắt. Mọi thông tin quan trọng vẫn cần được truyền đạt.
 
 - [ ] P0 Tách âm lượng tổng, nhạc, môi trường, kỹ năng, giao diện và hội thoại.
-- [ ] P0 Giới hạn số âm thanh cùng loại phát đồng thời trong trận đông.
+- [x] P0 Giới hạn số âm thanh cùng loại phát đồng thời trong trận đông.
 - [ ] P0 Giảm âm lượng hoặc tạm dừng khi chuyển khỏi cửa sổ game theo cài đặt.
-- [ ] P1 Đổi tiếng bước chân theo nền gỗ, đá, đất, nước và tuyết.
+- [x] P1 Đổi tiếng bước chân theo nền gỗ, đá, đất, nước và tuyết.
 - [ ] P1 Đồng bộ tiếng vó ngựa, bánh xe và tiếng phanh với chuyển động xe.
 - [ ] P1 Đặt âm thanh chợ, lò rèn, suối và bếp theo khoảng cách.
 - [ ] P1 Giảm âm thanh ngoài phố khi vào nhà và phục hồi khi ra cửa.
-- [ ] P1 Chuyển lớp nhạc theo ngày đêm, nguy hiểm và nhịp giao chiến.
+- [x] P1 Chuyển lớp nhạc theo ngày đêm, nguy hiểm và nhịp giao chiến.
 - [ ] P2 Thêm nhạc chủ đề riêng cho từng giới và biến tấu khi có sự kiện.
 - [ ] P2 Thêm phụ đề định hướng cho tiếng gọi, dấu hiệu trùm và đoàn xe tới gần.
 
@@ -294,8 +294,8 @@ P0 ưu tiên cho bản chơi thử. P1 hoàn thiện trải nghiệm chính. P2 
 ## 21 · Dữ liệu, độ ổn định và công cụ phát triển
 > Dùng bản sao dữ liệu thử nghiệm để nâng phiên bản, khôi phục và so sánh trạng thái nhân vật trước sau.
 
-- [ ] P0 Đặt phiên bản cho dữ liệu lưu và kiểm thử chuyển đổi từ các bản cũ.
-- [ ] P0 Kiểm tra số lượng vật phẩm, tiền và chỉ số không âm sau mọi giao dịch.
+- [x] P0 Đặt phiên bản cho dữ liệu lưu và kiểm thử chuyển đổi từ các bản cũ.
+- [x] P0 Kiểm tra số lượng vật phẩm, tiền và chỉ số không âm sau mọi giao dịch.
 - [ ] P0 Tách tài khoản quản trị thử nghiệm khỏi bản công khai.
 - [ ] P0 Kiểm tra quyền thao tác quản trị trên máy chủ cho từng chức năng.
 - [ ] P0 Tự động sao lưu và định kỳ diễn tập khôi phục một nhân vật.
@@ -308,7 +308,7 @@ P0 ưu tiên cho bản chơi thử. P1 hoàn thiện trải nghiệm chính. P2 
 ## 22 · Kiểm thử, phát hành và vận hành
 > Thực hiện một lần phát hành thử từ bản sạch đến khi có người đăng nhập, mua đồ, ra khỏi game và tải lại thành công.
 
-- [ ] P0 Chạy kiểm tra kiểu dữ liệu, kiểm thử tự động và bản dựng trước mỗi đợt phát hành.
+- [x] P0 Chạy kiểm tra kiểu dữ liệu, kiểm thử tự động và bản dựng trước mỗi đợt phát hành.
 - [ ] P0 Tạo bài kiểm thử toàn tuyến đăng ký, tạo nhân vật, vào thành, đi săn, lưu và tải lại.
 - [ ] P0 Chụp ảnh tham chiếu cố định cho phố chợ, nội thất, bản đồ và trận đánh.
 - [ ] P0 Chuẩn bị cách quay lại phiên bản trước khi phát hiện lỗi nghiêm trọng.

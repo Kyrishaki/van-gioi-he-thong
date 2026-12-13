@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   Award,
   BookOpen,
+  Coins,
+  Compass,
   LogOut,
   Plus,
   RefreshCw,
@@ -16,9 +19,11 @@ import {
 import type { CharacterSummary } from '../../../shared/types';
 import { SYSTEM_MAP } from '../../../shared/systems';
 import { RACES } from '../../../shared/races';
+import { getCharacterRank } from '../../../shared/ranks';
 import { getRealmName } from '../../../shared/stats';
 import { api } from '../api/http';
 import { useGameStore } from '../store/useGameStore';
+import { RankBadge } from './RankBadge';
 
 interface Props {
   onCreateNew: () => void;
@@ -82,21 +87,21 @@ export const CharacterSelect: React.FC<Props> = ({ onCreateNew }) => {
     <div className="lg-backdrop h-screen w-full overflow-y-auto px-6 py-8 pb-16">
       <div className="mx-auto max-w-5xl">
         {/* Top Account Bar */}
-        <div className="sys-panel mb-8 flex flex-wrap items-center justify-between gap-3 rounded-[12px] px-4 py-3 text-xs">
+        <div className="sys-panel grimoire-frame mb-8 flex flex-wrap items-center justify-between gap-4 rounded-[12px] px-4 py-3 text-xs">
           <div className="flex flex-wrap items-center gap-4">
-            <span className="inline-flex items-center gap-2 text-[#aaa398]">
-              <User className="h-4 w-4 stroke-[1.5] text-[#8a847a]" />
+            <span className="inline-flex items-center gap-2 text-[#b8b0a3]">
+              <User className="h-4 w-4 stroke-[1.5] text-[#8a8275]" aria-hidden="true" />
               <span>Tài khoản</span>
               <span className="font-medium text-[#efe9de]">{authUser?.username}</span>
             </span>
             {authUser?.role === 'admin' && (
-              <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#d4a853]/35 bg-[#d4a853]/10 px-2 py-0.5 text-[11px] font-medium text-[#d4a853]">
-                <Shield className="h-3.5 w-3.5 stroke-[1.5]" />
+              <span className="inline-flex h-6 items-center gap-1 rounded-[4px] border border-[#d4a853]/35 bg-[#d4a853]/12 px-2 text-[11px] font-medium text-[#d4a853]">
+                <Shield className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
                 <span>Admin</span>
               </span>
             )}
             <span
-              className={`font-mono-num rounded-[4px] border px-2 py-0.5 text-[11px] font-medium ${
+              className={`font-mono-num inline-flex h-6 items-center rounded-[4px] border px-2 text-[11px] font-medium tabular-nums ${
                 atLimit
                   ? 'border-[#e5484d]/35 bg-[#e5484d]/10 text-[#f2a3a6]'
                   : 'border-[#4cc38a]/35 bg-[#4cc38a]/10 text-[#7ed9ae]'
@@ -109,61 +114,80 @@ export const CharacterSelect: React.FC<Props> = ({ onCreateNew }) => {
           <button
             type="button"
             onClick={logoutAccount}
-            className="lg-btn-ghost inline-flex items-center gap-2 rounded-[8px] px-3 py-1.5 text-xs font-medium text-[#aaa398] hover:text-[#efe9de] cursor-pointer"
+            className="lg-btn-ghost inline-flex h-8 items-center gap-2 rounded-[8px] px-3 text-xs font-medium text-[#b8b0a3] hover:text-[#efe9de] cursor-pointer"
           >
-            <LogOut className="h-4 w-4 stroke-[1.5] text-[#8a847a]" />
+            <LogOut className="h-4 w-4 stroke-[1.5] text-[#8a8275]" aria-hidden="true" />
             <span>Đăng xuất</span>
           </button>
         </div>
 
         {/* Page Title & Actions */}
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[rgba(239,233,222,0.08)] pb-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-3xl font-medium tracking-tight text-[#efe9de]">
+            <h1 className="font-fantasy text-[36px] leading-[1.15] font-semibold tracking-tight text-[#efe9de]">
               Chọn nhân vật
             </h1>
-            <p className="mt-1.5 text-sm text-[#aaa398]">
+            <p className="mt-2 text-sm text-[#b8b0a3]">
               Thế giới mở sinh tồn, thuần thục kỹ năng và chế độ một mạng sống
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <button
+              type="button"
               onClick={loadList}
-              className="lg-btn-ghost inline-flex items-center gap-2 rounded-[8px] px-4 py-2 text-xs font-medium cursor-pointer"
+              className="lg-btn-ghost inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-xs font-medium cursor-pointer"
             >
-              <RefreshCw className={`h-4 w-4 stroke-[1.5] text-[#8a847a] ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-4 w-4 stroke-[1.5] text-[#8a8275] ${loading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
               <span>Làm mới</span>
             </button>
             <button
+              type="button"
               disabled={atLimit}
               onClick={onCreateNew}
-              className="lg-btn-primary inline-flex items-center gap-2 rounded-[8px] px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
+              className="lg-btn-primary inline-flex h-9 items-center gap-2 rounded-[8px] px-4 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
-              <Plus className="h-4 w-4 stroke-[1.5]" />
-              <span>{atLimit ? `Đã đủ ${maxSlots}/${maxSlots} ô` : 'Tạo nhân vật mới'}</span>
+              <Plus className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+              <span className="tabular-nums">
+                {atLimit ? `Đã đủ ${maxSlots}/${maxSlots} ô` : 'Tạo nhân vật mới'}
+              </span>
             </button>
           </div>
         </div>
 
+        <div className="grimoire-divider my-6" aria-hidden="true" />
+
         {error && (
-          <div className="mb-6 rounded-[12px] border border-[#e5484d]/35 bg-[#e5484d]/10 p-4 text-sm text-[#f2a3a6]">
-            {error}
+          <div
+            role="alert"
+            className="mb-6 flex items-center gap-2 rounded-[12px] border border-[#e5484d]/35 bg-[#e5484d]/10 p-4 text-sm text-[#f2a3a6]"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0 stroke-[1.5]" aria-hidden="true" />
+            <span>{error}</span>
           </div>
         )}
 
         {!loading && list.length === 0 ? (
-          <div className="lg-card rounded-[16px] p-12 text-center space-y-2">
-            <div className="text-base font-medium text-[#efe9de]">Tài khoản chưa có nhân vật</div>
-            <p className="text-sm text-[#aaa398]">
-              Nhấn Tạo nhân vật mới để xác định xuất thân, tung 80 đồng xu thuộc tính và thức tỉnh Hệ Thống
+          <div className="lg-card grimoire-frame rounded-[16px] p-12 text-center space-y-2">
+            <div className="font-fantasy text-2xl font-semibold text-[#efe9de]">
+              Tài khoản chưa có nhân vật
+            </div>
+            <p className="text-sm text-[#b8b0a3]">
+              Nhấn Tạo nhân vật mới để xác định xuất thân, tung{' '}
+              <span className="font-mono-num tabular-nums text-[#efe9de]">80</span> đồng xu thuộc tính và thức tỉnh Hệ Thống
             </p>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {list.map((c) => {
               const sys = SYSTEM_MAP[c.systemId];
+              const race = c.raceId ? RACES[c.raceId] : undefined;
+              const charRank = getCharacterRank(c.powerScore, c.level);
               const isConfirming = confirmDeleteId === c.id;
+
               return (
                 <div
                   key={c.id}
@@ -172,71 +196,104 @@ export const CharacterSelect: React.FC<Props> = ({ onCreateNew }) => {
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="text-base font-medium text-[#efe9de] truncate">{c.name}</h3>
-                        <p className="mt-0.5 font-mono-num text-xs text-[#aaa398]">
+                        <div className="flex items-center gap-2">
+                          <RankBadge rank={charRank} size="xs" />
+                          <h3 className="text-base font-medium text-[#efe9de] truncate">
+                            {c.name}
+                          </h3>
+                        </div>
+                        <p className="mt-1 font-mono-num text-xs text-[#b8b0a3] tabular-nums">
                           Cấp {c.level} · {getRealmName(c.level)}
                           {c.age ? ` · ${c.gender === 'female' ? 'Nữ' : 'Nam'}, ${c.age} tuổi` : ''}
                         </p>
                       </div>
-                      <span className="font-mono-num shrink-0 rounded-[4px] border border-[#d4a853]/30 bg-[#d4a853]/10 px-2 py-0.5 text-xs font-medium text-[#d4a853]">
+                      <span className="font-mono-num inline-flex h-6 shrink-0 items-center rounded-[4px] border border-[#d4a853]/30 bg-[#d4a853]/10 px-2 text-xs font-medium text-[#d4a853] tabular-nums">
                         LC {c.powerScore.toLocaleString()}
                       </span>
                     </div>
 
-                    <div className="mt-3 space-y-1.5 text-xs text-[#aaa398]">
+                    <div className="mt-4 space-y-2 text-xs text-[#b8b0a3]">
                       {c.activeTitleName && (
                         <div className="flex items-center gap-2 text-[#d4a853]">
-                          <Award className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+                          <Award className="h-4 w-4 shrink-0 stroke-[1.5]" aria-hidden="true" />
                           <span className="truncate">{c.activeTitleName}</span>
                         </div>
                       )}
                       {c.backgroundTitle && (
                         <div className="flex items-center gap-2">
-                          <ScrollText className="h-3.5 w-3.5 shrink-0 stroke-[1.5] text-[#8a847a]" />
+                          <ScrollText
+                            className="h-4 w-4 shrink-0 stroke-[1.5] text-[#8a8275]"
+                            aria-hidden="true"
+                          />
                           <span className="truncate">{c.backgroundTitle}</span>
                         </div>
                       )}
-                      {c.raceId && RACES[c.raceId] && (
+                      {race && (
                         <div className="flex items-center gap-2">
-                          <User className="h-3.5 w-3.5 shrink-0 stroke-[1.5] text-[#8a847a]" />
-                          <span className="truncate font-medium" style={{ color: RACES[c.raceId].color }}>
-                            {RACES[c.raceId].name}
-                          </span>
+                          <User
+                            className="h-4 w-4 shrink-0 stroke-[1.5] text-[#8a8275]"
+                            aria-hidden="true"
+                          />
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: race.color }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate font-medium text-[#efe9de]">{race.name}</span>
                         </div>
                       )}
                       {c.originName && (
                         <div className="flex items-center gap-2">
-                          <BookOpen className="h-3.5 w-3.5 shrink-0 stroke-[1.5] text-[#8a847a]" />
+                          <BookOpen
+                            className="h-4 w-4 shrink-0 stroke-[1.5] text-[#8a8275]"
+                            aria-hidden="true"
+                          />
                           <span className="truncate">{c.title ?? c.originName}</span>
                         </div>
                       )}
                     </div>
 
-                    <div className="mt-4 rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#262421] px-3 py-2 text-xs">
-                      <div className="font-medium truncate" style={{ color: sys?.color ?? '#efe9de' }}>
+                    <div className="mt-4 flex items-center gap-2 rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#25211c] px-3 py-2 text-xs">
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: sys?.color ?? '#d4a853' }}
+                        aria-hidden="true"
+                      />
+                      <span className="font-medium text-[#efe9de] truncate">
                         {sys?.name ?? c.systemId}
-                      </div>
+                      </span>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between text-xs text-[#aaa398] font-mono-num">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Trophy className="h-3.5 w-3.5 stroke-[1.5] text-[#8a847a]" />
+                    <div className="mt-3 flex items-center justify-between text-xs text-[#b8b0a3] font-mono-num tabular-nums">
+                      <span className="inline-flex items-center gap-2">
+                        <Trophy
+                          className="h-4 w-4 shrink-0 stroke-[1.5] text-[#8a8275]"
+                          aria-hidden="true"
+                        />
                         <span>
                           Elo {c.pvpRating} ({c.pvpWins}T/{c.pvpLosses}B)
                         </span>
                       </span>
-                      <span className="font-medium text-[#d4a853]">{c.gold.toLocaleString()} LT</span>
+                      <span className="inline-flex items-center gap-1 font-medium text-[#d4a853]">
+                        <Coins className="h-4 w-4 shrink-0 stroke-[1.5]" aria-hidden="true" />
+                        <span>{c.gold.toLocaleString()} LT</span>
+                      </span>
                     </div>
 
                     {c.adventurerRank && (
-                      <div className="mt-2 text-xs text-[#4cc38a]">
-                        Mạo hiểm giả hạng {c.adventurerRank}
+                      <div className="mt-2 flex items-center gap-2 text-xs text-[#b8b0a3]">
+                        <Compass
+                          className="h-4 w-4 shrink-0 stroke-[1.5] text-[#4cc38a]"
+                          aria-hidden="true"
+                        />
+                        <span>Mạo hiểm giả</span>
+                        <RankBadge rank={c.adventurerRank} size="xs" />
                       </div>
                     )}
 
                     {c.isDead && (
                       <div className="mt-3 flex items-center gap-2 rounded-[8px] border border-[#e5484d]/40 bg-[#e5484d]/10 px-3 py-2 text-xs font-medium text-[#f2a3a6]">
-                        <Skull className="h-4 w-4 shrink-0 stroke-[1.5]" />
+                        <Skull className="h-4 w-4 shrink-0 stroke-[1.5]" aria-hidden="true" />
                         <span className="truncate">Đã tử vong: {c.deathCause || 'Tử trận'}</span>
                       </div>
                     )}
@@ -245,48 +302,53 @@ export const CharacterSelect: React.FC<Props> = ({ onCreateNew }) => {
                   <div className="mt-5 flex flex-col gap-2">
                     {c.isDead && authUser?.role === 'admin' ? (
                       <button
+                        type="button"
                         onClick={async () => {
                           await api.adminReviveCharacter(c.id);
                           await loadList();
                         }}
-                        className="lg-btn-ghost inline-flex w-full items-center justify-center gap-2 rounded-[8px] py-2 text-xs font-medium text-[#d4a853] cursor-pointer"
+                        className="lg-btn-ghost inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] px-4 text-xs font-medium text-[#d4a853] cursor-pointer"
                       >
-                        <Shield className="h-4 w-4 stroke-[1.5]" />
+                        <Shield className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
                         <span>Admin hồi sinh</span>
                       </button>
                     ) : (
                       <button
+                        type="button"
                         disabled={Boolean(c.isDead)}
                         onClick={() => handleEnter(c.id)}
-                        className="lg-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[8px] py-2 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        className="lg-btn-primary inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] px-4 text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                       >
                         <span>{c.isDead ? 'Đã tử vong vĩnh viễn' : 'Vào game'}</span>
-                        {!c.isDead && <ArrowRight className="h-4 w-4 stroke-[1.5]" />}
+                        {!c.isDead && <ArrowRight className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />}
                       </button>
                     )}
 
                     {isConfirming ? (
                       <div className="flex gap-2 text-xs">
                         <button
+                          type="button"
                           disabled={deletingId === c.id}
                           onClick={() => handleDelete(c.id)}
-                          className="flex-1 rounded-[8px] bg-[#e5484d] py-1.5 font-medium text-[#12110f] cursor-pointer disabled:opacity-50"
+                          className="h-8 flex-1 rounded-[8px] bg-[#e5484d] px-3 font-medium text-[#12100e] cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#d4a853] focus-visible:outline-offset-2"
                         >
                           {deletingId === c.id ? 'Đang xóa' : 'Xác nhận xóa'}
                         </button>
                         <button
+                          type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="lg-btn-ghost rounded-[8px] px-3 py-1.5 text-xs text-[#aaa398] cursor-pointer"
+                          className="lg-btn-ghost h-8 rounded-[8px] px-3 text-xs text-[#b8b0a3] hover:text-[#efe9de] cursor-pointer"
                         >
                           Hủy
                         </button>
                       </div>
                     ) : (
                       <button
+                        type="button"
                         onClick={() => setConfirmDeleteId(c.id)}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-[rgba(239,233,222,0.08)] py-1.5 text-xs font-medium text-[#8a847a] hover:border-[#e5484d]/35 hover:text-[#f2a3a6] transition-colors cursor-pointer"
+                        className="inline-flex h-8 w-full items-center justify-center gap-2 rounded-[8px] border border-[rgba(239,233,222,0.08)] px-3 text-xs font-medium text-[#8a8275] hover:border-[#e5484d]/35 hover:text-[#f2a3a6] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d4a853] focus-visible:outline-offset-2"
                       >
-                        <Trash2 className="h-3.5 w-3.5 stroke-[1.5]" />
+                        <Trash2 className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
                         <span>Xóa nhân vật</span>
                       </button>
                     )}

@@ -1,6 +1,14 @@
-import { MoonGate } from './MoonGate';
 import React, { useState } from 'react';
-import { KeyRound, LogIn, Shield, ShieldCheck, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  BookOpen,
+  KeyRound,
+  LogIn,
+  Shield,
+  ShieldCheck,
+  UserPlus,
+} from 'lucide-react';
+import { MoonGate } from './MoonGate';
 import { api, setStoredAuthToken } from '../api/http';
 import { useGameStore } from '../store/useGameStore';
 import { sfx } from '../audio/sfx';
@@ -42,107 +50,146 @@ export const AuthScreen: React.FC = () => {
   return (
     <div className="realm-login">
       <MoonGate />
-      <div className="sys-panel sys-unfold w-full max-w-md rounded-[16px] p-6 sm:p-8">
-        <div className="mb-6">
-          <h1 className="font-display text-2xl font-medium tracking-tight text-[#efe9de]">
+      <div className="sys-panel grimoire-frame sys-unfold w-full max-w-[420px] rounded-[16px] p-6 sm:p-8">
+        <div>
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-[#d4a853]">
+            <BookOpen className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+            <span>Khế ước Ký chủ</span>
+          </div>
+          <h1 className="font-fantasy mt-2 text-[32px] leading-[1.15] font-semibold tracking-tight text-[#efe9de]">
             Vạn Giới Hệ Thống
           </h1>
-          <p className="mt-1.5 text-sm text-[#aaa398]">
-            Lưu trữ tối đa 3 nhân vật trên mỗi tài khoản
+          <p className="mt-2 text-sm text-[#b8b0a3]">
+            Lưu trữ tối đa <span className="font-mono-num tabular-nums text-[#efe9de]">3</span> nhân vật trên mỗi tài khoản
           </p>
         </div>
 
-        <div className="lg-segmented mb-5 grid grid-cols-2 gap-1 rounded-[10px] p-1">
+        <div className="grimoire-divider my-6" aria-hidden="true" />
+
+        <div
+          role="tablist"
+          aria-label="Chế độ xác thực"
+          className="lg-segmented mb-5 grid grid-cols-2 gap-1 rounded-[8px] p-1"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
             onClick={() => {
               setMode('login');
               setError(null);
             }}
-            className={`inline-flex items-center justify-center gap-2 rounded-[8px] py-2 text-sm font-medium transition-colors cursor-pointer ${
-              mode === 'login' ? 'lg-btn-primary' : 'text-[#aaa398] hover:text-[#efe9de]'
+            className={`inline-flex h-9 items-center justify-center gap-2 rounded-[6px] px-3 text-sm font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d4a853] focus-visible:outline-offset-2 ${
+              mode === 'login'
+                ? 'lg-btn-primary'
+                : 'text-[#b8b0a3] hover:text-[#efe9de]'
             }`}
           >
-            <LogIn className="h-4 w-4 stroke-[1.5]" />
+            <LogIn className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
             <span>Đăng nhập</span>
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
             onClick={() => {
               setMode('register');
               setError(null);
             }}
-            className={`inline-flex items-center justify-center gap-2 rounded-[8px] py-2 text-sm font-medium transition-colors cursor-pointer ${
-              mode === 'register' ? 'lg-btn-primary' : 'text-[#aaa398] hover:text-[#efe9de]'
+            className={`inline-flex h-9 items-center justify-center gap-2 rounded-[6px] px-3 text-sm font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d4a853] focus-visible:outline-offset-2 ${
+              mode === 'register'
+                ? 'lg-btn-primary'
+                : 'text-[#b8b0a3] hover:text-[#efe9de]'
             }`}
           >
-            <UserPlus className="h-4 w-4 stroke-[1.5]" />
+            <UserPlus className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
             <span>Đăng ký</span>
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-sm">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-[#aaa398]">
+            <label
+              htmlFor="auth-username"
+              className="mb-2 block text-xs font-medium text-[#b8b0a3]"
+            >
               Tên tài khoản (3–20 ký tự)
             </label>
             <input
+              id="auth-username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               maxLength={20}
               required
+              autoComplete="username"
               placeholder="Tên tài khoản"
-              className="lg-input w-full rounded-[8px] px-3.5 py-2.5 text-sm"
+              className="lg-input h-10 w-full rounded-[8px] px-3 text-sm"
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-[#aaa398]">
+            <label
+              htmlFor="auth-password"
+              className="mb-2 block text-xs font-medium text-[#b8b0a3]"
+            >
               Mật khẩu (tối thiểu 4 ký tự)
             </label>
             <input
+              id="auth-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               placeholder="Mật khẩu"
-              className="lg-input w-full rounded-[8px] px-3.5 py-2.5 text-sm"
+              className="lg-input h-10 w-full rounded-[8px] px-3 text-sm"
             />
           </div>
 
           {mode === 'register' && (
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#aaa398]">
+              <label
+                htmlFor="auth-confirm-password"
+                className="mb-2 block text-xs font-medium text-[#b8b0a3]"
+              >
                 Xác nhận mật khẩu
               </label>
               <input
+                id="auth-confirm-password"
                 type="password"
                 value={confirmPw}
                 onChange={(e) => setConfirmPw(e.target.value)}
                 required
+                autoComplete="new-password"
                 placeholder="Nhập lại mật khẩu"
-                className="lg-input w-full rounded-[8px] px-3.5 py-2.5 text-sm"
+                className="lg-input h-10 w-full rounded-[8px] px-3 text-sm"
               />
             </div>
           )}
 
           {error && (
-            <div className="rounded-[8px] border border-[#e5484d]/35 bg-[#e5484d]/10 px-3.5 py-2.5 text-xs font-medium text-[#f2a3a6]">
-              {error}
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-[8px] border border-[#e5484d]/40 bg-[#e5484d]/10 px-3 py-2 text-xs font-medium text-[#f2a3a6]"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 stroke-[1.5]" aria-hidden="true" />
+              <span>{error}</span>
             </div>
           )}
 
           <button
             type="submit"
             disabled={busy}
-            className="lg-btn-primary mt-2 inline-flex w-full items-center justify-center gap-2 rounded-[8px] py-2.5 text-sm font-medium cursor-pointer disabled:opacity-50"
+            className="lg-btn-primary mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] px-4 text-sm font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {mode === 'login' ? (
-              <KeyRound className="h-4 w-4 stroke-[1.5]" />
+              <KeyRound className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
             ) : (
-              <ShieldCheck className="h-4 w-4 stroke-[1.5]" />
+              <ShieldCheck className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
             )}
-            <span>{busy ? 'Đang xác thực' : mode === 'login' ? 'Vào hệ thống' : 'Tạo tài khoản'}</span>
+            <span>
+              {busy ? 'Đang xác thực' : mode === 'login' ? 'Vào hệ thống' : 'Tạo tài khoản'}
+            </span>
           </button>
 
           {mode === 'login' && (
@@ -153,9 +200,9 @@ export const AuthScreen: React.FC = () => {
                 setPassword('admin123');
                 setError(null);
               }}
-              className="lg-btn-ghost mt-1 inline-flex w-full items-center justify-center gap-2 rounded-[8px] py-2 text-xs font-medium text-[#aaa398] cursor-pointer"
+              className="lg-btn-ghost inline-flex h-9 w-full items-center justify-center gap-2 rounded-[8px] px-4 text-xs font-medium text-[#b8b0a3] hover:text-[#efe9de] cursor-pointer"
             >
-              <Shield className="h-4 w-4 stroke-[1.5] text-[#8a847a]" />
+              <Shield className="h-4 w-4 stroke-[1.5] text-[#8a8275]" aria-hidden="true" />
               <span>Điền tài khoản Admin thử nghiệm</span>
             </button>
           )}

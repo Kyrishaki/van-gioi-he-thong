@@ -1,6 +1,7 @@
 import type { CharacterStats, SkillDef } from './types';
+import { EXPANDED_SKILLS } from './skillsExpanded';
 
-export const SKILLS: SkillDef[] = [
+const BASE_SKILLS: SkillDef[] = [
   // Kiếm / Vật Lý
   {
     id: 'pha_thien_tram',
@@ -1109,6 +1110,8 @@ export const SKILLS: SkillDef[] = [
     description: 'Phả ra làn tử khí loãng gây choáng váng nhẹ và trúng độc không đáng kể.',
   },
 ];
+
+export const SKILLS: SkillDef[] = [...BASE_SKILLS, ...EXPANDED_SKILLS];
 
 export const SKILL_MAP: Record<string, SkillDef> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
 

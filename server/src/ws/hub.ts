@@ -23,6 +23,24 @@ export interface HubHandle {
   close: () => void;
 }
 
+export const PRESENCE_ZONE_FILTER_THRESHOLD = 30;
+
+function toOnlinePresence(c: ActiveClient): OnlinePlayerPresence {
+  return {
+    charId: c.charId,
+    name: c.name,
+    level: c.level,
+    systemId: c.systemId,
+    powerScore: c.powerScore,
+    zone: c.zone as OnlinePlayerPresence['zone'],
+    x: c.x,
+    y: c.y,
+    cloakColor: c.cloakColor,
+    inPvp: Boolean(c.roomId),
+    unlockedProfessions: c.unlockedProfessions,
+  };
+}
+
 export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHandle {
   const wss = new WebSocketServer({ server, path: '/ws' });
   const clientsByWs = new Map<WebSocket, ActiveClient>();
@@ -45,20 +63,38 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
   }
 
   function broadcastPresence(): void {
-    const players: OnlinePlayerPresence[] = Array.from(clientsByCharId.values()).map((c) => ({
-      charId: c.charId,
-      name: c.name,
-      level: c.level,
-      systemId: c.systemId,
-      powerScore: c.powerScore,
-      zone: c.zone as OnlinePlayerPresence['zone'],
-      x: c.x,
-      y: c.y,
-      cloakColor: c.cloakColor,
-      inPvp: Boolean(c.roomId),
-      unlockedProfessions: c.unlockedProfessions,
-    }));
-    broadcastAll({ type: 'hub:players', players });
+    const totalOnline = clientsByCharId.size;
+    if (totalOnline === 0) return;
+
+    if (totalOnline <= PRESENCE_ZONE_FILTER_THRESHOLD) {
+      const players: OnlinePlayerPresence[] = [];
+      for (const c of clientsByCharId.values()) {
+        players.push(toOnlinePresence(c));
+      }
+      broadcastAll({ type: 'hub:players', players });
+      return;
+    }
+
+    // Filter presence by zone when server is crowded (> 30 players) to reduce WS bandwidth
+    const byZone = new Map<string, { clients: ActiveClient[]; players: OnlinePlayerPresence[] }>();
+    for (const c of clientsByCharId.values()) {
+      let bucket = byZone.get(c.zone);
+      if (!bucket) {
+        bucket = { clients: [], players: [] };
+        byZone.set(c.zone, bucket);
+      }
+      bucket.clients.push(c);
+      bucket.players.push(toOnlinePresence(c));
+    }
+
+    for (const bucket of byZone.values()) {
+      const raw = JSON.stringify({ type: 'hub:players', players: bucket.players } satisfies WsServerMsg);
+      for (const c of bucket.clients) {
+        if (c.ws.readyState === WebSocket.OPEN) {
+          c.ws.send(raw);
+        }
+      }
+    }
   }
 
   const pvpRooms = new PvpRoomManager(db, send);

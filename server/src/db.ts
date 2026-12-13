@@ -51,16 +51,69 @@ export function buildSkillMasteryMap(unlockedSkills: string[], existing?: Record
   return map;
 }
 
-export function hydrateCharacterState(raw: CharacterState): CharacterState {
-  const allocatedStats = raw.allocatedStats ?? createEmptyStats(0);
-  const permBonusStats = raw.permBonusStats ?? createEmptyStats(0);
-  const unlockedSkills = raw.unlockedSkills ?? [];
+function safeFiniteNumber(val: unknown, fallback: number): number {
+  return typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+}
+
+function safeFiniteInt(val: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(val)));
+}
+
+function normalizeStatsBlock(raw: Partial<CharacterStats> | undefined, minVal: number, defaultVal: number): CharacterStats {
+  const out = createEmptyStats(defaultVal);
+  if (!raw || typeof raw !== 'object') return out;
+  for (const k of STAT_KEYS) {
+    out[k] = safeFiniteInt(raw[k], defaultVal, minVal, 999_999);
+  }
+  return out;
+}
+
+export function normalizeHomeCooldowns(
+  raw?: CharacterState['homeCooldowns']
+): CharacterState['homeCooldowns'] | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const normalized: NonNullable<CharacterState['homeCooldowns']> = {};
+  if (typeof raw.nextTeaAt === 'number' && Number.isFinite(raw.nextTeaAt) && raw.nextTeaAt >= 0) {
+    normalized.nextTeaAt = Math.floor(raw.nextTeaAt);
+  }
+  if (typeof raw.nextRestAt === 'number' && Number.isFinite(raw.nextRestAt) && raw.nextRestAt >= 0) {
+    normalized.nextRestAt = Math.floor(raw.nextRestAt);
+  }
+  if (raw.huntingCooldowns && typeof raw.huntingCooldowns === 'object' && !Array.isArray(raw.huntingCooldowns)) {
+    const cleanCooldowns: Record<string, number> = {};
+    let count = 0;
+    for (const [key, expiry] of Object.entries(raw.huntingCooldowns)) {
+      if (count >= 500) break;
+      if (typeof key !== 'string') continue;
+      const trimmedKey = key.trim();
+      if (!trimmedKey || trimmedKey.length > 128) continue;
+      if (typeof expiry === 'number' && Number.isFinite(expiry) && expiry >= 0) {
+        cleanCooldowns[trimmedKey] = Math.floor(expiry);
+        count++;
+      }
+    }
+    normalized.huntingCooldowns = cleanCooldowns;
+  }
+  return normalized;
+}
+
+export function normalizeCharacter(raw: CharacterState): CharacterState {
+  const baseStats = normalizeStatsBlock(raw.baseStats, 1, 10);
+  const allocatedStats = normalizeStatsBlock(raw.allocatedStats, 0, 0);
+  const permBonusStats = normalizeStatsBlock(raw.permBonusStats, 0, 0);
+  const unlockedSkills = Array.isArray(raw.unlockedSkills)
+    ? raw.unlockedSkills.filter((s): s is string => typeof s === 'string' && s.length > 0)
+    : [];
   const skillMastery = buildSkillMasteryMap(unlockedSkills, raw.skillMastery);
+  const clampedLevel = safeFiniteInt(raw.level, 1, 1, MAX_LEVEL);
   const allocatedSum = Object.values(allocatedStats).reduce((s, v) => s + (v ?? 0), 0);
   const unspentStatPoints =
-    typeof raw.unspentStatPoints === 'number'
-      ? raw.unspentStatPoints
-      : Math.max(0, 5 + (raw.level - 1) * 5 - allocatedSum);
+    typeof raw.unspentStatPoints === 'number' && Number.isFinite(raw.unspentStatPoints)
+      ? Math.max(0, Math.floor(raw.unspentStatPoints))
+      : Math.max(0, 5 + (clampedLevel - 1) * 5 - allocatedSum);
 
   const equipment = { ...(raw.equipment ?? {}) };
   for (const [slot, item] of Object.entries(equipment)) {
@@ -72,11 +125,19 @@ export function hydrateCharacterState(raw: CharacterState): CharacterState {
     }
   }
 
-  const inventory = (raw.inventory ?? []).map((it) =>
-    it.rank ? it : { ...it, rank: it.effect?.chestRank ?? toRankTier(it.rarity) }
-  );
+  const inventory = (Array.isArray(raw.inventory) ? raw.inventory : [])
+    .filter((it) => it && typeof it === 'object' && typeof it.templateId === 'string')
+    .map((it) => {
+      const safeQty = safeFiniteInt(it.quantity, 1, 0, 999_999);
+      if (safeQty <= 0) return null;
+      const hydrated = it.rank ? it : { ...it, rank: it.effect?.chestRank ?? toRankTier(it.rarity) };
+      return hydrated.quantity === safeQty ? hydrated : { ...hydrated, quantity: safeQty };
+    })
+    .filter((it): it is NonNullable<typeof it> => it !== null);
 
-  const pets = (raw.pets ?? []).map((p) => (p.rank ? p : { ...p, rank: toRankTier(p.rarity) }));
+  const pets = (Array.isArray(raw.pets) ? raw.pets : [])
+    .filter((p) => p && typeof p === 'object')
+    .map((p) => (p.rank ? p : { ...p, rank: toRankTier(p.rarity) }));
   const currentZone = raw.currentZone && ZONES[raw.currentZone] ? raw.currentZone : 'open_world';
   const fishing = raw.fishing ?? {
     rodRank: 'F',
@@ -104,25 +165,48 @@ export function hydrateCharacterState(raw: CharacterState): CharacterState {
   const raceId: RaceId = raw.raceId && RACES[raw.raceId] ? raw.raceId : 'human';
   const skillTreeNodes = Array.isArray(raw.skillTreeNodes) ? raw.skillTreeNodes : [];
   const skillPoints =
-    typeof raw.skillPoints === 'number'
-      ? raw.skillPoints
-      : Math.max(0, 2 + (raw.level ?? 1) - skillTreeNodes.length);
+    typeof raw.skillPoints === 'number' && Number.isFinite(raw.skillPoints)
+      ? Math.max(0, Math.floor(raw.skillPoints))
+      : Math.max(0, 2 + clampedLevel - skillTreeNodes.length);
 
-  const clampedLevel = Math.max(1, Math.min(MAX_LEVEL, Math.floor(raw.level ?? 1)));
   const fixedExpToNext =
-    Number.isFinite(raw.expToNext) && raw.expToNext > 0
-      ? raw.expToNext
+    typeof raw.expToNext === 'number' && Number.isFinite(raw.expToNext) && raw.expToNext > 0
+      ? Math.floor(raw.expToNext)
       : getExpToNextForLevel(clampedLevel);
+  const safeGold = safeFiniteInt(raw.gold, 0, 0, Number.MAX_SAFE_INTEGER);
+  const safeExp = safeFiniteInt(raw.exp, 0, 0, Number.MAX_SAFE_INTEGER);
+  const safeHp = safeFiniteInt(raw.hp, 0, 0, Number.MAX_SAFE_INTEGER);
+  const safeMp = safeFiniteInt(raw.mp, 0, 0, Number.MAX_SAFE_INTEGER);
+  const safeStamina = safeFiniteInt(raw.stamina, 0, 0, Number.MAX_SAFE_INTEGER);
+  const safeRealmIndex = safeFiniteInt(raw.realmIndex, 0, 0, 100);
+  const homeCooldowns = normalizeHomeCooldowns(raw.homeCooldowns);
+  const safeVersion =
+    typeof raw.version === 'number' && Number.isFinite(raw.version) && raw.version >= 1
+      ? Math.floor(raw.version)
+      : undefined;
 
   return {
     ...raw,
     level: clampedLevel,
+    exp: safeExp,
     expToNext: fixedExpToNext,
+    realmIndex: safeRealmIndex,
+    hp: safeHp,
+    mp: safeMp,
+    stamina: safeStamina,
+    gold: safeGold,
+    baseStats,
     raceId,
     skillPoints,
     skillTreeNodes,
     isDead: Boolean(raw.isDead),
-    revivesUsed: Number(raw.revivesUsed ?? 0),
+    revivesUsed: safeFiniteInt(raw.revivesUsed, 0, 0, 999_999),
+    riftFloor: safeFiniteInt(raw.riftFloor, 1, 1, 999_999),
+    bestRiftFloor: safeFiniteInt(raw.bestRiftFloor, 0, 0, 999_999),
+    kills: safeFiniteInt(raw.kills, 0, 0, Number.MAX_SAFE_INTEGER),
+    bossKills: safeFiniteInt(raw.bossKills, 0, 0, Number.MAX_SAFE_INTEGER),
+    captures: safeFiniteInt(raw.captures, 0, 0, Number.MAX_SAFE_INTEGER),
+    powerScore: safeFiniteInt(raw.powerScore, 100, 0, Number.MAX_SAFE_INTEGER),
     adventurer: raw.adventurer ?? createInitialAdventurerState(),
     guildId: raw.guildId ?? null,
     currentZone,
@@ -143,31 +227,38 @@ export function hydrateCharacterState(raw: CharacterState): CharacterState {
     permBonusStats,
     unspentStatPoints,
     skillMastery,
+    unlockedSkills,
     dungeonClears: raw.dungeonClears ?? {},
     systemState: {
       ...raw.systemState,
-      systemVersion: raw.systemState?.systemVersion ?? 1,
-      systemPoints: raw.systemState?.systemPoints ?? 0,
-      missionProgress: raw.systemState?.missionProgress ?? 0,
-      missionCompletedCount: raw.systemState?.missionCompletedCount ?? 0,
-      viewers: raw.systemState?.viewers ?? 0,
-      debtBalance: raw.systemState?.debtBalance ?? 0,
-      lastWorldYieldAt: raw.systemState?.lastWorldYieldAt ?? 0,
-      lastActiveAt: raw.systemState?.lastActiveAt ?? Date.now(),
+      systemVersion: safeFiniteNumber(raw.systemState?.systemVersion, 1),
+      systemPoints: safeFiniteInt(raw.systemState?.systemPoints, 0, 0),
+      missionProgress: safeFiniteInt(raw.systemState?.missionProgress, 0, 0),
+      missionCompletedCount: safeFiniteInt(raw.systemState?.missionCompletedCount, 0, 0),
+      viewers: safeFiniteInt(raw.systemState?.viewers, 0, 0),
+      debtBalance: safeFiniteInt(raw.systemState?.debtBalance, 0, 0),
+      lastWorldYieldAt: safeFiniteInt(raw.systemState?.lastWorldYieldAt, 0, 0),
+      lastActiveAt: safeFiniteInt(raw.systemState?.lastActiveAt, Date.now(), 0),
       isSleeping: Boolean(raw.systemState?.isSleeping),
-      sleepStartedAt: raw.systemState?.sleepStartedAt ?? 0,
-      totalSleepSec: raw.systemState?.totalSleepSec ?? 0,
-      cheatCooldownUntil: raw.systemState?.cheatCooldownUntil ?? 0,
-      cheatHundredCritCharges: raw.systemState?.cheatHundredCritCharges ?? 0,
-      cheatNoHungerUntil: raw.systemState?.cheatNoHungerUntil ?? 0,
-      cheatGuaranteedCraftCharges: raw.systemState?.cheatGuaranteedCraftCharges ?? 0,
-      cheatExecuteCharges: raw.systemState?.cheatExecuteCharges ?? 0,
-      cheatGodShieldUntil: raw.systemState?.cheatGodShieldUntil ?? 0,
+      sleepStartedAt: safeFiniteInt(raw.systemState?.sleepStartedAt, 0, 0),
+      totalSleepSec: safeFiniteInt(raw.systemState?.totalSleepSec, 0, 0),
+      cheatCooldownUntil: safeFiniteInt(raw.systemState?.cheatCooldownUntil, 0, 0),
+      cheatHundredCritCharges: safeFiniteInt(raw.systemState?.cheatHundredCritCharges, 0, 0),
+      cheatNoHungerUntil: safeFiniteInt(raw.systemState?.cheatNoHungerUntil, 0, 0),
+      cheatGuaranteedCraftCharges: safeFiniteInt(raw.systemState?.cheatGuaranteedCraftCharges, 0, 0),
+      cheatExecuteCharges: safeFiniteInt(raw.systemState?.cheatExecuteCharges, 0, 0),
+      cheatGodShieldUntil: safeFiniteInt(raw.systemState?.cheatGodShieldUntil, 0, 0),
     },
     equipment,
     inventory,
     pets,
+    ...(homeCooldowns !== undefined ? { homeCooldowns } : {}),
+    ...(safeVersion !== undefined ? { version: safeVersion } : {}),
   };
+}
+
+export function hydrateCharacterState(raw: CharacterState): CharacterState {
+  return normalizeCharacter(raw);
 }
 
 export function hashPassword(password: string): string {
@@ -367,6 +458,7 @@ export function buildNewCharacterState(params: {
     revivesUsed: 0,
     adventurer: createInitialAdventurerState(now),
     guildId: null,
+    version: 1,
     createdAt: now,
     updatedAt: now,
   };
@@ -389,6 +481,7 @@ export function initDatabase(dbPath?: string): DatabaseSync {
   const db = new DatabaseSync(targetPath);
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
     PRAGMA foreign_keys = ON;
 
     CREATE TABLE IF NOT EXISTS users (
@@ -420,6 +513,7 @@ export function initDatabase(dbPath?: string): DatabaseSync {
       pvp_wins INTEGER NOT NULL DEFAULT 0,
       pvp_losses INTEGER NOT NULL DEFAULT 0,
       is_dead INTEGER NOT NULL DEFAULT 0,
+      version INTEGER NOT NULL DEFAULT 1,
       state_json TEXT NOT NULL,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
@@ -566,6 +660,9 @@ export function initDatabase(dbPath?: string): DatabaseSync {
   }
   if (!charCols.some((c) => c.name === 'is_dead')) {
     db.exec(`ALTER TABLE characters ADD COLUMN is_dead INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!charCols.some((c) => c.name === 'version')) {
+    db.exec(`ALTER TABLE characters ADD COLUMN version INTEGER NOT NULL DEFAULT 1`);
   }
 
   seedAdminAccount(db);

@@ -15,8 +15,8 @@ import type {
 import { TITLE_MAP } from '../../../shared/titles';
 import { SYSTEM_MAP } from '../../../shared/systems';
 import { RACES } from '../../../shared/races';
-import { computeDerivedStats, STAT_KEYS } from '../../../shared/stats';
-import { buildNewCharacterState, hydrateCharacterState, normalizeName } from '../db';
+import { computeDerivedStats, MAX_LEVEL, STAT_KEYS } from '../../../shared/stats';
+import { buildNewCharacterState, hydrateCharacterState, normalizeCharacter, normalizeName } from '../db';
 import { getAuthUser, getMaxCharactersForRole } from './auth';
 
 function validateName(rawName: unknown): { valid: boolean; cleaned: string; reason?: string } {
@@ -247,7 +247,7 @@ export function createCharactersRouter(db: DatabaseSync): Router {
   router.get('/:id', (req, res) => {
     const user = getAuthUser(db, req);
     const row = db
-      .prepare('SELECT id, user_id, gold, pvp_rating, pvp_wins, pvp_losses, state_json FROM characters WHERE id = ?')
+      .prepare('SELECT id, user_id, gold, pvp_rating, pvp_wins, pvp_losses, version, state_json FROM characters WHERE id = ?')
       .get(req.params.id);
     if (!row) {
       res.status(404).json({ error: 'Không tìm thấy nhân vật.' });
@@ -263,6 +263,7 @@ export function createCharactersRouter(db: DatabaseSync): Router {
     state.pvpRating = Number(row.pvp_rating);
     state.pvpWins = Number(row.pvp_wins);
     state.pvpLosses = Number(row.pvp_losses);
+    state.version = Number(row.version ?? 1);
 
     const mailRow = db
       .prepare('SELECT COUNT(*) as cnt FROM mailbox WHERE recipient_id = ? AND claimed = 0')
@@ -302,7 +303,7 @@ export function createCharactersRouter(db: DatabaseSync): Router {
   router.put('/:id/state', (req, res) => {
     const user = getAuthUser(db, req);
     const row = db
-      .prepare('SELECT id, user_id, gold, pvp_rating, pvp_wins, pvp_losses FROM characters WHERE id = ?')
+      .prepare('SELECT id, user_id, name, system_id, level, gold, pvp_rating, pvp_wins, pvp_losses, version, state_json FROM characters WHERE id = ?')
       .get(req.params.id);
     if (!row) {
       res.status(404).json({ error: 'Không tìm thấy nhân vật.' });
@@ -313,33 +314,132 @@ export function createCharactersRouter(db: DatabaseSync): Router {
       return;
     }
 
-    const incoming = req.body as CharacterState;
-    if (!incoming || typeof incoming !== 'object' || incoming.id !== req.params.id) {
+    const rawBody = req.body as (CharacterState & { expectedVersion?: unknown }) | null;
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody) || rawBody.id !== req.params.id) {
       res.status(400).json({ error: 'Dữ liệu nhân vật không khớp.' });
       return;
     }
 
-    const safeGold = Number.isFinite(incoming.gold) ? Math.max(0, Math.floor(incoming.gold)) : Number(row.gold);
-    const safeLevel = Number.isFinite(incoming.level) ? Math.max(1, Math.floor(incoming.level)) : 1;
-    const derived = computeDerivedStats(incoming);
+    // Optimistic Concurrency Control: enforce expectedVersion when supplied, stay backwards-compatible when omitted
+    const currentVersion =
+      Number.isFinite(Number(row.version)) && Number(row.version) >= 1 ? Math.floor(Number(row.version)) : 1;
+    let expectedVersion: number | undefined;
+    if (rawBody.expectedVersion !== undefined && rawBody.expectedVersion !== null) {
+      if (
+        typeof rawBody.expectedVersion !== 'number' ||
+        !Number.isFinite(rawBody.expectedVersion) ||
+        !Number.isInteger(rawBody.expectedVersion) ||
+        rawBody.expectedVersion < 1
+      ) {
+        res.status(400).json({ error: 'expectedVersion không hợp lệ.' });
+        return;
+      }
+      expectedVersion = rawBody.expectedVersion;
+      if (expectedVersion !== currentVersion) {
+        res.status(409).json({
+          error: 'Dữ liệu nhân vật đã được cập nhật ở phiên khác (xung đột phiên bản).',
+          code: 'VERSION_CONFLICT',
+          currentVersion,
+          expectedVersion,
+        });
+        return;
+      }
+    }
+
+    let existingState: CharacterState | undefined;
+    try {
+      existingState = JSON.parse(String(row.state_json)) as CharacterState;
+    } catch {
+      existingState = undefined;
+    }
+
+    const { expectedVersion: _ignoredExpectedVersion, ...incoming } = rawBody;
+    const prevGold = Number.isFinite(Number(row.gold)) ? Math.max(0, Math.floor(Number(row.gold))) : 0;
+    const prevLevel = Number.isFinite(Number(row.level))
+      ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number(row.level))))
+      : 1;
+
+    // Server Sanity Guard: clamp level (1..9999), gold (>= 0), and reject NaN/Infinity
+    const safeGold =
+      typeof incoming.gold === 'number' && Number.isFinite(incoming.gold)
+        ? Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(incoming.gold)))
+        : prevGold;
+    const safeLevel =
+      typeof incoming.level === 'number' && Number.isFinite(incoming.level)
+        ? Math.max(1, Math.min(MAX_LEVEL, Math.floor(incoming.level)))
+        : prevLevel;
+
+    const mergedRaw: CharacterState = {
+      ...(existingState ?? ({} as CharacterState)),
+      ...incoming,
+      id: req.params.id,
+      name: String(row.name),
+      systemId: String(row.system_id) as SystemId,
+      level: safeLevel,
+      gold: safeGold,
+      homeCooldowns:
+        'homeCooldowns' in incoming ? incoming.homeCooldowns : existingState?.homeCooldowns,
+    };
+
+    const normalized = normalizeCharacter(mergedRaw);
     const now = Date.now();
+    const derived = computeDerivedStats(normalized, now);
 
-    incoming.gold = safeGold;
-    incoming.level = safeLevel;
-    incoming.powerScore = derived.powerScore;
-    incoming.pvpRating = Number(row.pvp_rating);
-    incoming.pvpWins = Number(row.pvp_wins);
-    incoming.pvpLosses = Number(row.pvp_losses);
-    incoming.updatedAt = now;
+    normalized.hp = Math.min(derived.maxHp, Math.max(0, normalized.hp));
+    normalized.mp = Math.min(derived.maxMp, Math.max(0, normalized.mp));
+    normalized.stamina = Math.min(derived.maxStamina, Math.max(0, normalized.stamina));
+    normalized.powerScore = derived.powerScore;
+    normalized.pvpRating = Number(row.pvp_rating);
+    normalized.pvpWins = Number(row.pvp_wins);
+    normalized.pvpLosses = Number(row.pvp_losses);
+    normalized.updatedAt = now;
 
-    const isDeadInt = incoming.isDead ? 1 : 0;
-    db.prepare(
-      `UPDATE characters
-       SET level = ?, gold = ?, power_score = ?, is_dead = ?, state_json = ?, updated_at = ?
-       WHERE id = ?`
-    ).run(safeLevel, safeGold, derived.powerScore, isDeadInt, JSON.stringify(incoming), now, req.params.id);
+    const nextVersion = currentVersion + 1;
+    normalized.version = nextVersion;
 
-    res.json({ ok: true, powerScore: derived.powerScore, gold: safeGold, isDead: Boolean(incoming.isDead), updatedAt: now });
+    const isDeadInt = normalized.isDead ? 1 : 0;
+    const serialized = JSON.stringify(normalized);
+    if (expectedVersion !== undefined) {
+      const upd = db
+        .prepare(
+          `UPDATE characters
+           SET level = ?, gold = ?, power_score = ?, is_dead = ?, version = version + 1, state_json = ?, updated_at = ?
+           WHERE id = ? AND version = ?`
+        )
+        .run(
+          normalized.level,
+          normalized.gold,
+          derived.powerScore,
+          isDeadInt,
+          serialized,
+          now,
+          req.params.id,
+          expectedVersion
+        );
+      if (upd.changes === 0) {
+        res.status(409).json({
+          error: 'Dữ liệu nhân vật đã được cập nhật ở phiên khác (xung đột phiên bản).',
+          code: 'VERSION_CONFLICT',
+        });
+        return;
+      }
+    } else {
+      db.prepare(
+        `UPDATE characters
+         SET level = ?, gold = ?, power_score = ?, is_dead = ?, version = version + 1, state_json = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(normalized.level, normalized.gold, derived.powerScore, isDeadInt, serialized, now, req.params.id);
+    }
+
+    res.json({
+      ok: true,
+      powerScore: derived.powerScore,
+      gold: normalized.gold,
+      level: normalized.level,
+      isDead: Boolean(normalized.isDead),
+      version: nextVersion,
+      updatedAt: now,
+    });
   });
 
   router.post('/:id/admin-revive', (req, res) => {
@@ -349,7 +449,7 @@ export function createCharactersRouter(db: DatabaseSync): Router {
       return;
     }
     const row = db
-      .prepare('SELECT id, gold, pvp_rating, pvp_wins, pvp_losses, state_json FROM characters WHERE id = ?')
+      .prepare('SELECT id, gold, pvp_rating, pvp_wins, pvp_losses, version, state_json FROM characters WHERE id = ?')
       .get(req.params.id);
     if (!row) {
       res.status(404).json({ error: 'Không tìm thấy nhân vật.' });
@@ -364,8 +464,10 @@ export function createCharactersRouter(db: DatabaseSync): Router {
     state.mp = derived.maxMp;
     state.stamina = derived.maxStamina;
     state.updatedAt = Date.now();
+    const nextVersion = Number(row.version ?? 1) + 1;
+    state.version = nextVersion;
 
-    db.prepare('UPDATE characters SET is_dead = 0, state_json = ?, updated_at = ? WHERE id = ?').run(
+    db.prepare('UPDATE characters SET is_dead = 0, version = version + 1, state_json = ?, updated_at = ? WHERE id = ?').run(
       JSON.stringify(state),
       state.updatedAt,
       req.params.id

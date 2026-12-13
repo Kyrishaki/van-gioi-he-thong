@@ -813,6 +813,12 @@ export interface CharacterState {
   revivesUsed?: number;
   adventurer?: AdventurerState;
   guildId?: string | null;
+  homeCooldowns?: {
+    nextTeaAt?: number;
+    nextRestAt?: number;
+    huntingCooldowns?: Record<string, number>;
+  };
+  version?: number;
   createdAt: number;
   updatedAt: number;
 }

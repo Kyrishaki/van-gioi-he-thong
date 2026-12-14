@@ -55,332 +55,332 @@ export interface ZoneTheme3D {
 
 const ZONE_THEMES: Partial<Record<ZoneId, ZoneTheme3D>> = {
   hub: {
-    skyColor: '#8db8d9',
-    skyZenith: '#386291',
-    fogColor: '#8aaec9',
-    fogDensity: 0.00042,
-    sunColor: '#ffe7c2',
+    skyColor: '#98c9eb',
+    skyZenith: '#33669e',
+    fogColor: '#9bc2de',
+    fogDensity: 0.00038,
+    sunColor: '#ffebc7',
     sunIntensity: 2.55,
-    rimColor: '#8bb8e0',
-    rimIntensity: 0.52,
-    hemiSky: '#a8cbe8',
-    hemiGround: '#4a3d2e',
-    hemiIntensity: 0.78,
+    rimColor: '#91c2eb',
+    rimIntensity: 0.56,
+    hemiSky: '#b5d8f5',
+    hemiGround: '#544535',
+    hemiIntensity: 0.84,
     hearthColor: '#ffb969',
-    hearthIntensity: 1.25,
-    particleColor: '#fff5d6',
+    hearthIntensity: 1.3,
+    particleColor: '#fff6db',
     particleKind: 'dust',
     groundKind: 'cobble',
-    groundBase: '#524d44',
-    groundAccent: '#665f52',
+    groundBase: '#635c50',
+    groundAccent: '#786e5e',
     obstacleTheme: 'ruins',
   },
   open_world: {
-    skyColor: '#98c4b8',
-    skyZenith: '#3d6e7a',
-    fogColor: '#83ab9f',
-    fogDensity: 0.00044,
-    sunColor: '#ffe9c4',
-    sunIntensity: 2.55,
-    rimColor: '#92c4d4',
-    rimIntensity: 0.5,
-    hemiSky: '#a8d4c8',
-    hemiGround: '#3f3524',
-    hemiIntensity: 0.8,
-    hearthColor: '#ffc880',
-    hearthIntensity: 0.85,
-    particleColor: '#f6f0c4',
+    skyColor: '#9ad4cb',
+    skyZenith: '#2f6d82',
+    fogColor: '#8ec4ba',
+    fogDensity: 0.0004,
+    sunColor: '#ffe7b3',
+    sunIntensity: 2.65,
+    rimColor: '#8cd4d8',
+    rimIntensity: 0.54,
+    hemiSky: '#b0e0d4',
+    hemiGround: '#3d3926',
+    hemiIntensity: 0.86,
+    hearthColor: '#ffd085',
+    hearthIntensity: 0.9,
+    particleColor: '#fef9d7',
     particleKind: 'dust',
     groundKind: 'grass',
-    groundBase: '#426633',
-    groundAccent: '#2f4c24',
+    groundBase: '#3c7a47',
+    groundAccent: '#285936',
     obstacleTheme: 'forest',
   },
   forest: {
-    skyColor: '#5c8572',
-    skyZenith: '#254a45',
-    fogColor: '#436656',
-    fogDensity: 0.00054,
-    sunColor: '#e2f2bd',
+    skyColor: '#4e8a82',
+    skyZenith: '#1a454a',
+    fogColor: '#3a6e6b',
+    fogDensity: 0.0005,
+    sunColor: '#e6f7c8',
     sunIntensity: 2.35,
-    rimColor: '#7cb8a5',
-    rimIntensity: 0.48,
-    hemiSky: '#7ab09b',
-    hemiGround: '#242b1a',
-    hemiIntensity: 0.78,
-    hearthColor: '#d9f99d',
-    hearthIntensity: 0.7,
+    rimColor: '#67d4c4',
+    rimIntensity: 0.54,
+    hemiSky: '#78bdb5',
+    hemiGround: '#1e2e24',
+    hemiIntensity: 0.84,
+    hearthColor: '#a7f3d0',
+    hearthIntensity: 0.8,
     particleColor: '#bbf7d0',
     particleKind: 'spore',
     groundKind: 'grass',
-    groundBase: '#355c2e',
-    groundAccent: '#254220',
+    groundBase: '#2a593a',
+    groundAccent: '#1c402b',
     obstacleTheme: 'forest',
   },
   urban_ruins: {
-    skyColor: '#697585',
-    skyZenith: '#323c4a',
-    fogColor: '#545f6e',
-    fogDensity: 0.00052,
-    sunColor: '#f2d7ad',
-    sunIntensity: 2.35,
-    rimColor: '#86a2bd',
-    rimIntensity: 0.48,
-    hemiSky: '#8498ad',
-    hemiGround: '#2e2b26',
-    hemiIntensity: 0.76,
-    hearthColor: '#f5d08a',
-    hearthIntensity: 0.85,
-    particleColor: '#e2e8f0',
+    skyColor: '#c9936b',
+    skyZenith: '#42496e',
+    fogColor: '#a67a5c',
+    fogDensity: 0.00046,
+    sunColor: '#ffd299',
+    sunIntensity: 2.5,
+    rimColor: '#f5b97d',
+    rimIntensity: 0.56,
+    hemiSky: '#d9b08c',
+    hemiGround: '#3d3329',
+    hemiIntensity: 0.82,
+    hearthColor: '#fbbf24',
+    hearthIntensity: 0.95,
+    particleColor: '#fde68a',
     particleKind: 'dust',
     groundKind: 'cobble',
-    groundBase: '#494e54',
-    groundAccent: '#36393e',
+    groundBase: '#6b5b49',
+    groundAccent: '#4f4336',
     obstacleTheme: 'ruins',
   },
   desert_waste: {
-    skyColor: '#d4a674',
-    skyZenith: '#667a99',
-    fogColor: '#c49664',
-    fogDensity: 0.00048,
-    sunColor: '#ffdda1',
-    sunIntensity: 2.65,
-    rimColor: '#f2c88d',
-    rimIntensity: 0.5,
-    hemiSky: '#ebcf9f',
-    hemiGround: '#5e3d1e',
-    hemiIntensity: 0.8,
+    skyColor: '#dbb07b',
+    skyZenith: '#4b6e9e',
+    fogColor: '#cca06e',
+    fogDensity: 0.00044,
+    sunColor: '#ffe2ad',
+    sunIntensity: 2.68,
+    rimColor: '#f5cc90',
+    rimIntensity: 0.52,
+    hemiSky: '#f0d7a8',
+    hemiGround: '#634122',
+    hemiIntensity: 0.84,
     hearthColor: '#ffd485',
-    hearthIntensity: 0.7,
+    hearthIntensity: 0.75,
     particleColor: '#fde68a',
     particleKind: 'dust',
     groundKind: 'sand',
-    groundBase: '#a8814d',
-    groundAccent: '#8c6638',
+    groundBase: '#b88b52',
+    groundAccent: '#946b38',
     obstacleTheme: 'desert',
   },
   poison_swamp: {
-    skyColor: '#48634a',
-    skyZenith: '#21362b',
-    fogColor: '#374f39',
-    fogDensity: 0.00062,
-    sunColor: '#cfe89b',
-    sunIntensity: 1.85,
-    rimColor: '#77a885',
-    rimIntensity: 0.5,
-    hemiSky: '#7ea882',
-    hemiGround: '#2c2e1f',
-    hemiIntensity: 0.95,
+    skyColor: '#3e6357',
+    skyZenith: '#18332f',
+    fogColor: '#2f4f45',
+    fogDensity: 0.00058,
+    sunColor: '#c8ebb0',
+    sunIntensity: 1.95,
+    rimColor: '#5eead4',
+    rimIntensity: 0.52,
+    hemiSky: '#6fa897',
+    hemiGround: '#242e22',
+    hemiIntensity: 0.96,
     hearthColor: '#a3e635',
-    hearthIntensity: 0.85,
+    hearthIntensity: 0.9,
     particleColor: '#bef264',
     particleKind: 'spore',
     groundKind: 'swamp',
-    groundBase: '#334729',
-    groundAccent: '#24331d',
+    groundBase: '#2b4735',
+    groundAccent: '#1d3326',
     obstacleTheme: 'forest',
   },
   volcano: {
-    skyColor: '#663426',
-    skyZenith: '#291512',
-    fogColor: '#4f241a',
-    fogDensity: 0.00058,
-    sunColor: '#ffba82',
-    sunIntensity: 2.4,
+    skyColor: '#733527',
+    skyZenith: '#26110e',
+    fogColor: '#542318',
+    fogDensity: 0.00054,
+    sunColor: '#ffbd85',
+    sunIntensity: 2.45,
     rimColor: '#ff7b47',
-    rimIntensity: 0.62,
-    hemiSky: '#c76c48',
-    hemiGround: '#210d08',
-    hemiIntensity: 0.72,
+    rimIntensity: 0.64,
+    hemiSky: '#cf6f4a',
+    hemiGround: '#240e09',
+    hemiIntensity: 0.76,
     hearthColor: '#fb923c',
-    hearthIntensity: 1.45,
-    particleColor: '#fb923c',
+    hearthIntensity: 1.48,
+    particleColor: '#fdba74',
     particleKind: 'ember',
     groundKind: 'volcanic',
-    groundBase: '#332320',
-    groundAccent: '#592318',
+    groundBase: '#36221f',
+    groundAccent: '#692616',
     obstacleTheme: 'volcano',
   },
   glacier: {
-    skyColor: '#8eb9d6',
-    skyZenith: '#375c82',
-    fogColor: '#7ca7c4',
-    fogDensity: 0.00044,
-    sunColor: '#f0f8ff',
-    sunIntensity: 2.25,
-    rimColor: '#b3e3ff',
-    rimIntensity: 0.65,
-    hemiSky: '#c7ecff',
-    hemiGround: '#4a6070',
-    hemiIntensity: 1.15,
+    skyColor: '#a6d4f2',
+    skyZenith: '#386ea8',
+    fogColor: '#96c4e6',
+    fogDensity: 0.00036,
+    sunColor: '#f5fbff',
+    sunIntensity: 2.38,
+    rimColor: '#99e6ff',
+    rimIntensity: 0.68,
+    hemiSky: '#d4f2ff',
+    hemiGround: '#54718a',
+    hemiIntensity: 1.18,
     hearthColor: '#7dd3fc',
-    hearthIntensity: 0.9,
+    hearthIntensity: 0.95,
     particleColor: '#ffffff',
     particleKind: 'snow',
     groundKind: 'snow',
-    groundBase: '#91b2c7',
-    groundAccent: '#7395ad',
+    groundBase: '#a8cbe0',
+    groundAccent: '#7ea6c4',
     obstacleTheme: 'glacier',
   },
   deep_ocean: {
-    skyColor: '#36758f',
-    skyZenith: '#133a4f',
-    fogColor: '#275c73',
-    fogDensity: 0.0005,
-    sunColor: '#bff0ff',
-    sunIntensity: 2.05,
-    rimColor: '#56c8e8',
-    rimIntensity: 0.62,
-    hemiSky: '#75cae0',
-    hemiGround: '#1a3847',
-    hemiIntensity: 1.08,
-    hearthColor: '#38bdf8',
-    hearthIntensity: 1.05,
-    particleColor: '#bae6fd',
+    skyColor: '#2c8299',
+    skyZenith: '#0f3b54',
+    fogColor: '#20687d',
+    fogDensity: 0.00046,
+    sunColor: '#c7f5ff',
+    sunIntensity: 2.15,
+    rimColor: '#2dd4bf',
+    rimIntensity: 0.66,
+    hemiSky: '#7ad8e8',
+    hemiGround: '#163f52',
+    hemiIntensity: 1.12,
+    hearthColor: '#2dd4bf',
+    hearthIntensity: 1.12,
+    particleColor: '#a5f3fc',
     particleKind: 'spore',
     groundKind: 'ocean',
-    groundBase: '#1d4f63',
-    groundAccent: '#163c4d',
+    groundBase: '#19576b',
+    groundAccent: '#123e52',
     obstacleTheme: 'ocean',
   },
   thunder_plains: {
-    skyColor: '#484f7d',
-    skyZenith: '#1e2240',
-    fogColor: '#363b61',
-    fogDensity: 0.0005,
-    sunColor: '#d9d6ff',
-    sunIntensity: 2.0,
-    rimColor: '#818cf8',
-    rimIntensity: 0.6,
-    hemiSky: '#8a94e0',
-    hemiGround: '#2f2d42',
-    hemiIntensity: 1.0,
-    hearthColor: '#a5b4fc',
-    hearthIntensity: 1.0,
+    skyColor: '#48568f',
+    skyZenith: '#1b2247',
+    fogColor: '#374270',
+    fogDensity: 0.00048,
+    sunColor: '#dfe3ff',
+    sunIntensity: 2.08,
+    rimColor: '#60a5fa',
+    rimIntensity: 0.62,
+    hemiSky: '#8a9ee8',
+    hemiGround: '#292e4a',
+    hemiIntensity: 1.02,
+    hearthColor: '#93c5fd',
+    hearthIntensity: 1.05,
     particleColor: '#c7d2fe',
     particleKind: 'ember',
     groundKind: 'arcane',
-    groundBase: '#383d59',
-    groundAccent: '#2b2f47',
+    groundBase: '#353e63',
+    groundAccent: '#252c4a',
     obstacleTheme: 'ruins',
   },
   sword_grave: {
-    skyColor: '#5e3848',
-    skyZenith: '#291720',
-    fogColor: '#472935',
-    fogDensity: 0.00052,
+    skyColor: '#754352',
+    skyZenith: '#2b1824',
+    fogColor: '#59323e',
+    fogDensity: 0.0005,
     sunColor: '#ffd4c7',
-    sunIntensity: 2.05,
+    sunIntensity: 2.12,
     rimColor: '#fb7185',
-    rimIntensity: 0.55,
-    hemiSky: '#b07a89',
-    hemiGround: '#332127',
-    hemiIntensity: 1.0,
+    rimIntensity: 0.58,
+    hemiSky: '#ba8291',
+    hemiGround: '#362329',
+    hemiIntensity: 1.02,
     hearthColor: '#fda4af',
-    hearthIntensity: 0.9,
+    hearthIntensity: 0.92,
     particleColor: '#fecdd3',
     particleKind: 'ember',
     groundKind: 'cobble',
-    groundBase: '#45353c',
-    groundAccent: '#2e2227',
+    groundBase: '#4f3b40',
+    groundAccent: '#36272b',
     obstacleTheme: 'ruins',
   },
   ghost_nether: {
-    skyColor: '#3a2b59',
-    skyZenith: '#171126',
-    fogColor: '#2c2045',
-    fogDensity: 0.00058,
-    sunColor: '#cbb5ff',
-    sunIntensity: 1.85,
+    skyColor: '#3d2c66',
+    skyZenith: '#150f29',
+    fogColor: '#2d204d',
+    fogDensity: 0.00054,
+    sunColor: '#d2bfff',
+    sunIntensity: 1.9,
     rimColor: '#a855f7',
-    rimIntensity: 0.62,
-    hemiSky: '#7d68ad',
-    hemiGround: '#20182b',
-    hemiIntensity: 1.0,
+    rimIntensity: 0.64,
+    hemiSky: '#8470ba',
+    hemiGround: '#201833',
+    hemiIntensity: 1.02,
     hearthColor: '#c084fc',
-    hearthIntensity: 1.15,
+    hearthIntensity: 1.18,
     particleColor: '#d8b4fe',
     particleKind: 'spore',
     groundKind: 'nether',
-    groundBase: '#2d2440',
-    groundAccent: '#1f182e',
+    groundBase: '#2b2245',
+    groundAccent: '#1d1630',
     obstacleTheme: 'nether',
   },
   demon_realm: {
-    skyColor: '#591e23',
-    skyZenith: '#210b0e',
-    fogColor: '#421519',
-    fogDensity: 0.00056,
-    sunColor: '#ff9c8a',
-    sunIntensity: 2.1,
+    skyColor: '#632029',
+    skyZenith: '#21090e',
+    fogColor: '#47161c',
+    fogDensity: 0.00054,
+    sunColor: '#ffa191',
+    sunIntensity: 2.15,
     rimColor: '#ef4444',
-    rimIntensity: 0.65,
-    hemiSky: '#c75858',
-    hemiGround: '#240c0f',
-    hemiIntensity: 0.95,
+    rimIntensity: 0.66,
+    hemiSky: '#cf5c5c',
+    hemiGround: '#260d10',
+    hemiIntensity: 0.96,
     hearthColor: '#f87171',
-    hearthIntensity: 1.35,
+    hearthIntensity: 1.38,
     particleColor: '#fca5a5',
     particleKind: 'ember',
     groundKind: 'volcanic',
-    groundBase: '#3b1c1f',
-    groundAccent: '#5c1e20',
+    groundBase: '#3d1c21',
+    groundAccent: '#611e22',
     obstacleTheme: 'nether',
   },
   heaven_realm: {
-    skyColor: '#d4c392',
-    skyZenith: '#635c3f',
-    fogColor: '#bfb084',
-    fogDensity: 0.00038,
-    sunColor: '#fff5cf',
-    sunIntensity: 2.35,
+    skyColor: '#e3d09e',
+    skyZenith: '#5e6b8f',
+    fogColor: '#cbb98b',
+    fogDensity: 0.00036,
+    sunColor: '#fff6d4',
+    sunIntensity: 2.42,
     rimColor: '#fde68a',
-    rimIntensity: 0.6,
-    hemiSky: '#f5e6ad',
-    hemiGround: '#6e6447',
-    hemiIntensity: 1.12,
+    rimIntensity: 0.62,
+    hemiSky: '#f7e9b5',
+    hemiGround: '#75694b',
+    hemiIntensity: 1.15,
     hearthColor: '#fef08a',
-    hearthIntensity: 1.0,
+    hearthIntensity: 1.05,
     particleColor: '#fef9c3',
     particleKind: 'dust',
     groundKind: 'cobble',
-    groundBase: '#877f62',
-    groundAccent: '#9e9574',
+    groundBase: '#968b6b',
+    groundAccent: '#b0a480',
     obstacleTheme: 'heaven',
   },
   sky_islands: {
-    skyColor: '#7eb2e8',
-    skyZenith: '#27528a',
-    fogColor: '#6b9cd1',
-    fogDensity: 0.0004,
-    sunColor: '#fff4de',
-    sunIntensity: 2.25,
-    rimColor: '#bae6fd',
-    rimIntensity: 0.62,
-    hemiSky: '#a8d3ff',
-    hemiGround: '#435e82',
-    hemiIntensity: 1.12,
-    hearthColor: '#e0f2fe',
-    hearthIntensity: 0.95,
+    skyColor: '#7bc4ed',
+    skyZenith: '#235996',
+    fogColor: '#69b0db',
+    fogDensity: 0.00038,
+    sunColor: '#fff6e0',
+    sunIntensity: 2.32,
+    rimColor: '#7dd3fc',
+    rimIntensity: 0.64,
+    hemiSky: '#b0dcff',
+    hemiGround: '#43648a',
+    hemiIntensity: 1.15,
+    hearthColor: '#bae6fd',
+    hearthIntensity: 1.0,
     particleColor: '#e0f2fe',
     particleKind: 'dust',
     groundKind: 'arcane',
-    groundBase: '#49688f',
-    groundAccent: '#5f83ad',
+    groundBase: '#457599',
+    groundAccent: '#5d92b5',
     obstacleTheme: 'heaven',
   },
   chaos_abyss: {
-    skyColor: '#482361',
-    skyZenith: '#1a0c24',
-    fogColor: '#37194a',
-    fogDensity: 0.00055,
+    skyColor: '#4c2569',
+    skyZenith: '#1a0c26',
+    fogColor: '#3a1a52',
+    fogDensity: 0.00054,
     sunColor: '#f5b8ff',
-    sunIntensity: 2.0,
+    sunIntensity: 2.04,
     rimColor: '#e879f9',
-    rimIntensity: 0.65,
-    hemiSky: '#a864c9',
+    rimIntensity: 0.66,
+    hemiSky: '#ab68cc',
     hemiGround: '#21102b',
-    hemiIntensity: 1.0,
+    hemiIntensity: 1.02,
     hearthColor: '#f0abfc',
     hearthIntensity: 1.25,
     particleColor: '#f5d0fe',
@@ -391,66 +391,66 @@ const ZONE_THEMES: Partial<Record<ZoneId, ZoneTheme3D>> = {
     obstacleTheme: 'nether',
   },
   rift: {
-    skyColor: '#3f2963',
-    skyZenith: '#170f29',
-    fogColor: '#2e1d4a',
-    fogDensity: 0.00054,
-    sunColor: '#d9bdff',
-    sunIntensity: 2.0,
-    rimColor: '#a78bfa',
-    rimIntensity: 0.6,
-    hemiSky: '#8c69bd',
-    hemiGround: '#201833',
-    hemiIntensity: 1.0,
-    hearthColor: '#c4b5fd',
-    hearthIntensity: 1.15,
+    skyColor: '#3d3070',
+    skyZenith: '#161130',
+    fogColor: '#2d2354',
+    fogDensity: 0.00052,
+    sunColor: '#d9c4ff',
+    sunIntensity: 2.05,
+    rimColor: '#38bdf8',
+    rimIntensity: 0.62,
+    hemiSky: '#8c72c9',
+    hemiGround: '#1e1938',
+    hemiIntensity: 1.02,
+    hearthColor: '#7dd3fc',
+    hearthIntensity: 1.18,
     particleColor: '#ddd6fe',
     particleKind: 'spore',
     groundKind: 'arcane',
-    groundBase: '#31264a',
-    groundAccent: '#231a38',
+    groundBase: '#2d2852',
+    groundAccent: '#1f1b3d',
     obstacleTheme: 'nether',
   },
   dungeon: {
-    skyColor: '#2d3142',
-    skyZenith: '#151721',
-    fogColor: '#222533',
-    fogDensity: 0.0006,
+    skyColor: '#2e364a',
+    skyZenith: '#141824',
+    fogColor: '#232838',
+    fogDensity: 0.00058,
     sunColor: '#ffe3bd',
-    sunIntensity: 1.95,
-    rimColor: '#8ea2cc',
-    rimIntensity: 0.52,
-    hemiSky: '#7a88a8',
-    hemiGround: '#252630',
-    hemiIntensity: 0.96,
+    sunIntensity: 2.0,
+    rimColor: '#93c5fd',
+    rimIntensity: 0.54,
+    hemiSky: '#7d8eb3',
+    hemiGround: '#242733',
+    hemiIntensity: 0.98,
     hearthColor: '#fbbf24',
-    hearthIntensity: 1.35,
+    hearthIntensity: 1.38,
     particleColor: '#fde68a',
     particleKind: 'dust',
     groundKind: 'cobble',
-    groundBase: '#383b45',
-    groundAccent: '#282a33',
+    groundBase: '#3a3f4d',
+    groundAccent: '#282b36',
     obstacleTheme: 'ruins',
   },
   pvp_arena: {
-    skyColor: '#6e403d',
+    skyColor: '#7a4540',
     skyZenith: '#2b1817',
-    fogColor: '#54302d',
-    fogDensity: 0.00046,
+    fogColor: '#5c332f',
+    fogDensity: 0.00044,
     sunColor: '#ffe0ba',
-    sunIntensity: 2.2,
+    sunIntensity: 2.25,
     rimColor: '#fda4af',
-    rimIntensity: 0.56,
-    hemiSky: '#c78c7d',
+    rimIntensity: 0.58,
+    hemiSky: '#cf9180',
     hemiGround: '#402a25',
-    hemiIntensity: 1.0,
+    hemiIntensity: 1.02,
     hearthColor: '#fb923c',
-    hearthIntensity: 1.2,
+    hearthIntensity: 1.25,
     particleColor: '#fed7aa',
     particleKind: 'ember',
     groundKind: 'cobble',
-    groundBase: '#5c453e',
-    groundAccent: '#42312c',
+    groundBase: '#634a42',
+    groundAccent: '#47342e',
     obstacleTheme: 'ruins',
   },
 };
@@ -548,36 +548,55 @@ export function createPaintedGroundTextureSet(
     return seed / 4294967296;
   };
 
-  // Multi-scale organic soil / stone noise
-  for (let i = 0; i < 160; i++) {
+  // Multi-scale organic soil / stone noise + micro-roughness variation
+  for (let i = 0; i < 210; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const rx = 18 + rand() * 58;
-    const ry = 14 + rand() * 44;
+    const rx = 16 + rand() * 56;
+    const ry = 12 + rand() * 42;
     const angle = rand() * Math.PI;
-    const shift = (rand() - 0.5) * 26;
-    const useAccent = rand() > 0.45;
+    const shift = (rand() - 0.5) * 28;
+    const useAccent = rand() > 0.44;
     colCtx.fillStyle = useAccent
-      ? rgbaStr(accRgb, 0.28 + rand() * 0.24, shift)
+      ? rgbaStr(accRgb, 0.26 + rand() * 0.24, shift)
       : rgbaStr(baseRgb, 0.25, shift);
     colCtx.beginPath();
     colCtx.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);
     colCtx.fill();
 
-    const bVal = Math.round(110 + rand() * 45);
-    bmpCtx.fillStyle = `rgba(${bVal},${bVal},${bVal},0.35)`;
+    const bVal = Math.round(105 + rand() * 52);
+    bmpCtx.fillStyle = `rgba(${bVal},${bVal},${bVal},0.38)`;
     bmpCtx.beginPath();
     bmpCtx.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2);
     bmpCtx.fill();
+
+    const rVal = Math.round(180 + rand() * 62);
+    rghCtx.fillStyle = `rgba(${rVal},${rVal},${rVal},0.28)`;
+    rghCtx.beginPath();
+    rghCtx.ellipse(x, y, rx * 0.85, ry * 0.85, angle, 0, Math.PI * 2);
+    rghCtx.fill();
+  }
+
+  // Fine mineral grain speckles for crisp surface micro-relief under PMREM
+  for (let i = 0; i < 650; i++) {
+    const sx = rand() * size;
+    const sy = rand() * size;
+    const rad = 0.8 + rand() * 1.9;
+    const light = rand() > 0.5;
+    colCtx.fillStyle = rgbaStr(light ? baseRgb : accRgb, 0.2, light ? 26 : -26);
+    colCtx.fillRect(sx, sy, rad, rad);
+    const bv = light ? 175 : 85;
+    bmpCtx.fillStyle = `rgba(${bv},${bv},${bv},0.32)`;
+    bmpCtx.fillRect(sx, sy, rad, rad);
   }
 
   if (kind === 'cobble') {
-    // Deep recessed mortar base
-    colCtx.fillStyle = rgbaStr(accRgb, 0.9, -28);
+    // Deep recessed mortar base with matte roughness
+    colCtx.fillStyle = rgbaStr(accRgb, 0.92, -30);
     colCtx.fillRect(0, 0, size, size);
-    bmpCtx.fillStyle = '#242424';
+    bmpCtx.fillStyle = '#1e1e1e';
     bmpCtx.fillRect(0, 0, size, size);
-    rghCtx.fillStyle = '#f2f2f2';
+    rghCtx.fillStyle = '#f5f5f5';
     rghCtx.fillRect(0, 0, size, size);
 
     const rows = 8;
@@ -587,130 +606,232 @@ export function createPaintedGroundTextureSet(
       const cellW = size / cols;
       const offset = (r % 2) * (cellW * 0.5);
       for (let c = -1; c <= cols; c++) {
-        const bx = c * cellW + offset + 4;
-        const by = r * cellH + 4;
+        const jx = (rand() - 0.5) * 3;
+        const jy = (rand() - 0.5) * 2.5;
+        const bx = c * cellW + offset + 4 + jx;
+        const by = r * cellH + 4 + jy;
         const bw = cellW - 8;
         const bh = cellH - 8;
-        const shade = (rand() - 0.5) * 28;
-        colCtx.fillStyle = rgbaStr(baseRgb, 0.95, shade);
-        colCtx.strokeStyle = rgbaStr(accRgb, 0.75, -34);
-        colCtx.lineWidth = 2;
+        const shade = (rand() - 0.5) * 34;
+
+        colCtx.fillStyle = rgbaStr(baseRgb, 0.96, shade);
+        colCtx.strokeStyle = rgbaStr(accRgb, 0.82, -38);
+        colCtx.lineWidth = 2.2;
         colCtx.beginPath();
         colCtx.roundRect(bx, by, bw, bh, 8);
         colCtx.fill();
         colCtx.stroke();
 
-        // Top stone highlight bevel
-        colCtx.strokeStyle = rgbaStr(baseRgb, 0.45, 34);
-        colCtx.lineWidth = 1.5;
+        // Top sunlit stone chamfer bevel + bottom ambient shadow lip
+        colCtx.strokeStyle = rgbaStr(baseRgb, 0.52, 40);
+        colCtx.lineWidth = 1.6;
         colCtx.beginPath();
-        colCtx.roundRect(bx + 2, by + 2, bw - 4, bh - 5, 6);
+        colCtx.roundRect(bx + 2, by + 2, bw - 4, bh - 6, 6);
         colCtx.stroke();
 
-        const stoneBump = Math.round(175 + rand() * 55);
+        // Subtle weathering crack / mineral fleck inside stone
+        if (rand() > 0.52) {
+          colCtx.strokeStyle = rgbaStr(accRgb, 0.35, -35);
+          colCtx.lineWidth = 1;
+          colCtx.beginPath();
+          colCtx.moveTo(bx + bw * 0.25, by + bh * 0.45);
+          colCtx.lineTo(bx + bw * 0.58, by + bh * 0.55);
+          colCtx.stroke();
+        }
+
+        const stoneBump = Math.round(178 + rand() * 56);
         bmpCtx.fillStyle = `rgb(${stoneBump},${stoneBump},${stoneBump})`;
         bmpCtx.beginPath();
         bmpCtx.roundRect(bx, by, bw, bh, 8);
         bmpCtx.fill();
+        bmpCtx.strokeStyle = 'rgb(245,245,245)';
+        bmpCtx.lineWidth = 1.5;
+        bmpCtx.beginPath();
+        bmpCtx.roundRect(bx + 3, by + 3, bw - 6, bh - 6, 5);
+        bmpCtx.stroke();
 
-        const stoneRgh = Math.round(145 + rand() * 55);
+        // Worn smoother stone crown reflects subtle PMREM highlights while crevices stay matte
+        const stoneRgh = Math.round(122 + rand() * 54);
         rghCtx.fillStyle = `rgb(${stoneRgh},${stoneRgh},${stoneRgh})`;
         rghCtx.beginPath();
-        rghCtx.roundRect(bx, by, bw, bh, 8);
+        rghCtx.roundRect(bx + 1, by + 1, bw - 2, bh - 2, 7);
         rghCtx.fill();
       }
     }
+    // Delicate moss wisps along mortar joints
+    for (let m = 0; m < 45; m++) {
+      const mx = rand() * size;
+      const my = Math.floor(rand() * rows) * cellH + (rand() - 0.5) * 4;
+      colCtx.fillStyle = 'rgba(74, 122, 68, 0.34)';
+      colCtx.beginPath();
+      colCtx.ellipse(mx, my, 4 + rand() * 8, 2 + rand() * 3, 0, 0, Math.PI * 2);
+      colCtx.fill();
+    }
   } else if (kind === 'grass' || kind === 'swamp') {
-    for (let i = 0; i < 420; i++) {
+    rghCtx.fillStyle = kind === 'swamp' ? '#b8b8b8' : '#e4e4e4';
+    rghCtx.fillRect(0, 0, size, size);
+
+    // Rich moss & clover undertones
+    for (let i = 0; i < 90; i++) {
+      const mx = rand() * size;
+      const my = rand() * size;
+      const mr = 8 + rand() * 20;
+      colCtx.fillStyle = kind === 'swamp'
+        ? rgbaStr(accRgb, 0.32, -10)
+        : rgbaStr(baseRgb, 0.28, 18);
+      colCtx.beginPath();
+      colCtx.arc(mx, my, mr, 0, Math.PI * 2);
+      colCtx.fill();
+      if (kind === 'swamp' && rand() > 0.65) {
+        // Damp mud pools catch skylight sheen
+        rghCtx.fillStyle = 'rgba(75, 75, 75, 0.55)';
+        rghCtx.beginPath();
+        rghCtx.ellipse(mx, my, mr * 0.9, mr * 0.6, rand() * Math.PI, 0, Math.PI * 2);
+        rghCtx.fill();
+      }
+    }
+
+    // Layered directional grass blades (dark base -> sunlit tip)
+    for (let i = 0; i < 520; i++) {
       const gx = rand() * size;
       const gy = rand() * size;
-      const len = 7 + rand() * 10;
+      const len = 7 + rand() * 12;
+      const lean = -3.5 + rand() * 7;
       colCtx.strokeStyle =
-        rand() > 0.35 ? rgbaStr(baseRgb, 0.58, 26) : rgbaStr(accRgb, 0.55, -14);
-      colCtx.lineWidth = 1.6;
+        rand() > 0.36 ? rgbaStr(baseRgb, 0.62, 32) : rgbaStr(accRgb, 0.58, -16);
+      colCtx.lineWidth = 1.65;
       colCtx.beginPath();
       colCtx.moveTo(gx, gy);
-      colCtx.lineTo(gx - 3 + rand() * 6, gy - len);
+      colCtx.quadraticCurveTo(gx + lean * 0.4, gy - len * 0.55, gx + lean, gy - len);
       colCtx.stroke();
 
-      bmpCtx.strokeStyle = 'rgba(210,210,210,0.42)';
-      bmpCtx.lineWidth = 1.5;
+      bmpCtx.strokeStyle = 'rgba(218,218,218,0.46)';
+      bmpCtx.lineWidth = 1.6;
       bmpCtx.beginPath();
       bmpCtx.moveTo(gx, gy);
-      bmpCtx.lineTo(gx - 2 + rand() * 4, gy - len);
+      bmpCtx.lineTo(gx + lean * 0.7, gy - len);
       bmpCtx.stroke();
     }
     if (kind === 'grass') {
-      // Subtle tiny wildflowers
-      for (let i = 0; i < 24; i++) {
-        colCtx.fillStyle = rand() > 0.5 ? 'rgba(253, 224, 71, 0.65)' : 'rgba(255, 255, 255, 0.65)';
+      // Painterly meadow wildflowers (gold, white, sakura pink, periwinkle)
+      const blooms = [
+        'rgba(253, 224, 71, 0.72)',
+        'rgba(255, 255, 255, 0.72)',
+        'rgba(249, 168, 212, 0.65)',
+        'rgba(165, 180, 252, 0.62)',
+      ];
+      for (let i = 0; i < 36; i++) {
+        colCtx.fillStyle = blooms[i % blooms.length];
         colCtx.beginPath();
-        colCtx.arc(rand() * size, rand() * size, 1.8, 0, Math.PI * 2);
+        colCtx.arc(rand() * size, rand() * size, 1.6 + rand() * 1.1, 0, Math.PI * 2);
         colCtx.fill();
       }
     }
   } else if (kind === 'sand') {
-    for (let i = 0; i < 24; i++) {
-      const y = (i / 24) * size + rand() * 12;
-      colCtx.strokeStyle = rgbaStr(accRgb, 0.34, (rand() - 0.5) * 20);
-      colCtx.lineWidth = 5;
+    rghCtx.fillStyle = '#cfcfcf';
+    rghCtx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 28; i++) {
+      const y = (i / 28) * size + rand() * 10;
+      // Crest highlight + leeward shadow
+      colCtx.strokeStyle = rgbaStr(baseRgb, 0.42, 24);
+      colCtx.lineWidth = 3.5;
       colCtx.beginPath();
-      colCtx.moveTo(0, y);
-      colCtx.bezierCurveTo(size * 0.33, y - 14, size * 0.66, y + 14, size, y);
+      colCtx.moveTo(0, y - 2);
+      colCtx.bezierCurveTo(size * 0.33, y - 16, size * 0.66, y + 12, size, y - 2);
       colCtx.stroke();
 
-      bmpCtx.strokeStyle = 'rgba(205,205,205,0.45)';
+      colCtx.strokeStyle = rgbaStr(accRgb, 0.38, -18);
+      colCtx.lineWidth = 5;
+      colCtx.beginPath();
+      colCtx.moveTo(0, y + 2);
+      colCtx.bezierCurveTo(size * 0.33, y - 12, size * 0.66, y + 16, size, y + 2);
+      colCtx.stroke();
+
+      bmpCtx.strokeStyle = 'rgba(215,215,215,0.5)';
       bmpCtx.lineWidth = 6;
       bmpCtx.beginPath();
       bmpCtx.moveTo(0, y);
       bmpCtx.bezierCurveTo(size * 0.33, y - 14, size * 0.66, y + 14, size, y);
       bmpCtx.stroke();
     }
+    // Fine silica sparkle flecks in roughness map
+    for (let i = 0; i < 180; i++) {
+      rghCtx.fillStyle = 'rgba(90,90,90,0.45)';
+      rghCtx.fillRect(rand() * size, rand() * size, 1.5, 1.5);
+    }
   } else if (kind === 'volcanic' || kind === 'nether') {
-    for (let i = 0; i < 34; i++) {
+    rghCtx.fillStyle = '#b4b4b4';
+    rghCtx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 38; i++) {
       let cx = rand() * size;
       let cy = rand() * size;
       colCtx.strokeStyle =
-        kind === 'volcanic' ? 'rgba(251, 146, 60, 0.42)' : 'rgba(192, 132, 252, 0.36)';
-      colCtx.lineWidth = 2.4;
+        kind === 'volcanic' ? 'rgba(251, 146, 60, 0.5)' : 'rgba(192, 132, 252, 0.44)';
+      colCtx.lineWidth = 2.6;
       colCtx.beginPath();
       colCtx.moveTo(cx, cy);
-      bmpCtx.strokeStyle = 'rgba(30,30,30,0.85)';
-      bmpCtx.lineWidth = 3;
+      bmpCtx.strokeStyle = 'rgba(22,22,22,0.9)';
+      bmpCtx.lineWidth = 3.5;
       bmpCtx.beginPath();
       bmpCtx.moveTo(cx, cy);
+      rghCtx.strokeStyle = 'rgba(70,70,70,0.6)';
+      rghCtx.lineWidth = 4;
+      rghCtx.beginPath();
+      rghCtx.moveTo(cx, cy);
       for (let s = 0; s < 5; s++) {
         cx += (rand() - 0.5) * 68;
         cy += (rand() - 0.5) * 68;
         colCtx.lineTo(cx, cy);
         bmpCtx.lineTo(cx, cy);
+        rghCtx.lineTo(cx, cy);
       }
       colCtx.stroke();
       bmpCtx.stroke();
+      rghCtx.stroke();
     }
   } else if (kind === 'snow') {
-    rghCtx.fillStyle = '#999999';
+    rghCtx.fillStyle = '#888888';
     rghCtx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 72; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      colCtx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+      const rx = 22 + rand() * 46;
+      const ry = 10 + rand() * 20;
+      const ang = rand() * Math.PI;
+      colCtx.fillStyle = 'rgba(240, 249, 255, 0.36)';
       colCtx.beginPath();
-      colCtx.ellipse(x, y, 22 + rand() * 44, 10 + rand() * 20, rand() * Math.PI, 0, Math.PI * 2);
+      colCtx.ellipse(x, y, rx, ry, ang, 0, Math.PI * 2);
       colCtx.fill();
+
+      bmpCtx.fillStyle = 'rgba(185, 185, 185, 0.36)';
+      bmpCtx.beginPath();
+      bmpCtx.ellipse(x, y, rx, ry, ang, 0, Math.PI * 2);
+      bmpCtx.fill();
+    }
+    // Crisp crystalline frost glints under PMREM
+    for (let i = 0; i < 240; i++) {
+      rghCtx.fillStyle = 'rgba(42, 42, 42, 0.6)';
+      rghCtx.fillRect(rand() * size, rand() * size, 2, 2);
     }
   } else if (kind === 'ocean' || kind === 'arcane') {
-    rghCtx.fillStyle = '#707070';
+    rghCtx.fillStyle = '#6c6c6c';
     rghCtx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 48; i++) {
       const x = rand() * size;
       const y = rand() * size;
+      const rad = 14 + rand() * 30;
       colCtx.strokeStyle =
-        kind === 'ocean' ? 'rgba(103, 232, 249, 0.25)' : 'rgba(192, 132, 252, 0.26)';
-      colCtx.lineWidth = 2;
+        kind === 'ocean' ? 'rgba(94, 234, 212, 0.32)' : 'rgba(192, 132, 252, 0.32)';
+      colCtx.lineWidth = 2.2;
       colCtx.beginPath();
-      colCtx.arc(x, y, 14 + rand() * 28, 0, Math.PI * 1.4);
+      colCtx.arc(x, y, rad, 0, Math.PI * 1.45);
       colCtx.stroke();
+
+      bmpCtx.strokeStyle = 'rgba(215, 215, 215, 0.45)';
+      bmpCtx.lineWidth = 2.4;
+      bmpCtx.beginPath();
+      bmpCtx.arc(x, y, rad, 0, Math.PI * 1.45);
+      bmpCtx.stroke();
     }
   }
 
@@ -736,10 +857,12 @@ export function getArchTextureSet(kind: ArchTextureKind): PbrTextureSet {
   };
 
   if (kind === 'stoneWall') {
-    colCtx.fillStyle = '#4f4c46';
+    colCtx.fillStyle = '#47443e';
     colCtx.fillRect(0, 0, size, size);
-    bmpCtx.fillStyle = '#282828';
+    bmpCtx.fillStyle = '#222222';
     bmpCtx.fillRect(0, 0, size, size);
+    rghCtx.fillStyle = '#efefef';
+    rghCtx.fillRect(0, 0, size, size);
     const rows = 6;
     const ch = size / rows;
     for (let r = 0; r < rows; r++) {
@@ -749,42 +872,63 @@ export function getArchTextureSet(kind: ArchTextureKind): PbrTextureSet {
       for (let c = -1; c <= cols; c++) {
         const bx = c * cw + off + 3;
         const by = r * ch + 3;
-        const v = Math.round(115 + (rand() - 0.5) * 32);
-        colCtx.fillStyle = `rgb(${v + 8},${v + 4},${v - 4})`;
-        colCtx.fillRect(bx, by, cw - 6, ch - 6);
-        const bv = Math.round(170 + rand() * 55);
+        const bw = cw - 6;
+        const bh = ch - 6;
+        const v = Math.round(122 + (rand() - 0.5) * 36);
+        colCtx.fillStyle = `rgb(${v + 10},${v + 5},${v - 5})`;
+        colCtx.fillRect(bx, by, bw, bh);
+
+        // Chiseled top highlight & base shadow
+        colCtx.strokeStyle = `rgba(255,248,232,0.22)`;
+        colCtx.lineWidth = 1.5;
+        colCtx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+
+        const bv = Math.round(176 + rand() * 54);
         bmpCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
-        bmpCtx.fillRect(bx, by, cw - 6, ch - 6);
+        bmpCtx.fillRect(bx, by, bw, bh);
+
+        const rv = Math.round(152 + rand() * 44);
+        rghCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rghCtx.fillRect(bx, by, bw, bh);
       }
     }
-    rghCtx.fillStyle = '#dadada';
-    rghCtx.fillRect(0, 0, size, size);
   } else if (kind === 'timberWall') {
-    colCtx.fillStyle = '#dfd4be';
+    colCtx.fillStyle = '#e5dac4';
     colCtx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 60; i++) {
-      colCtx.fillStyle = `rgba(180,165,140,${0.12 + rand() * 0.14})`;
+    rghCtx.fillStyle = '#dedede';
+    rghCtx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 72; i++) {
+      colCtx.fillStyle = `rgba(182,166,142,${0.12 + rand() * 0.14})`;
       colCtx.beginPath();
-      colCtx.arc(rand() * size, rand() * size, 10 + rand() * 20, 0, Math.PI * 2);
+      colCtx.arc(rand() * size, rand() * size, 9 + rand() * 18, 0, Math.PI * 2);
       colCtx.fill();
+      const b = Math.round(128 + (rand() - 0.5) * 34);
+      bmpCtx.fillStyle = `rgba(${b},${b},${b},0.35)`;
+      bmpCtx.beginPath();
+      bmpCtx.arc(rand() * size, rand() * size, 8 + rand() * 14, 0, Math.PI * 2);
+      bmpCtx.fill();
     }
-    // Dark oak timber frame beams
+    // Dark oak timber frame beams with woodgrain streaks
     colCtx.fillStyle = '#4e331e';
     colCtx.fillRect(0, 0, size, 18);
     colCtx.fillRect(0, size - 18, size, 18);
     colCtx.fillRect(0, 0, 18, size);
     colCtx.fillRect(size - 18, 0, 18, size);
     colCtx.fillRect(size / 2 - 7, 0, 14, size);
-    bmpCtx.fillStyle = '#909090';
-    bmpCtx.fillRect(0, 0, size, size);
-    bmpCtx.fillStyle = '#e5e5e5';
+    bmpCtx.fillStyle = '#e8e8e8';
     bmpCtx.fillRect(0, 0, size, 18);
     bmpCtx.fillRect(0, size - 18, size, 18);
     bmpCtx.fillRect(0, 0, 18, size);
     bmpCtx.fillRect(size - 18, 0, 18, size);
+    bmpCtx.fillRect(size / 2 - 7, 0, 14, size);
+    rghCtx.fillStyle = '#b4b4b4';
+    rghCtx.fillRect(0, 0, size, 18);
+    rghCtx.fillRect(0, size - 18, size, 18);
   } else if (kind === 'roofTiles') {
-    colCtx.fillStyle = '#b05638';
+    colCtx.fillStyle = '#9c4b30';
     colCtx.fillRect(0, 0, size, size);
+    rghCtx.fillStyle = '#a4a4a4';
+    rghCtx.fillRect(0, 0, size, size);
     const rows = 8;
     const ch = size / rows;
     for (let r = 0; r < rows; r++) {
@@ -794,38 +938,53 @@ export function getArchTextureSet(kind: ArchTextureKind): PbrTextureSet {
       for (let c = -1; c <= cols; c++) {
         const bx = c * cw + off + 1;
         const by = r * ch + 1;
-        const tone = Math.round((rand() - 0.5) * 32);
-        colCtx.fillStyle = `rgb(${Math.min(255, 195 + tone)},${Math.min(255, 110 + tone)},${Math.min(255, 80 + tone)})`;
+        const tone = Math.round((rand() - 0.5) * 34);
+        colCtx.fillStyle = `rgb(${Math.min(255, 198 + tone)},${Math.min(255, 114 + tone)},${Math.min(255, 82 + tone)})`;
         colCtx.beginPath();
         colCtx.roundRect(bx, by, cw - 2, ch - 2, 4);
         colCtx.fill();
-        bmpCtx.fillStyle = `rgb(${155 + r * 8},${155 + r * 8},${155 + r * 8})`;
+        colCtx.strokeStyle = 'rgba(40,18,10,0.35)';
+        colCtx.lineWidth = 1;
+        colCtx.stroke();
+        bmpCtx.fillStyle = `rgb(${150 + r * 9},${150 + r * 9},${150 + r * 9})`;
         bmpCtx.beginPath();
         bmpCtx.roundRect(bx, by, cw - 2, ch - 2, 4);
         bmpCtx.fill();
+        const rv = Math.round(125 + rand() * 48);
+        rghCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rghCtx.beginPath();
+        rghCtx.roundRect(bx, by, cw - 2, ch - 2, 4);
+        rghCtx.fill();
       }
     }
-    rghCtx.fillStyle = '#b8b8b8';
-    rghCtx.fillRect(0, 0, size, size);
   } else {
     // bark
-    colCtx.fillStyle = '#5c3c24';
+    colCtx.fillStyle = '#583921';
     colCtx.fillRect(0, 0, size, size);
-    for (let i = 0; i < 42; i++) {
+    rghCtx.fillStyle = '#e2e2e2';
+    rghCtx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 52; i++) {
       const x = rand() * size;
-      colCtx.strokeStyle = rand() > 0.5 ? '#3d2514' : '#785032';
-      colCtx.lineWidth = 2 + rand() * 3;
+      colCtx.strokeStyle = rand() > 0.45 ? '#3b2413' : '#785032';
+      colCtx.lineWidth = 2 + rand() * 3.2;
       colCtx.beginPath();
       colCtx.moveTo(x, 0);
       colCtx.lineTo(x + (rand() - 0.5) * 14, size);
       colCtx.stroke();
 
-      bmpCtx.strokeStyle = rand() > 0.5 ? '#404040' : '#d8d8d8';
-      bmpCtx.lineWidth = 3;
+      bmpCtx.strokeStyle = rand() > 0.45 ? '#363636' : '#e2e2e2';
+      bmpCtx.lineWidth = 3.2;
       bmpCtx.beginPath();
       bmpCtx.moveTo(x, 0);
       bmpCtx.lineTo(x + (rand() - 0.5) * 14, size);
       bmpCtx.stroke();
+    }
+    // Subtle moss flecks on ancient bark
+    for (let m = 0; m < 16; m++) {
+      colCtx.fillStyle = 'rgba(72, 118, 62, 0.28)';
+      colCtx.beginPath();
+      colCtx.ellipse(rand() * size, rand() * size, 4 + rand() * 8, 8 + rand() * 14, 0, 0, Math.PI * 2);
+      colCtx.fill();
     }
   }
 
@@ -1023,25 +1182,26 @@ export function createSkyDomeTexture(
 
   const grad = ctx.createLinearGradient(0, 0, 0, size);
   grad.addColorStop(0, zenithHex);
-  grad.addColorStop(0.36, rgbaStr([(zRgb[0] + hRgb[0]) * 0.5, (zRgb[1] + hRgb[1]) * 0.5, (zRgb[2] + hRgb[2]) * 0.5], 1));
-  grad.addColorStop(0.58, horizonHex);
-  grad.addColorStop(0.75, rgbaStr(hRgb, 1, 14));
+  grad.addColorStop(0.28, rgbaStr([zRgb[0] * 0.72 + hRgb[0] * 0.28, zRgb[1] * 0.72 + hRgb[1] * 0.28, zRgb[2] * 0.72 + hRgb[2] * 0.28], 1));
+  grad.addColorStop(0.48, rgbaStr([(zRgb[0] + hRgb[0]) * 0.5, (zRgb[1] + hRgb[1]) * 0.5, (zRgb[2] + hRgb[2]) * 0.5], 1));
+  grad.addColorStop(0.62, horizonHex);
+  grad.addColorStop(0.76, rgbaStr(hRgb, 1, 20));
   grad.addColorStop(1, horizonHex);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle wispy high-altitude cloud streaks
+  // Subtle wispy high-altitude light-novel cloud streaks & horizon haze
   let seed = (zenithHex.charCodeAt(1) || 65) * 197 + (horizonHex.charCodeAt(1) || 70) * 53;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 36; i++) {
     const cx = rand() * size;
-    const cy = 52 + rand() * 88;
-    const rx = 20 + rand() * 44;
-    const ry = 3 + rand() * 6;
-    ctx.fillStyle = `rgba(255, 250, 240, ${0.04 + rand() * 0.08})`;
+    const cy = 44 + rand() * 96;
+    const rx = 18 + rand() * 48;
+    const ry = 2.8 + rand() * 7;
+    ctx.fillStyle = `rgba(255, 250, 238, ${0.045 + rand() * 0.085})`;
     ctx.beginPath();
     ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();

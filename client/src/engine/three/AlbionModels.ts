@@ -90,6 +90,8 @@ export interface CharacterRig3D {
   torsoMat: THREE.MeshStandardMaterial;
   cloakMat: THREE.MeshStandardMaterial;
   cloak: THREE.Mesh;
+  cloakMantle?: THREE.Mesh;
+  lastCloakColor?: string;
   head: THREE.Mesh;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
@@ -101,6 +103,8 @@ export interface CharacterRig3D {
   weaponAura: THREE.Mesh;
   weaponAuraMat: THREE.MeshBasicMaterial;
   offhandGroup: THREE.Group;
+  offhandShield?: THREE.Group;
+  offhandBlade?: THREE.Group;
   raceGroup: THREE.Group;
   raceId?: string;
   gender?: CharacterGender;
@@ -111,11 +115,42 @@ export interface CharacterRig3D {
   relicHalo: THREE.Mesh;
 }
 
+function buildCurvedSaberMesh(
+  handleMat: THREE.Material,
+  steelMat: THREE.Material,
+  goldMat: THREE.Material,
+  runeMat: THREE.Material,
+  mirror = false
+): THREE.Group {
+  const saber = new THREE.Group();
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.2, 6.8, 8), handleMat);
+  grip.rotation.x = Math.PI / 2;
+  grip.position.set(0, 0.8, 3.2);
+  const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 0), goldMat);
+  pommel.position.set(0, 0.8, -0.4);
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.8, 1.9), goldMat);
+  guard.position.set(0, 0.8, 6.8);
+  guard.rotation.z = mirror ? -0.18 : 0.18;
+
+  // Swept crescent saber blade + glowing mana edge fuller
+  const blade = new THREE.Mesh(createSculptedBladeGeo(22, 3.3), steelMat);
+  blade.position.set(mirror ? -0.5 : 0.5, 0.4, 7.6);
+  blade.rotation.y = mirror ? -0.1 : 0.1;
+  blade.castShadow = true;
+
+  const runeEdge = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.6, 15.5), runeMat);
+  runeEdge.position.set(mirror ? -0.5 : 0.5, 0.9, 15.6);
+  runeEdge.rotation.y = mirror ? -0.1 : 0.1;
+
+  saber.add(grip, pommel, guard, blade, runeEdge);
+  return saber;
+}
+
 function buildWeaponMesh(style: WeaponStyle): { group: THREE.Group; aura: THREE.Mesh; auraMat: THREE.MeshBasicMaterial } {
   const g = new THREE.Group();
   const handleMat = makeFlatMat('#5c3d24', { roughness: 0.85, pbrSet: getArchTextureSet('bark'), bumpScale: 0.8 });
-  const steelMat = makeFlatMat('#e2e8f0', { roughness: 0.22, metalness: 0.86, envMapIntensity: 1.5 });
-  const goldMat = makeFlatMat('#e5b44c', { roughness: 0.25, metalness: 0.82, envMapIntensity: 1.4 });
+  const steelMat = makeFlatMat('#e2e8f0', { roughness: 0.18, metalness: 0.88, envMapIntensity: 1.65 });
+  const goldMat = makeFlatMat('#e5b44c', { roughness: 0.24, metalness: 0.84, envMapIntensity: 1.5 });
   const auraMat = new THREE.MeshBasicMaterial({
     color: '#d4a853',
     transparent: true,
@@ -126,69 +161,138 @@ function buildWeaponMesh(style: WeaponStyle): { group: THREE.Group; aura: THREE.
   let aura: THREE.Mesh;
 
   if (style === 'ranged') {
-    const staff = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.7, 36, 10), handleMat);
-    staff.position.set(0, 8, 4);
+    // Ornate Mana Staff with crescent gold cradle, floating mana gem & orbital ring
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.55, 38, 10), handleMat);
+    staff.position.set(0, 9, 4);
     staff.rotation.x = Math.PI * 0.14;
     staff.castShadow = true;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.0, 4, 8), goldMat);
-    collar.position.set(0, 22, 9);
-    const gem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(4.4, 1),
-      makeFlatMat('#38bdf8', {
-        emissive: '#0ea5e9',
-        emissiveIntensity: 1.2,
-        roughness: 0.15,
-        metalness: 0.2,
-      })
-    );
-    gem.position.set(0, 27, 10.5);
+
+    const ferrule = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4.5, 8), goldMat);
+    ferrule.rotation.x = Math.PI * 1.14;
+    ferrule.position.set(0, -9.5, -4.4);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 1.9, 4.2, 8), goldMat);
+    collar.position.set(0, 23, 9.2);
+    collar.rotation.x = Math.PI * 0.14;
+
+    const cradle = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.72, 6, 14, Math.PI * 1.25), goldMat);
+    cradle.position.set(0, 28, 10.6);
+    cradle.rotation.z = -Math.PI * 0.62;
+
+    const gemMat = makeFlatMat('#38bdf8', {
+      emissive: '#0ea5e9',
+      emissiveIntensity: 1.35,
+      roughness: 0.12,
+      metalness: 0.25,
+    });
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(4.2, 0), gemMat);
+    gem.scale.set(0.85, 1.25, 0.85);
+    gem.position.set(0, 29, 10.8);
+
+    const orbitRing = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.42, 6, 18), goldMat);
+    orbitRing.position.copy(gem.position);
+    orbitRing.rotation.set(Math.PI * 0.38, 0.4, 0);
+
     aura = new THREE.Mesh(new THREE.SphereGeometry(7.2, 10, 8), auraMat);
     aura.position.copy(gem.position);
-    g.add(staff, collar, gem, aura);
+    g.add(staff, ferrule, collar, cradle, gem, orbitRing, aura);
   } else if (style === 'spread') {
-    const arc = new THREE.Mesh(
-      new THREE.TorusGeometry(11.5, 1.35, 8, 16, Math.PI * 1.15),
+    // Curved Elven Spirit Bow with dual recurve limbs, gold horn tips & nocked spirit arrow
+    const riser = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 7, 8), goldMat);
+    riser.position.set(0, 2, 7.6);
+
+    const upperLimb = new THREE.Mesh(
+      new THREE.TorusGeometry(8.6, 0.95, 7, 14, Math.PI * 0.72),
       handleMat
     );
-    arc.position.set(0, 2, 7);
-    arc.rotation.y = Math.PI / 2;
-    arc.rotation.z = -Math.PI * 0.58;
-    arc.castShadow = true;
-    const string = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.32, 21, 6),
-      makeFlatMat('#f1f5f9', { roughness: 0.5 })
+    upperLimb.position.set(0, 7.2, 3.6);
+    upperLimb.rotation.y = Math.PI / 2;
+    upperLimb.rotation.z = -0.25;
+    upperLimb.castShadow = true;
+
+    const lowerLimb = new THREE.Mesh(
+      new THREE.TorusGeometry(8.6, 0.95, 7, 14, Math.PI * 0.72),
+      handleMat
     );
-    string.position.set(0, 2, 2);
-    aura = new THREE.Mesh(new THREE.TorusGeometry(12.2, 2.0, 6, 16, Math.PI * 1.15), auraMat);
-    aura.position.copy(arc.position);
-    aura.rotation.copy(arc.rotation);
-    g.add(arc, string, aura);
+    lowerLimb.position.set(0, -3.2, 3.6);
+    lowerLimb.rotation.y = Math.PI / 2;
+    lowerLimb.rotation.z = -Math.PI * 0.48;
+    lowerLimb.castShadow = true;
+
+    const tipTop = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.2, 6), goldMat);
+    tipTop.position.set(0, 14.8, 0.2);
+    tipTop.rotation.x = -0.7;
+    const tipBot = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.2, 6), goldMat);
+    tipBot.position.set(0, -10.8, 0.2);
+    tipBot.rotation.x = Math.PI + 0.7;
+
+    const stringMat = makeFlatMat('#bae6fd', {
+      emissive: '#38bdf8',
+      emissiveIntensity: 0.95,
+      roughness: 0.3,
+    });
+    const bowString = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 24.5, 6), stringMat);
+    bowString.position.set(0, 2, 0.4);
+
+    const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 18, 6), goldMat);
+    arrowShaft.rotation.x = Math.PI / 2;
+    arrowShaft.position.set(0, 2, 7.5);
+    const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(1.15, 3.4, 4), stringMat);
+    arrowTip.rotation.x = Math.PI / 2;
+    arrowTip.position.set(0, 2, 16.5);
+
+    aura = new THREE.Mesh(new THREE.TorusGeometry(12.2, 1.8, 6, 16, Math.PI * 1.15), auraMat);
+    aura.position.set(0, 2, 6.5);
+    aura.rotation.set(0, Math.PI / 2, -Math.PI * 0.58);
+    g.add(riser, upperLimb, lowerLimb, tipTop, tipBot, bowString, arrowShaft, arrowTip, aura);
   } else if (style === 'beam') {
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.6, 24, 10), goldMat);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 2, 12);
-    barrel.castShadow = true;
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(3.4, 12, 10),
-      makeFlatMat('#c084fc', { emissive: '#a855f7', emissiveIntensity: 1.3, roughness: 0.18 })
-    );
-    core.position.set(0, 2, 23);
-    aura = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 26, 8), auraMat);
-    aura.rotation.x = Math.PI / 2;
-    aura.position.set(0, 2, 13);
-    g.add(barrel, core, aura);
+    // Song Đao (Twin Arcane Sabers) — primary curved blade in right hand + matching offhand saber in left hand
+    const runeMat = makeFlatMat('#38bdf8', {
+      emissive: '#22d3ee',
+      emissiveIntensity: 1.35,
+      roughness: 0.16,
+    });
+    const primary = buildCurvedSaberMesh(handleMat, steelMat, goldMat, runeMat, false);
+    aura = new THREE.Mesh(createSculptedBladeGeo(24, 5.4), auraMat);
+    aura.position.set(0.5, 0.3, 7.4);
+    aura.rotation.y = 0.1;
+    g.add(primary, aura);
   } else {
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.45, 8, 8), handleMat);
+    // Rune-Engraved Greatsword (Đại kiếm khắc rune)
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.4, 8.5, 8), handleMat);
     grip.rotation.x = Math.PI / 2;
     grip.position.set(0, 1, 4);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(10.5, 2.2, 2.6), goldMat);
-    guard.position.set(0, 1, 8.5);
-    const blade = new THREE.Mesh(createSculptedBladeGeo(25, 4.2), steelMat);
-    blade.position.set(0, 0.5, 9.5);
+    const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(1.9, 0), goldMat);
+    pommel.position.set(0, 1, -0.5);
+
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(11.6, 2.2, 2.5), goldMat);
+    guard.position.set(0, 1, 8.6);
+    const guardWingL = new THREE.Mesh(new THREE.ConeGeometry(1.4, 4.2, 5), goldMat);
+    guardWingL.rotation.z = Math.PI * 0.65;
+    guardWingL.position.set(-5.8, 1.2, 9.2);
+    const guardWingR = guardWingL.clone();
+    guardWingR.rotation.z = -Math.PI * 0.65;
+    guardWingR.position.x = 5.8;
+
+    const guardGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.5, 0),
+      makeFlatMat('#38bdf8', { emissive: '#0284c7', emissiveIntensity: 1.25, roughness: 0.15 })
+    );
+    guardGem.position.set(0, 2.2, 8.8);
+
+    const blade = new THREE.Mesh(createSculptedBladeGeo(28.5, 4.8), steelMat);
+    blade.position.set(0, 0.5, 9.6);
     blade.castShadow = true;
-    aura = new THREE.Mesh(createSculptedBladeGeo(27, 6.2), auraMat);
-    aura.position.set(0, 0.3, 9.0);
-    g.add(grip, guard, blade, aura);
+
+    const runeSpine = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 1.35, 18.5),
+      makeFlatMat('#7dd3fc', { emissive: '#38bdf8', emissiveIntensity: 1.2, roughness: 0.2 })
+    );
+    runeSpine.position.set(0, 0.95, 20.5);
+
+    aura = new THREE.Mesh(createSculptedBladeGeo(30.5, 6.8), auraMat);
+    aura.position.set(0, 0.3, 9.2);
+    g.add(grip, pommel, guard, guardWingL, guardWingR, guardGem, blade, runeSpine, aura);
   }
 
   aura.visible = false;
@@ -199,45 +303,75 @@ function buildRaceAccessory3D(raceId: string): THREE.Group {
   const g = new THREE.Group();
   const id = raceId.toLowerCase();
   if (id.includes('demon') || id.includes('ma_') || id.includes('asura') || id.includes('devil') || id.includes('oni')) {
-    const hornMat = makeFlatMat('#7f1d1d', { emissive: '#dc2626', emissiveIntensity: 0.45, roughness: 0.35 });
+    const hornMat = makeFlatMat('#7f1d1d', { emissive: '#dc2626', emissiveIntensity: 0.45, roughness: 0.32 });
+    const ringMat = makeFlatMat('#d4a853', { metalness: 0.8, roughness: 0.28 });
     for (const side of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(1.4, 7.5, 7), hornMat);
-      horn.position.set(side * 4.2, 37.5, 0.5);
-      horn.rotation.z = side * -0.48;
-      horn.rotation.x = 0.25;
-      g.add(horn);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(1.35, 8.2, 7), hornMat);
+      horn.position.set(side * 4.1, 38.5, 0.6);
+      horn.rotation.z = side * -0.46;
+      horn.rotation.x = 0.22;
+      const baseRing = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.35, 6, 10), ringMat);
+      baseRing.position.set(side * 2.9, 35.6, 0.3);
+      baseRing.rotation.x = Math.PI / 2;
+      g.add(horn, baseRing);
     }
   } else if (id.includes('heaven') || id.includes('thien') || id.includes('primordial') || id.includes('hong_mong') || id.includes('angel') || id.includes('celestial')) {
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(6.8, 0.75, 8, 20),
-      makeFlatMat('#fde047', { emissive: '#facc15', emissiveIntensity: 1.1, roughness: 0.2 })
-    );
+    const haloMat = makeFlatMat('#fde047', { emissive: '#facc15', emissiveIntensity: 1.15, roughness: 0.2 });
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.68, 8, 24), haloMat);
     halo.rotation.x = Math.PI / 2;
-    halo.position.set(0, 41, -0.5);
-    g.add(halo);
+    halo.position.set(0, 42.2, -0.6);
+    const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.35, 6, 18), haloMat);
+    innerHalo.rotation.x = Math.PI / 2;
+    innerHalo.position.set(0, 42.6, -0.6);
+    g.add(halo, innerHalo);
   } else if (id.includes('dragon') || id.includes('long_toc')) {
-    const dHornMat = makeFlatMat('#f59e0b', { emissive: '#d97706', emissiveIntensity: 0.5, metalness: 0.5 });
+    const dHornMat = makeFlatMat('#f59e0b', { emissive: '#d97706', emissiveIntensity: 0.5, metalness: 0.55 });
     for (const side of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(1.2, 9.2, 6), dHornMat);
-      horn.position.set(side * 3.6, 38.2, -1.2);
-      horn.rotation.z = side * -0.35;
-      horn.rotation.x = -0.38;
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(1.15, 9.8, 6), dHornMat);
+      horn.position.set(side * 3.5, 39.2, -1.2);
+      horn.rotation.z = side * -0.34;
+      horn.rotation.x = -0.4;
       g.add(horn);
     }
   } else if (id.includes('mecha') || id.includes('co_gioi') || id.includes('cyber')) {
-    const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(8.6, 2.2, 2.2),
-      makeFlatMat('#38bdf8', { emissive: '#0ea5e9', emissiveIntensity: 1.4, roughness: 0.15 })
-    );
-    visor.position.set(0, 32, 4.9);
+    const visorMat = makeFlatMat('#38bdf8', { emissive: '#0ea5e9', emissiveIntensity: 1.45, roughness: 0.14 });
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(8.4, 2.0, 2.2), visorMat);
+    visor.position.set(0, 32.8, 4.8);
     g.add(visor);
+    for (const side of [-1, 1]) {
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.9, 4.8, 4), visorMat);
+      fin.position.set(side * 5.2, 34.8, -0.4);
+      fin.rotation.z = side * -0.2;
+      g.add(fin);
+    }
   } else if (id.includes('ghost') || id.includes('quy') || id.includes('undead') || id.includes('bang')) {
     const wispColor = id.includes('bang') ? '#7dd3fc' : '#c084fc';
-    const wispMat = makeFlatMat(wispColor, { emissive: wispColor, emissiveIntensity: 1.25 });
+    const wispMat = makeFlatMat(wispColor, { emissive: wispColor, emissiveIntensity: 1.3 });
     for (let i = 0; i < 2; i++) {
       const wisp = new THREE.Mesh(new THREE.OctahedronGeometry(1.9, 0), wispMat);
-      wisp.position.set(i === 0 ? -11 : 11, 29, -3);
+      wisp.position.set(i === 0 ? -11.5 : 11.5, 30, -3);
       g.add(wisp);
+    }
+  } else if (id.includes('elf') || id.includes('tinh_linh') || id.includes('tien')) {
+    const earMat = makeFlatMat('#eab996', { roughness: 0.6 });
+    const circletMat = makeFlatMat('#d4a853', { metalness: 0.8, roughness: 0.25 });
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.9, 4.4, 5), earMat);
+      ear.position.set(side * 5.2, 32.8, -0.2);
+      ear.rotation.z = side * -1.2;
+      g.add(ear);
+    }
+    const circlet = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.38, 6, 18), circletMat);
+    circlet.rotation.x = Math.PI / 2;
+    circlet.position.set(0, 34.4, 0.2);
+    g.add(circlet);
+  } else if (id.includes('fox') || id.includes('ho_ly') || id.includes('beast') || id.includes('yeu_thu')) {
+    const earMat = makeFlatMat('#d97706', { roughness: 0.72 });
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(1.6, 4.8, 5), earMat);
+      ear.position.set(side * 3.1, 38.2, 0.2);
+      ear.rotation.z = side * -0.25;
+      g.add(ear);
     }
   }
   return g;
@@ -253,16 +387,18 @@ export function createCharacterRig(
   root.add(bodyGroup);
   root.add(makeContactAoDisc(18));
 
-  const skinMat = makeFlatMat('#eab996', { roughness: 0.62, metalness: 0.04 });
+  const skinMat = makeFlatMat('#eab996', { roughness: 0.6, metalness: 0.04 });
   const armorMat = makeFlatMat(isLocalPlayer ? '#46586e' : '#524b44', {
-    roughness: 0.38,
-    metalness: 0.56,
-    envMapIntensity: 1.3,
+    roughness: 0.34,
+    metalness: 0.62,
+    envMapIntensity: 1.4,
   });
   const leatherMat = makeFlatMat('#4a3221', { roughness: 0.82, metalness: 0.08 });
-  const bootMat = makeFlatMat('#2b1e16', { roughness: 0.72, metalness: 0.16 });
-  const goldTrimMat = makeFlatMat('#d4a853', { roughness: 0.28, metalness: 0.82, envMapIntensity: 1.35 });
-  const cloakMat = makeFlatMat(cloakColor || '#3b82f6', { roughness: 0.78, metalness: 0.06 });
+  const bootMat = makeFlatMat('#291c14', { roughness: 0.68, metalness: 0.18 });
+  const goldTrimMat = makeFlatMat('#d4a853', { roughness: 0.24, metalness: 0.85, envMapIntensity: 1.45 });
+  const handleMat = makeFlatMat('#5c3d24', { roughness: 0.85, pbrSet: getArchTextureSet('bark'), bumpScale: 0.8 });
+  const steelMat = makeFlatMat('#e2e8f0', { roughness: 0.18, metalness: 0.88, envMapIntensity: 1.65 });
+  const cloakMat = makeFlatMat(cloakColor || '#3b82f6', { roughness: 0.76, metalness: 0.06 });
 
   const groundRingMat = new THREE.MeshBasicMaterial({
     map: getSoftSelectionRingTexture(),
@@ -277,120 +413,181 @@ export function createCharacterRig(
   groundRing.position.y = 0.85;
   root.add(groundRing);
 
-  // Legs + cuffed leather boots + knee guards
-  const legGeo = new THREE.CylinderGeometry(2.5, 2.7, 12.2, 10);
+  // Tapered heroic legs + cuffed armored boots + gold-trimmed knee guards
+  const legGeo = new THREE.CylinderGeometry(2.35, 2.0, 13.0, 10);
   const leftLeg = new THREE.Mesh(legGeo, leatherMat);
-  leftLeg.position.set(-4, 6.2, 0);
+  leftLeg.position.set(-3.6, 6.6, 0);
   leftLeg.castShadow = true;
-  const bootL = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.3, 5.0, 10), bootMat);
-  bootL.position.y = -3.6;
-  const kneeL = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6), armorMat);
-  kneeL.position.set(0, 0.2, 2.1);
-  leftLeg.add(bootL, kneeL);
+  const bootL = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.95, 5.4, 10), bootMat);
+  bootL.position.y = -3.8;
+  const bootCuffL = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.35, 6, 12), goldTrimMat);
+  bootCuffL.rotation.x = Math.PI / 2;
+  bootCuffL.position.y = -1.2;
+  const kneeL = new THREE.Mesh(new THREE.OctahedronGeometry(1.9, 1), armorMat);
+  kneeL.scale.set(1, 1.15, 0.75);
+  kneeL.position.set(0, 0.4, 2.0);
+  leftLeg.add(bootL, bootCuffL, kneeL);
 
   const rightLeg = new THREE.Mesh(legGeo, leatherMat);
-  rightLeg.position.set(4, 6.2, 0);
+  rightLeg.position.set(3.6, 6.6, 0);
   rightLeg.castShadow = true;
-  const bootR = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.3, 5.0, 10), bootMat);
-  bootR.position.y = -3.6;
+  const bootR = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.95, 5.4, 10), bootMat);
+  bootR.position.y = -3.8;
+  const bootCuffR = bootCuffL.clone();
   const kneeR = kneeL.clone();
-  rightLeg.add(bootR, kneeR);
+  rightLeg.add(bootR, bootCuffR, kneeR);
   bodyGroup.add(leftLeg, rightLeg);
 
-  // Sculpted anatomical cuirass + collar + belt + front sash
-  const torso = new THREE.Mesh(createArmorTorsoGeo(1.0), armorMat);
-  torso.position.set(0, 19.2, 0);
+  // Sleek heroic anatomical cuirass + chest crest + collar + belt + gold-trimmed front & rear tabard
+  const torso = new THREE.Mesh(createArmorTorsoGeo(1.02), armorMat);
+  torso.scale.set(0.95, 1.06, 0.92);
+  torso.position.set(0, 20.2, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(4.8, 1.0, 6, 14), goldTrimMat);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.set(0, 26.4, 0);
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 3.2, 12), leatherMat);
-  belt.scale.set(1.12, 1, 0.82);
-  belt.position.set(0, 13.5, 0);
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.0, 1.5), goldTrimMat);
-  buckle.position.set(0, 13.5, 5.1);
-  const sash = new THREE.Mesh(new THREE.BoxGeometry(3.2, 7.5, 0.8), cloakMat);
-  sash.position.set(0, 9.6, 4.9);
-  sash.rotation.x = -0.14;
-  bodyGroup.add(torso, collar, belt, buckle, sash);
 
-  // Curved sculpted billowing cloak
-  const cloakMatDouble = cloakMat.clone();
-  cloakMatDouble.side = THREE.DoubleSide;
-  const cloak = new THREE.Mesh(createCurvedCapeGeo(10.5, 16.5, 19.5), cloakMatDouble);
-  cloak.position.set(0, 17, -5.0);
+  const chestCrest = new THREE.Mesh(new THREE.OctahedronGeometry(1.75, 0), goldTrimMat);
+  chestCrest.scale.set(1.0, 1.35, 0.45);
+  chestCrest.position.set(0, 22.8, 4.7);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.95, 6, 14), goldTrimMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 27.6, 0);
+
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.8, 3.0, 12), leatherMat);
+  belt.scale.set(1.08, 1, 0.8);
+  belt.position.set(0, 14.0, 0);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 1.4), goldTrimMat);
+  buckle.position.set(0, 14.0, 4.8);
+
+  const sash = new THREE.Mesh(new THREE.BoxGeometry(3.3, 8.2, 0.7), cloakMat);
+  sash.position.set(0, 9.8, 4.6);
+  sash.rotation.x = -0.14;
+  const sashTrim = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.1, 0.85), goldTrimMat);
+  sashTrim.position.set(0, -3.7, 0);
+  sash.add(sashTrim);
+  bodyGroup.add(torso, chestCrest, collar, belt, buckle, sash);
+
+  // Multi-layered flowing cloak with ancient-gold border & shoulder mantle
+  // One shared double-sided material keeps cape, mantle, sash and hood perfectly in sync on recolor.
+  cloakMat.side = THREE.DoubleSide;
+  const cloakMatDouble = cloakMat;
+  const cloak = new THREE.Mesh(createCurvedCapeGeo(11.0, 18.8, 22.0), cloakMatDouble);
+  cloak.position.set(0, 17.6, -4.8);
   cloak.rotation.x = 0.16;
   cloak.castShadow = true;
-  bodyGroup.add(cloak);
 
-  // Sculpted shoulder pauldrons with gold rim trim
-  const padGeo = new THREE.SphereGeometry(4.2, 10, 8);
+  const cloakGoldHem = new THREE.Mesh(new THREE.BoxGeometry(17.8, 1.5, 0.9), goldTrimMat);
+  cloakGoldHem.position.set(0, -10.3, -1.6);
+  cloak.add(cloakGoldHem);
+
+  const cloakMantle = new THREE.Mesh(createCurvedCapeGeo(13.8, 16.5, 8.8), cloakMatDouble);
+  cloakMantle.position.set(0, 24.4, -3.9);
+  cloakMantle.rotation.x = 0.22;
+  cloakMantle.castShadow = true;
+  const mantleTrim = new THREE.Mesh(new THREE.BoxGeometry(15.6, 1.1, 0.8), goldTrimMat);
+  mantleTrim.position.set(0, -3.9, -1.6);
+  cloakMantle.add(mantleTrim);
+
+  for (const side of [-1, 1]) {
+    const clasp = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), goldTrimMat);
+    clasp.position.set(side * 4.4, 26.8, 2.4);
+    bodyGroup.add(clasp);
+  }
+  bodyGroup.add(cloak, cloakMantle);
+
+  // Sculpted two-tier shoulder pauldrons with ancient-gold bevel trim
+  const padGeo = new THREE.SphereGeometry(4.1, 10, 8);
   const leftPad = new THREE.Mesh(padGeo, armorMat);
-  leftPad.scale.set(1.0, 0.72, 1.1);
-  leftPad.position.set(-8.6, 25, 0);
+  leftPad.scale.set(1.05, 0.72, 1.12);
+  leftPad.position.set(-8.3, 26.0, 0);
   leftPad.castShadow = true;
-  const padTrimL = new THREE.Mesh(new THREE.TorusGeometry(3.8, 0.45, 6, 12), goldTrimMat);
+  const padUpperL = new THREE.Mesh(new THREE.SphereGeometry(3.2, 8, 6), armorMat);
+  padUpperL.scale.set(0.95, 0.6, 0.95);
+  padUpperL.position.set(0.4, 1.2, 0);
+  const padTrimL = new THREE.Mesh(new THREE.TorusGeometry(3.8, 0.48, 6, 14), goldTrimMat);
   padTrimL.rotation.x = Math.PI / 2;
   padTrimL.position.y = -0.8;
-  leftPad.add(padTrimL);
+  leftPad.add(padUpperL, padTrimL);
 
   const rightPad = leftPad.clone();
-  rightPad.position.x = 8.6;
+  rightPad.position.x = 8.3;
+  rightPad.children[0].position.x = -0.4;
   bodyGroup.add(leftPad, rightPad);
 
-  // Sculpted head + eyes + crest hood/helm
-  const head = new THREE.Mesh(new THREE.SphereGeometry(5.2, 14, 12), skinMat);
-  head.position.set(0, 31.5, 0);
+  // Sculpted heroic head + expressive eyes + crested helm/hood
+  const head = new THREE.Mesh(new THREE.SphereGeometry(4.9, 14, 12), skinMat);
+  head.position.set(0, 32.6, 0);
   head.castShadow = true;
   const eyeMat = makeFlatMat('#1e293b', { roughness: 0.2 });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.65, 6, 6), eyeMat);
-  eyeL.position.set(-1.7, 31.6, 4.7);
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.6, 6, 6), eyeMat);
+  eyeL.position.set(-1.6, 32.7, 4.45);
   const eyeR = eyeL.clone();
-  eyeR.position.x = 1.7;
+  eyeR.position.x = 1.6;
   const helm = new THREE.Mesh(
-    new THREE.SphereGeometry(5.68, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    new THREE.SphereGeometry(5.38, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
     cloakMat
   );
-  helm.position.set(0, 32.0, -0.4);
+  helm.position.set(0, 33.1, -0.35);
   helm.rotation.x = -0.18;
   helm.castShadow = true;
-  const crest = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 6.2), goldTrimMat);
-  crest.position.set(0, 37.3, -0.8);
-  bodyGroup.add(head, eyeL, eyeR, helm, crest);
+  const helmRim = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.42, 6, 16), goldTrimMat);
+  helmRim.rotation.x = Math.PI / 2 - 0.18;
+  helmRim.position.set(0, 33.2, -0.1);
+  const crest = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.3, 6.4), goldTrimMat);
+  crest.position.set(0, 38.2, -0.8);
+  bodyGroup.add(head, eyeL, eyeR, helm, helmRim, crest);
 
   // Race accessories container
   const raceGroup = new THREE.Group();
   bodyGroup.add(raceGroup);
 
-  // Arms + gauntlets + off-hand buckler
+  // Tapered arms + sculpted gauntlets + dual-mode offhand (shield for melee, matching saber for beam)
   const leftArm = new THREE.Group();
-  leftArm.position.set(-9.4, 24, 0);
-  const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.9, 11.5, 8), armorMat);
-  leftArmMesh.position.set(0, -5, 0);
+  leftArm.position.set(-9.0, 25.0, 0);
+  const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 1.75, 11.8, 8), armorMat);
+  leftArmMesh.position.set(0, -5.2, 0);
   leftArmMesh.castShadow = true;
-  const leftGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.2, 4.2, 8), goldTrimMat);
-  leftGauntlet.position.set(0, -8.5, 0);
+  const leftGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.05, 4.4, 8), goldTrimMat);
+  leftGauntlet.position.set(0, -8.8, 0);
+
   const offhandGroup = new THREE.Group();
-  offhandGroup.position.set(-2.2, -7.5, 1.5);
-  const buckler = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 5.0, 1.6, 10), armorMat);
+  offhandGroup.position.set(-2.0, -7.8, 1.5);
+
+  const offhandShield = new THREE.Group();
+  const buckler = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 4.8, 1.5, 10), armorMat);
   buckler.rotation.z = Math.PI / 2;
-  const bucklerBoss = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 6), goldTrimMat);
-  bucklerBoss.position.x = -0.8;
-  offhandGroup.add(buckler, bucklerBoss);
+  const bucklerRim = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.55, 6, 14), goldTrimMat);
+  bucklerRim.rotation.y = Math.PI / 2;
+  bucklerRim.position.x = -0.5;
+  const bucklerBoss = new THREE.Mesh(new THREE.OctahedronGeometry(1.65, 0), goldTrimMat);
+  bucklerBoss.position.x = -0.9;
+  offhandShield.add(buckler, bucklerRim, bucklerBoss);
+
+  const runeMatOff = makeFlatMat('#38bdf8', {
+    emissive: '#22d3ee',
+    emissiveIntensity: 1.35,
+    roughness: 0.16,
+  });
+  const offhandBlade = buildCurvedSaberMesh(handleMat, steelMat, goldTrimMat, runeMatOff, true);
+  offhandBlade.position.set(1.8, -1.5, 0);
+  offhandBlade.visible = weaponStyle === 'beam';
+  offhandShield.visible = weaponStyle === 'melee';
+  offhandGroup.add(offhandShield, offhandBlade);
+  offhandGroup.visible = weaponStyle === 'melee' || weaponStyle === 'beam';
+
   leftArm.add(leftArmMesh, leftGauntlet, offhandGroup);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(9.4, 24, 0);
-  const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 1.9, 11.5, 8), armorMat);
-  rightArmMesh.position.set(0, -5, 0);
+  rightArm.position.set(9.0, 25.0, 0);
+  const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 1.75, 11.8, 8), armorMat);
+  rightArmMesh.position.set(0, -5.2, 0);
   rightArmMesh.castShadow = true;
-  const rightGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.2, 4.2, 8), goldTrimMat);
-  rightGauntlet.position.set(0, -8.5, 0);
+  const rightGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.05, 4.4, 8), goldTrimMat);
+  rightGauntlet.position.set(0, -8.8, 0);
 
   const builtWeapon = buildWeaponMesh(weaponStyle);
   const weaponGroup = builtWeapon.group;
-  weaponGroup.position.set(0, -9.5, 1.5);
+  weaponGroup.position.set(0, -9.8, 1.5);
   rightArm.add(rightArmMesh, rightGauntlet, weaponGroup);
   bodyGroup.add(leftArm, rightArm);
 
@@ -412,7 +609,7 @@ export function createCharacterRig(
     new THREE.MeshBasicMaterial({ color: '#fde047' })
   );
   relicHalo.rotation.x = Math.PI / 2;
-  relicHalo.position.y = 42;
+  relicHalo.position.y = 43;
   relicHalo.visible = false;
   root.add(relicHalo);
 
@@ -420,8 +617,10 @@ export function createCharacterRig(
     root,
     bodyGroup,
     torsoMat: armorMat,
-    cloakMat,
+    cloakMat: cloakMatDouble,
     cloak,
+    cloakMantle,
+    lastCloakColor: cloakColor,
     head,
     leftArm,
     rightArm,
@@ -433,6 +632,8 @@ export function createCharacterRig(
     weaponAura: builtWeapon.aura,
     weaponAuraMat: builtWeapon.auraMat,
     offhandGroup,
+    offhandShield,
+    offhandBlade,
     raceGroup,
     weaponStyle,
     shieldSphere,
@@ -467,8 +668,10 @@ export function updateCharacterRig(
   rig.root.position.set(opts.x, 0, opts.y);
   rig.root.rotation.y = Math.PI / 2 - opts.aimAngle;
 
-  if (rig.cloakMat.color.getStyle() !== opts.cloakColor) {
-    rig.cloakMat.color.set(opts.cloakColor || '#3b82f6');
+  const targetCloak = opts.cloakColor || '#3b82f6';
+  if (rig.lastCloakColor !== targetCloak) {
+    rig.cloakMat.color.set(targetCloak);
+    rig.lastCloakColor = targetCloak;
   }
 
   if (opts.weaponStyle && opts.weaponStyle !== rig.weaponStyle) {
@@ -477,7 +680,7 @@ export function updateCharacterRig(
     rig.weaponGroup = built.group;
     rig.weaponAura = built.aura;
     rig.weaponAuraMat = built.auraMat;
-    rig.weaponGroup.position.set(0, -9.5, 1.5);
+    rig.weaponGroup.position.set(0, -9.8, 1.5);
     rig.rightArm.add(rig.weaponGroup);
     rig.weaponStyle = opts.weaponStyle;
   }
@@ -492,9 +695,8 @@ export function updateCharacterRig(
 
   if (opts.gender && opts.gender !== rig.gender) {
     const isFemale = opts.gender === 'female';
-    rig.leftPad.scale.set(isFemale ? 0.8 : 1.0, isFemale ? 0.62 : 0.72, isFemale ? 0.9 : 1.1);
+    rig.leftPad.scale.set(isFemale ? 0.82 : 1.05, isFemale ? 0.62 : 0.72, isFemale ? 0.92 : 1.12);
     rig.rightPad.scale.copy(rig.leftPad.scale);
-    rig.cloak.scale.set(isFemale ? 1.24 : 1.15, 1, 0.25);
     rig.gender = opts.gender;
   }
 
@@ -508,22 +710,44 @@ export function updateCharacterRig(
     rig.weaponAuraMat.opacity = 0.28 + Math.sin(opts.now * 0.008) * 0.1;
   }
 
-  rig.offhandGroup.visible = (opts.weaponStyle ?? rig.weaponStyle) === 'melee';
+  const activeStyle = opts.weaponStyle ?? rig.weaponStyle;
+  rig.offhandGroup.visible = activeStyle === 'melee' || activeStyle === 'beam';
+  if (rig.offhandShield) rig.offhandShield.visible = activeStyle === 'melee';
+  if (rig.offhandBlade) rig.offhandBlade.visible = activeStyle === 'beam';
 
-  const stride = opts.isMoving ? Math.sin(opts.walkPhase) * 0.65 : 0;
+  const stride = opts.isMoving ? Math.sin(opts.walkPhase) * 0.66 : 0;
   rig.leftLeg.rotation.x = stride;
   rig.rightLeg.rotation.x = -stride;
-  rig.leftArm.rotation.x = -stride * 0.7;
-  rig.cloak.rotation.x = (opts.isMoving ? 0.34 : 0.16) + Math.sin(opts.now * 0.008) * 0.06;
+
+  // Smooth multi-layered billowing cloak motion (zero allocations)
+  const windWave = Math.sin(opts.now * 0.0072 + opts.walkPhase * 0.35);
+  const windFlutter = Math.cos(opts.now * 0.0115);
+  const dashBoost = opts.dashTime > 0 ? 0.38 : 0;
+  const cloakPitch = (opts.isMoving ? 0.38 : 0.15) + dashBoost + windWave * (opts.isMoving ? 0.1 : 0.045);
+  rig.cloak.rotation.x = cloakPitch;
+  rig.cloak.rotation.z = windFlutter * (opts.isMoving ? 0.065 : 0.025);
+  if (rig.cloakMantle) {
+    rig.cloakMantle.rotation.x = 0.18 + cloakPitch * 0.45;
+    rig.cloakMantle.rotation.z = -windFlutter * 0.02;
+  }
 
   if (opts.attackSwing > 0) {
     const swing = Math.sin((1 - opts.attackSwing) * Math.PI);
-    rig.rightArm.rotation.x = -1.35 * swing - 0.3;
-    rig.rightArm.rotation.y = (0.5 - opts.attackSwing) * 1.1;
-    rig.bodyGroup.rotation.y = (0.5 - opts.attackSwing) * 0.28;
+    rig.rightArm.rotation.x = -1.38 * swing - 0.3;
+    rig.rightArm.rotation.y = (0.5 - opts.attackSwing) * 1.15;
+    if (activeStyle === 'beam') {
+      rig.leftArm.rotation.x = -1.12 * swing - 0.2;
+      rig.leftArm.rotation.y = -(0.5 - opts.attackSwing) * 1.05;
+    } else {
+      rig.leftArm.rotation.x = -stride * 0.7;
+      rig.leftArm.rotation.y = 0;
+    }
+    rig.bodyGroup.rotation.y = (0.5 - opts.attackSwing) * 0.3;
   } else {
     rig.rightArm.rotation.x = stride * 0.6 - 0.25;
     rig.rightArm.rotation.y = 0;
+    rig.leftArm.rotation.x = -stride * 0.7;
+    rig.leftArm.rotation.y = 0;
     rig.bodyGroup.rotation.y = 0;
   }
 
@@ -547,7 +771,7 @@ export function updateCharacterRig(
   rig.relicHalo.visible = Boolean(opts.relicCarrierActive);
   if (opts.relicCarrierActive) {
     rig.relicHalo.rotation.z = opts.now * 0.003;
-    rig.relicHalo.position.y = 42 + Math.sin(opts.now * 0.008) * 2.5;
+    rig.relicHalo.position.y = 43 + Math.sin(opts.now * 0.008) * 2.5;
   }
 }
 
@@ -560,11 +784,14 @@ export interface MonsterRig3D {
   bodyGroup: THREE.Group;
   coreMats: THREE.MeshStandardMaterial[];
   baseColors: THREE.Color[];
+  baseEmissives?: THREE.Color[];
+  baseEmissiveIntensities?: number[];
   ringMat: THREE.MeshBasicMaterial;
   telegraphMesh?: THREE.Mesh;
   wingL?: THREE.Mesh;
   wingR?: THREE.Mesh;
   eliteCrest?: THREE.Mesh;
+  runeRing?: THREE.Mesh;
   isSlime?: boolean;
   limbFL?: THREE.Mesh;
   limbFR?: THREE.Mesh;
@@ -582,24 +809,29 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
   const root = new THREE.Group();
   const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
-  root.add(makeContactAoDisc(Math.max(16, m.radius * 1.2)));
+  root.add(makeContactAoDisc(Math.max(16, m.radius * 1.25)));
 
   const coreMats: THREE.MeshStandardMaterial[] = [];
   const baseColors: THREE.Color[] = [];
+  const baseEmissives: THREE.Color[] = [];
+  const baseEmissiveIntensities: number[] = [];
 
   const regMat = (color: string | number, opts?: Parameters<typeof makeFlatMat>[1]) => {
     const mat = makeFlatMat(color, opts);
     coreMats.push(mat);
     baseColors.push(mat.color.clone());
+    baseEmissives.push(mat.emissive.clone());
+    baseEmissiveIntensities.push(mat.emissiveIntensity);
     return mat;
   };
 
   const mainColor = m.color || '#ef4444';
-  const bodyMat = regMat(mainColor, { roughness: 0.56, metalness: 0.16 });
-  const armorMat = regMat('#332e2b', { roughness: 0.45, metalness: 0.45 });
+  const bodyMat = regMat(mainColor, { roughness: 0.54, metalness: 0.18 });
+  const armorMat = regMat('#36322f', { roughness: 0.4, metalness: 0.54, envMapIntensity: 1.3 });
+  const goldAccentMat = regMat('#d4a853', { roughness: 0.28, metalness: 0.82, envMapIntensity: 1.4 });
   const glowMat = regMat('#fde047', {
     emissive: m.isBoss ? '#f59e0b' : mainColor,
-    emissiveIntensity: m.isBoss ? 1.0 : 0.55,
+    emissiveIntensity: m.isBoss ? 1.15 : 0.72,
   });
 
   const ringMat = new THREE.MeshBasicMaterial({
@@ -619,6 +851,7 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
   let wingL: THREE.Mesh | undefined;
   let wingR: THREE.Mesh | undefined;
   let eliteCrest: THREE.Mesh | undefined;
+  let runeRing: THREE.Mesh | undefined;
   let isSlime = false;
   let limbFL: THREE.Mesh | undefined;
   let limbFR: THREE.Mesh | undefined;
@@ -629,7 +862,12 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
   const form = MONSTER_FORMS.get(sp);
   const isTreant = sp.includes('hoa_tinh') || sp.includes('co_thu') || sp.includes('thao_moc');
   const isBeast = sp.includes('lang') || sp.includes('su_tu') || sp.includes('hung') || sp.includes('ho') || sp.includes('bao');
+  const isKnight =
+    !sp.includes('giap_trung') &&
+    (sp.includes('ve_si') || sp.includes('binh') || sp.includes('tuong') || sp.includes('kiem') || sp.includes('co_giap'));
   const isGolem = sp.includes('khoi_loi') || sp.includes('giap_trung') || sp.includes('nhan_ma');
+  const isSpirit =
+    m.behavior === 'ranged' || sp.includes('ma') || sp.includes('hu_khong') || sp.includes('vong_linh') || sp.includes('tinh_linh');
 
   if (m.isDummy) {
     const woodMat = regMat('#7c4a26', { pbrSet: getArchTextureSet('bark'), bumpScale: 1.2 });
@@ -668,12 +906,11 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
       part(armorMat, 0, 1.35, 0, 0.3, 0.32, 0.9);
       part(bodyMat, 0, 1.5, 0.63, 0.34, 0.34, 0.36);
       eyes(1.56, 0.91);
-      // Offset vertices from the pivot so wings hinge at the thorax.
       const wing = (side: number) => {
         const geo = bat ? new THREE.OctahedronGeometry(1) : new THREE.IcosahedronGeometry(1, 1);
         geo.translate(side, 0, 0);
         const mesh = new THREE.Mesh(geo, bodyMat);
-        mesh.scale.set(bat ? 0.94 : 0.78, 0.13, bat ? 0.67 : 0.89);
+        mesh.scale.set(bat ? 0.98 : 0.82, 0.13, bat ? 0.69 : 0.92);
         mesh.position.set(0, 1.42, 0);
         mesh.rotation.y = side * (bat ? 0.38 : -0.22);
         bodyGroup.add(mesh);
@@ -695,6 +932,23 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
         const r = spirit ? 1.08 : 0.48;
         part(i % 2 ? glowMat : bodyMat, r * Math.cos(a), spirit ? 1.4 : 0.68,
           r * Math.sin(a), 0.12, spirit ? 0.34 : 0.55, 0.12, true).name = 'floating';
+      }
+      if (spirit) {
+        runeRing = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.5, 2.5),
+          new THREE.MeshBasicMaterial({
+            map: getRuneCircleTexture(),
+            color: mainColor,
+            transparent: true,
+            opacity: 0.78,
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        runeRing.rotation.x = -Math.PI * 0.35;
+        runeRing.position.y = 1.45;
+        bodyGroup.add(runeRing);
       }
     } else if (form === 'serpent') {
       for (let i = 0; i < 8; i++) {
@@ -725,69 +979,133 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
       }
     }
   } else if (sp.includes('slime')) {
+    // Translucent glossy outer jelly dome + bright glowing mana nucleus & suspended bubbles
     isSlime = true;
     const gelMat = regMat(mainColor, {
-      roughness: 0.14,
-      metalness: 0.08,
+      roughness: 0.08,
+      metalness: 0.06,
       transparent: true,
-      opacity: 0.84,
-      envMapIntensity: 1.4,
+      opacity: 0.68,
+      envMapIntensity: 1.75,
+      depthWrite: false,
     });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), gelMat);
-    dome.scale.set(1.12, 1.15, 1.12);
-    dome.position.y = 0.08;
+    const puddle = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.16, 1.24, 0.14, 16),
+      gelMat
+    );
+    puddle.position.y = 0.07;
+
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.06, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), gelMat);
+    dome.scale.set(1.12, 1.18, 1.12);
+    dome.position.y = 0.1;
     dome.castShadow = true;
-    const nucleus = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 1), glowMat);
-    nucleus.position.y = 0.65;
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), glowMat);
-    eyeL.position.set(-0.26, 0.72, 0.78);
+
+    const coreMat = regMat('#ffffff', {
+      emissive: mainColor,
+      emissiveIntensity: 1.45,
+      roughness: 0.15,
+    });
+    const nucleus = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 1), coreMat);
+    nucleus.position.y = 0.66;
+
+    const bubblePositions: Array<[number, number, number, number]> = [
+      [-0.4, 0.46, 0.25, 0.13],
+      [0.36, 0.82, -0.22, 0.11],
+      [0.08, 0.42, -0.42, 0.1],
+    ];
+    for (const [bx, by, bz, br] of bubblePositions) {
+      const bub = new THREE.Mesh(new THREE.SphereGeometry(br, 8, 6), coreMat);
+      bub.position.set(bx, by, bz);
+      bodyGroup.add(bub);
+    }
+
+    const eyeMat = regMat('#0f172a', { roughness: 0.15 });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), eyeMat);
+    eyeL.position.set(-0.27, 0.72, 0.8);
     const eyeR = eyeL.clone();
-    eyeR.position.x = 0.26;
-    bodyGroup.add(dome, nucleus, eyeL, eyeR);
+    eyeR.position.x = 0.27;
+    bodyGroup.add(puddle, dome, nucleus, eyeL, eyeR);
   } else if (m.isBoss || m.behavior === 'boss') {
-    const torso = new THREE.Mesh(new THREE.SphereGeometry(1.05, 14, 12), bodyMat);
-    torso.scale.set(1.12, 1.32, 0.92);
-    torso.position.y = 1.65;
+    // Majestic Crested Dragon / Wyvern Boss with snout, dorsal crest, armored chest & sweeping wingspan
+    const torso = new THREE.Mesh(createArmorTorsoGeo(0.15), bodyMat);
+    torso.scale.set(1.05, 1.25, 1.0);
+    torso.position.set(0, 1.65, 0);
     torso.castShadow = true;
 
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), armorMat);
-    head.position.set(0, 2.95, 0.28);
+    const chestPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.56, 1.15, 8), armorMat);
+    chestPlate.position.set(0, 1.72, 0.22);
+    const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 1), glowMat);
+    chestGem.position.set(0, 1.85, 0.94);
+
+    // Crested draconic head + snout + swept horns + dorsal spikes
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.56, 12, 10), armorMat);
+    head.scale.set(0.95, 0.88, 1.22);
+    head.position.set(0, 2.98, 0.38);
     head.castShadow = true;
 
+    const snout = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.72, 6), bodyMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, 2.86, 1.05);
+
     const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 6), glowMat);
-    eyeL.position.set(-0.22, 3.0, 0.8);
+    eyeL.position.set(-0.24, 3.06, 0.86);
     const eyeR = eyeL.clone();
-    eyeR.position.x = 0.22;
+    eyeR.position.x = 0.24;
 
-    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.25, 8), glowMat);
-    hornL.position.set(-0.55, 3.65, 0.15);
-    hornL.rotation.z = 0.48;
+    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.38, 7), goldAccentMat);
+    hornL.position.set(-0.46, 3.62, -0.05);
+    hornL.rotation.z = 0.42;
+    hornL.rotation.x = -0.45;
     const hornR = hornL.clone();
-    hornR.position.x = 0.55;
-    hornR.rotation.z = -0.48;
+    hornR.position.x = 0.46;
+    hornR.rotation.z = -0.42;
 
-    const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 1), glowMat);
-    chestGem.position.set(0, 1.8, 0.96);
+    for (let c = 0; c < 3; c++) {
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.56 - c * 0.08, 5), glowMat);
+      crest.position.set(0, 3.45 - c * 0.38, -0.05 - c * 0.24);
+      crest.rotation.x = -0.55;
+      bodyGroup.add(crest);
+    }
 
-    const pL = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), armorMat);
-    pL.scale.set(1.2, 0.7, 1.1);
-    pL.position.set(-1.18, 2.45, 0);
+    // Swept spiked tail
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.85, 7), bodyMat);
+    tail.rotation.x = -Math.PI * 0.42;
+    tail.position.set(0, 0.95, -1.35);
+
+    // Armored pauldrons + heavy legs
+    const pL = new THREE.Mesh(new THREE.SphereGeometry(0.56, 10, 8), armorMat);
+    pL.scale.set(1.22, 0.72, 1.12);
+    pL.position.set(-1.18, 2.48, 0);
     pL.castShadow = true;
     const pR = pL.clone();
     pR.position.x = 1.18;
 
-    const wingMat = regMat(mainColor, { roughness: 0.48, side: THREE.DoubleSide, emissive: mainColor, emissiveIntensity: 0.22 });
-    const wingGeo = createDragonWingGeo(1.55, 0.95);
-    wingL = new THREE.Mesh(wingGeo, wingMat);
-    wingL.position.set(-0.48, 2.2, -0.55);
-    wingL.rotation.y = Math.PI + 0.32;
-    wingL.castShadow = true;
-    wingR = new THREE.Mesh(wingGeo, wingMat);
-    wingR.position.set(0.48, 2.2, -0.55);
-    wingR.rotation.y = -0.32;
-    wingR.castShadow = true;
+    const legGeo = new THREE.CylinderGeometry(0.24, 0.3, 0.95, 8);
+    limbFL = new THREE.Mesh(legGeo, armorMat);
+    limbFL.position.set(-0.56, 0.48, 0.15);
+    limbFR = new THREE.Mesh(legGeo, armorMat);
+    limbFR.position.set(0.56, 0.48, 0.15);
 
-    bodyGroup.add(torso, head, eyeL, eyeR, hornL, hornR, chestGem, pL, pR, wingL, wingR);
+    // Majestic dual-sparred dragon wings
+    const wingMat = regMat(mainColor, { roughness: 0.44, side: THREE.DoubleSide, emissive: mainColor, emissiveIntensity: 0.24 });
+    const wingGeo = createDragonWingGeo(1.78, 1.08);
+    wingL = new THREE.Mesh(wingGeo, wingMat);
+    wingL.position.set(-0.48, 2.24, -0.52);
+    wingL.rotation.y = Math.PI + 0.3;
+    wingL.castShadow = true;
+    const sparL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.65, 6), goldAccentMat);
+    sparL.rotation.z = -Math.PI * 0.38;
+    sparL.position.set(0.75, 0.38, 0);
+    wingL.add(sparL);
+
+    wingR = new THREE.Mesh(wingGeo, wingMat);
+    wingR.position.set(0.48, 2.24, -0.52);
+    wingR.rotation.y = -0.3;
+    wingR.castShadow = true;
+    const sparR = sparL.clone();
+    wingR.add(sparR);
+
+    bodyGroup.add(torso, chestPlate, chestGem, head, snout, eyeL, eyeR, hornL, hornR, tail, pL, pR, limbFL, limbFR, wingL, wingR);
   } else if (isTreant) {
     const bark = regMat('#5c3c24', { pbrSet: getArchTextureSet('bark'), bumpScale: 1.4 });
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.8, 1.75, 9), bark);
@@ -797,12 +1115,63 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
     const crown = new THREE.Mesh(createOrganicRockGeo(0.96, 1, 31, 0.9), bodyMat);
     crown.position.y = 2.05;
     crown.castShadow = true;
-    const blossom = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), glowMat);
+    const blossom = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), glowMat);
     blossom.position.set(0, 2.95, 0.25);
     bodyGroup.add(trunk, crown, blossom);
-  } else if (m.behavior === 'ranged' || sp.includes('ma') || sp.includes('hu_khong')) {
+  } else if (isKnight) {
+    // Armored Knight / Sentinel with visored helm, plume crest, cuirass, pauldrons & rune blade
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.9, 10), armorMat);
+    legs.position.y = 0.46;
+    legs.castShadow = true;
+    const torso = new THREE.Mesh(createArmorTorsoGeo(0.11), bodyMat);
+    torso.position.y = 1.48;
+    torso.castShadow = true;
+
+    const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.72, 10), armorMat);
+    helm.position.y = 2.48;
+    helm.castShadow = true;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.22), glowMat);
+    visor.position.set(0, 2.46, 0.42);
+    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.65, 6), glowMat);
+    plume.rotation.x = -0.35;
+    plume.position.set(0, 3.02, -0.1);
+
+    const padL = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), goldAccentMat);
+    padL.scale.set(1.1, 0.75, 1.0);
+    padL.position.set(-0.76, 1.98, 0);
+    const padR = padL.clone();
+    padR.position.x = 0.76;
+
+    const sword = new THREE.Mesh(createSculptedBladeGeo(1.75, 0.28), glowMat);
+    sword.position.set(0.88, 1.25, 0.3);
+    sword.rotation.x = -0.45;
+    bodyGroup.add(legs, torso, helm, visor, plume, padL, padR, sword);
+  } else if (isGolem) {
+    // Heavy Rune Golem with chiseled armored shoulders, brow ridge & core rune
+    const legs = new THREE.Mesh(createOrganicRockGeo(0.68, 1, 13, 0.72), armorMat);
+    legs.position.y = 0.52;
+    legs.scale.set(1.2, 0.85, 0.9);
+    legs.castShadow = true;
+    const torso = new THREE.Mesh(createOrganicRockGeo(0.9, 1, 29, 0.96), bodyMat);
+    torso.position.y = 1.56;
+    torso.scale.set(1.18, 1.08, 0.88);
+    torso.castShadow = true;
+    const head = new THREE.Mesh(createOrganicRockGeo(0.42, 1, 47, 0.85), armorMat);
+    head.position.y = 2.54;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.22), glowMat);
+    visor.position.set(0, 2.54, 0.34);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), glowMat);
+    core.position.set(0, 1.58, 0.66);
+    const padL = new THREE.Mesh(createOrganicRockGeo(0.44, 1, 61, 0.82), armorMat);
+    padL.position.set(-1.05, 2.05, 0);
+    padL.castShadow = true;
+    const padR = padL.clone();
+    padR.position.x = 1.05;
+    bodyGroup.add(legs, torso, head, visor, core, padL, padR);
+  } else if (isSpirit) {
+    // Spectral Wraith / Spirit Mage with flowing robe & spinning rune ring
     const robePts = [
-      new THREE.Vector2(0.84, -1.05),
+      new THREE.Vector2(0.86, -1.05),
       new THREE.Vector2(0.7, -0.45),
       new THREE.Vector2(0.42, 0.25),
       new THREE.Vector2(0.56, 0.82),
@@ -811,19 +1180,36 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
     const robe = new THREE.Mesh(new THREE.LatheGeometry(robePts, 14), bodyMat);
     robe.position.y = 1.65;
     robe.castShadow = true;
-    const cowl = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.14, 8, 14), bodyMat);
+    const cowl = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.14, 8, 14), bodyMat);
     cowl.rotation.x = Math.PI / 2;
     cowl.position.y = 2.66;
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 14, 12), armorMat);
     head.position.y = 2.95;
-    const orbit = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.08, 8, 22), glowMat);
-    orbit.rotation.x = Math.PI * 0.4;
-    orbit.position.y = 2.0;
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), glowMat);
+    eyeL.position.set(-0.15, 2.98, 0.4);
+    const eyeR = eyeL.clone();
+    eyeR.position.x = 0.15;
+
+    runeRing = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.35, 2.35),
+      new THREE.MeshBasicMaterial({
+        map: getRuneCircleTexture(),
+        color: mainColor,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    runeRing.rotation.x = -Math.PI * 0.36;
+    runeRing.position.set(0, 2.05, -0.15);
+
     const shardL = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), glowMat);
     shardL.position.set(-1.05, 1.9, 0);
     const shardR = shardL.clone();
     shardR.position.x = 1.05;
-    bodyGroup.add(robe, cowl, head, orbit, shardL, shardR);
+    bodyGroup.add(robe, cowl, head, eyeL, eyeR, runeRing, shardL, shardR);
   } else if (m.behavior === 'exploder') {
     const sphere = new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 1), bodyMat);
     sphere.position.y = 1.25;
@@ -862,26 +1248,6 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
     limbBR.position.set(0.46, 0.42, -0.72);
 
     bodyGroup.add(body, head, eyeL, eyeR, earL, earR, tail, limbFL, limbFR, limbBL, limbBR);
-
-  } else if (isGolem) {
-    const legs = new THREE.Mesh(createOrganicRockGeo(0.68, 1, 13, 0.72), armorMat);
-    legs.position.y = 0.52;
-    legs.scale.set(1.2, 0.85, 0.9);
-    legs.castShadow = true;
-    const torso = new THREE.Mesh(createOrganicRockGeo(0.88, 1, 29, 0.95), bodyMat);
-    torso.position.y = 1.52;
-    torso.scale.set(1.15, 1.05, 0.86);
-    torso.castShadow = true;
-    const head = new THREE.Mesh(createOrganicRockGeo(0.4, 1, 47, 0.85), armorMat);
-    head.position.y = 2.48;
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 1), glowMat);
-    core.position.set(0, 1.55, 0.62);
-    const padL = new THREE.Mesh(createOrganicRockGeo(0.42, 1, 61, 0.82), armorMat);
-    padL.position.set(-1.02, 2.0, 0);
-    padL.castShadow = true;
-    const padR = padL.clone();
-    padR.position.x = 1.02;
-    bodyGroup.add(legs, torso, head, core, padL, padR);
   } else {
     const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 0.85, 10), armorMat);
     legs.position.y = 0.45;
@@ -937,11 +1303,14 @@ export function createMonsterRig(m: SimMonster): MonsterRig3D {
     bodyGroup,
     coreMats,
     baseColors,
+    baseEmissives,
+    baseEmissiveIntensities,
     ringMat,
     telegraphMesh,
     wingL,
     wingR,
     eliteCrest,
+    runeRing,
     isSlime,
     limbFL,
     limbFR,
@@ -979,13 +1348,15 @@ export function updateMonsterRig(rig: MonsterRig3D, m: SimMonster, now: number):
 
     const form = MONSTER_FORMS.get(m.speciesId);
     if (form === 'serpent' || form === 'wisp' || form === 'jelly') {
-      rig.bodyGroup.children.forEach((child, i) => {
+      const children = rig.bodyGroup.children;
+      for (let i = 0; i < children.length; i++) {
+        const child = children[i];
         if (child.name === 'coil') child.position.x = Math.sin(now * 0.007 - i * 0.8) * i * 0.055;
         if (child.name === 'floating') {
           child.position.y = (form === 'wisp' ? 1.4 : 0.68) + Math.sin(now * 0.005 + i) * 0.18;
           child.rotation.z = Math.sin(now * 0.006 + i) * 0.35;
         }
-      });
+      }
     }
     if (rig.wingL && rig.wingR) {
       const flap = Math.sin(now * 0.007 + m.x * 0.02) * 0.42;
@@ -995,12 +1366,15 @@ export function updateMonsterRig(rig: MonsterRig3D, m: SimMonster, now: number):
     if (rig.eliteCrest) {
       rig.eliteCrest.rotation.y = now * 0.005;
     }
-    if (rig.limbFL && rig.limbFR && rig.limbBL && rig.limbBR) {
+    if (rig.runeRing) {
+      rig.runeRing.rotation.z = now * 0.0024;
+    }
+    if (rig.limbFL && rig.limbFR) {
       const gait = speed > 8 ? Math.sin(now * 0.014 + m.x * 0.03) * 0.55 : 0;
       rig.limbFL.rotation.x = gait;
-      rig.limbBR.rotation.x = gait;
       rig.limbFR.rotation.x = -gait;
-      rig.limbBL.rotation.x = -gait;
+      if (rig.limbBR) rig.limbBR.rotation.x = gait;
+      if (rig.limbBL) rig.limbBL.rotation.x = -gait;
     }
   }
 
@@ -1010,6 +1384,9 @@ export function updateMonsterRig(rig: MonsterRig3D, m: SimMonster, now: number):
     if (flashing) {
       mat.emissive.set('#ffffff');
       mat.emissiveIntensity = 0.9;
+    } else if (rig.baseEmissives && rig.baseEmissiveIntensities) {
+      mat.emissive.copy(rig.baseEmissives[i]);
+      mat.emissiveIntensity = rig.baseEmissiveIntensities[i];
     } else {
       mat.emissive.set(m.isBoss && i === rig.coreMats.length - 1 ? '#f59e0b' : '#000000');
       mat.emissiveIntensity = m.isBoss && i === rig.coreMats.length - 1 ? 0.75 : 0;
@@ -1314,75 +1691,432 @@ function buildOrganicTree(
   scale: number,
   theme: ObstacleTheme,
   rng: () => number,
-  barkMat: THREE.Material
+  barkMat: THREE.Material,
+  variant: 'auto' | 'sakura' | 'golden' | 'pine' | 'oak' = 'auto'
 ): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
-  g.add(makeContactAoDisc(22 * scale));
+  g.add(makeContactAoDisc(23 * scale));
+
+  let kind = variant;
+  if (kind === 'auto') {
+    const roll = rng();
+    if (theme === 'heaven') {
+      kind = roll > 0.45 ? 'golden' : 'sakura';
+    } else if (theme === 'forest') {
+      kind = roll < 0.14 ? 'sakura' : roll < 0.24 ? 'golden' : roll > 0.56 ? 'pine' : 'oak';
+    } else if (theme === 'ruins') {
+      kind = roll < 0.25 ? 'golden' : roll < 0.45 ? 'sakura' : 'oak';
+    } else {
+      kind = roll > 0.48 ? 'pine' : 'oak';
+    }
+  }
 
   const leafPalette =
-    theme === 'forest'
-      ? ['#2f6e3a', '#3d8246', '#25592e', '#4c8f4f']
-      : theme === 'heaven'
-        ? ['#e0c068', '#d4a853']
-        : ['#466134', '#55753d'];
+    kind === 'sakura'
+      ? ['#f9a8d4', '#fbcfe8', '#f472b6']
+      : kind === 'golden'
+        ? ['#f59e0b', '#fbbf24', '#eab308']
+        : theme === 'forest'
+          ? ['#2d7540', '#3d8f4f', '#235c32', '#4c9c56']
+          : ['#4a6b38', '#5c8244'];
+
   const leafColor = leafPalette[Math.floor(rng() * leafPalette.length)];
-  const leafMat = makeFlatMat(leafColor, { roughness: 0.78 });
+  const leafMat = makeFlatMat(leafColor, {
+    roughness: kind === 'sakura' ? 0.72 : 0.78,
+    emissive: kind === 'sakura' ? '#f472b6' : kind === 'golden' ? '#d97706' : '#000000',
+    emissiveIntensity: kind === 'sakura' || kind === 'golden' ? 0.12 : 0,
+  });
   applyFoliageShader(leafMat);
 
   // Root-flared gnarled trunk
   const trunkPts = [
-    new THREE.Vector2(8.2 * scale, 0),
+    new THREE.Vector2(8.6 * scale, 0),
     new THREE.Vector2(5.4 * scale, 5 * scale),
-    new THREE.Vector2(4.1 * scale, 16 * scale),
-    new THREE.Vector2(3.3 * scale, 26 * scale),
+    new THREE.Vector2(4.0 * scale, 16 * scale),
+    new THREE.Vector2(3.2 * scale, 27 * scale),
   ];
   const trunk = new THREE.Mesh(new THREE.LatheGeometry(trunkPts, 9), barkMat);
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   g.add(trunk);
 
-  // Two angled upper limbs
-  for (let b = 0; b < 2; b++) {
-    const branch = new THREE.Mesh(new THREE.CylinderGeometry(1.6 * scale, 2.9 * scale, 15 * scale, 7), barkMat);
-    branch.position.set((b === 0 ? -5 : 5) * scale, 24 * scale, (b === 0 ? 3 : -3) * scale);
-    branch.rotation.z = b === 0 ? 0.52 : -0.52;
+  // Sculpted spreading upper boughs
+  const branchCount = kind === 'sakura' || kind === 'golden' ? 3 : 2;
+  for (let b = 0; b < branchCount; b++) {
+    const ang = (b / branchCount) * Math.PI * 2 + 0.4;
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(1.45 * scale, 2.75 * scale, 16 * scale, 7), barkMat);
+    branch.position.set(Math.cos(ang) * 5.2 * scale, 24.5 * scale, Math.sin(ang) * 5.2 * scale);
+    branch.rotation.z = -Math.cos(ang) * 0.56;
+    branch.rotation.x = Math.sin(ang) * 0.56;
     branch.castShadow = true;
     g.add(branch);
   }
 
-  if (rng() > 0.42) {
-    // Rich multi-tier alpine evergreen pine with shader-displaced foliage
-    for (let t = 0; t < 4; t++) {
+  if (kind === 'pine') {
+    // Rich 5-tier alpine evergreen pine with shader-displaced foliage
+    for (let t = 0; t < 5; t++) {
       const cone = new THREE.Mesh(
-        new THREE.ConeGeometry((20 - t * 3.8) * scale, (24 - t * 2.2) * scale, 11),
+        new THREE.ConeGeometry((21 - t * 3.2) * scale, (22 - t * 1.8) * scale, 11),
         leafMat
       );
-      cone.position.y = (28 + t * 13) * scale;
+      cone.position.y = (26 + t * 11.5) * scale;
       cone.rotation.y = rng() * Math.PI;
       cone.castShadow = true;
       cone.receiveShadow = true;
       g.add(cone);
     }
-  } else {
-    // Sculpted multi-lobe organic oak canopy
+  } else if (kind === 'sakura') {
+    // Multi-tiered cloud-like cherry blossom canopy + subtle fallen petal ring
+    const accentBlossomMat = makeFlatMat('#fdf2f8', { roughness: 0.7, emissive: '#fbcfe8', emissiveIntensity: 0.1 });
+    applyFoliageShader(accentBlossomMat);
+    const lobes: Array<[number, number, number, number, boolean]> = [
+      [0, 39, 0, 17.5, false],
+      [-11, 33, 6, 13.5, true],
+      [11, 34, -5, 14.0, false],
+      [3, 45, -7, 11.5, true],
+      [-5, 31, -10, 11.5, false],
+      [7, 42, 8, 10.5, true],
+    ];
+    for (let li = 0; li < lobes.length; li++) {
+      const [lx, ly, lz, r, isLight] = lobes[li];
+      const crown = new THREE.Mesh(
+        createOrganicRockGeo(r * scale, 1, Math.round((x + z) * 0.1) + li * 19, 0.66),
+        isLight ? accentBlossomMat : leafMat
+      );
+      crown.position.set(lx * scale, ly * scale, lz * scale);
+      crown.castShadow = true;
+      crown.receiveShadow = true;
+      g.add(crown);
+    }
+    const petalRing = new THREE.Mesh(
+      new THREE.RingGeometry(7 * scale, 21 * scale, 18),
+      new THREE.MeshBasicMaterial({
+        color: '#fbcfe8',
+        transparent: true,
+        opacity: 0.34,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    petalRing.rotation.x = -Math.PI / 2;
+    petalRing.position.y = 0.72;
+    g.add(petalRing);
+  } else if (kind === 'golden') {
+    // Ancient golden-leaf tree with tiered majestic crown & warm lantern-amber glow
     const lobes: Array<[number, number, number, number]> = [
-      [0, 38, 0, 17],
-      [-9, 32, 6, 12],
-      [9, 33, -5, 13],
-      [2, 42, -6, 11],
-      [-4, 30, -8, 10],
+      [0, 42, 0, 19.5],
+      [-12, 35, 7, 14],
+      [12, 36, -6, 14.5],
+      [2, 50, -5, 13],
+      [-6, 33, -10, 12],
+      [6, 45, 9, 11.5],
     ];
     for (let li = 0; li < lobes.length; li++) {
       const [lx, ly, lz, r] = lobes[li];
       const crown = new THREE.Mesh(
-        createOrganicRockGeo(r * scale, 1, Math.round((x + z) * 0.1) + li * 17, 0.85),
+        createOrganicRockGeo(r * scale, 1, Math.round((x + z) * 0.1) + li * 23, 0.74),
         leafMat
       );
       crown.position.set(lx * scale, ly * scale, lz * scale);
       crown.castShadow = true;
       crown.receiveShadow = true;
       g.add(crown);
+    }
+  } else {
+    // Sculpted multi-lobe organic oak canopy
+    const lobes: Array<[number, number, number, number]> = [
+      [0, 39, 0, 17.5],
+      [-9.5, 32, 6, 12.5],
+      [9.5, 33, -5, 13],
+      [2, 44, -6, 11.5],
+      [-4, 30, -8, 10.5],
+    ];
+    for (let li = 0; li < lobes.length; li++) {
+      const [lx, ly, lz, r] = lobes[li];
+      const crown = new THREE.Mesh(
+        createOrganicRockGeo(r * scale, 1, Math.round((x + z) * 0.1) + li * 17, 0.84),
+        leafMat
+      );
+      crown.position.set(lx * scale, ly * scale, lz * scale);
+      crown.castShadow = true;
+      crown.receiveShadow = true;
+      g.add(crown);
+    }
+  }
+  return g;
+}
+
+function buildAncientRunePillar(
+  x: number,
+  z: number,
+  height: number,
+  rad: number,
+  stoneMat: THREE.Material,
+  runeColor: string,
+  rng: () => number
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.add(makeContactAoDisc(rad * 1.4));
+
+  const runeMat = makeFlatMat(runeColor, {
+    emissive: runeColor,
+    emissiveIntensity: 0.72,
+    roughness: 0.25,
+  });
+  const mossMat = makeFlatMat('#3f6e3a', { roughness: 0.88 });
+  applyFoliageShader(mossMat);
+
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.95, rad * 1.15, 8, 8), stoneMat);
+  plinth.position.y = 4;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.54, rad * 0.68, height, 8), stoneMat);
+  shaft.position.y = 8 + height * 0.5;
+  shaft.rotation.y = rng() * Math.PI;
+  shaft.castShadow = true;
+  shaft.receiveShadow = true;
+
+  // Softly glowing engraved rune collar & vertical rune strips
+  const runeBand = new THREE.Mesh(new THREE.TorusGeometry(rad * 0.62, 1.1, 6, 12), runeMat);
+  runeBand.rotation.x = Math.PI / 2;
+  runeBand.position.y = 8 + height * 0.62;
+
+  for (let r = 0; r < 3; r++) {
+    const a = (r / 3) * Math.PI * 2;
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.4, height * 0.42, 1.2), runeMat);
+    strip.position.set(Math.cos(a) * rad * 0.6, 8 + height * 0.42, Math.sin(a) * rad * 0.6);
+    strip.rotation.y = -a;
+    g.add(strip);
+  }
+
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.68, 9, 6), stoneMat);
+  cap.position.y = 8 + height + 4.5;
+  cap.castShadow = true;
+
+  const mossClump = new THREE.Mesh(createOrganicRockGeo(rad * 0.52, 1, Math.round(x + z), 0.55), mossMat);
+  mossClump.position.set(rad * 0.42, 7.5, rad * 0.3);
+
+  g.add(plinth, shaft, runeBand, cap, mossClump);
+  return g;
+}
+
+function buildMossyStoneArch(
+  x: number,
+  z: number,
+  rotY: number,
+  span: number,
+  stoneMat: THREE.Material,
+  runeColor: string
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+
+  const mossMat = makeFlatMat('#3d6e39', { roughness: 0.88 });
+  applyFoliageShader(mossMat);
+  const runeMat = makeFlatMat(runeColor, {
+    emissive: runeColor,
+    emissiveIntensity: 0.68,
+    roughness: 0.25,
+  });
+
+  const half = span * 0.5;
+  const h = span * 0.72;
+  for (const side of [-1, 1]) {
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(14, 7, 14), stoneMat);
+    plinth.position.set(side * half, 3.5, 0);
+    plinth.receiveShadow = true;
+    const pier = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.8, h, 8), stoneMat);
+    pier.position.set(side * half, 7 + h * 0.5, 0);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    const baseMoss = new THREE.Mesh(createOrganicRockGeo(6.5, 1, Math.round(x + side * 19), 0.6), mossMat);
+    baseMoss.position.set(side * (half - 3.5), 4, 3);
+    g.add(plinth, pier, baseMoss);
+  }
+
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(half, 4.6, 8, 18, Math.PI), stoneMat);
+  arch.position.set(0, 7 + h, 0);
+  arch.castShadow = true;
+
+  const keystoneRune = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), runeMat);
+  keystoneRune.position.set(0, 7 + h + half, 3.5);
+
+  const topMoss1 = new THREE.Mesh(createOrganicRockGeo(7.5, 1, Math.round(z + 7), 0.55), mossMat);
+  topMoss1.position.set(-half * 0.45, 7 + h + half * 0.85, 1.5);
+  const topMoss2 = new THREE.Mesh(createOrganicRockGeo(6.8, 1, Math.round(x + 13), 0.55), mossMat);
+  topMoss2.position.set(half * 0.42, 7 + h + half * 0.88, -1.2);
+
+  g.add(arch, keystoneRune, topMoss1, topMoss2);
+  return g;
+}
+
+function buildManaCrystalCluster(
+  x: number,
+  z: number,
+  scale: number,
+  colorHex: string,
+  stoneMat: THREE.Material,
+  rng: () => number
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.add(makeContactAoDisc(15 * scale));
+
+  const baseRock = new THREE.Mesh(createOrganicRockGeo(12 * scale, 1, Math.round(x + z), 0.55), stoneMat);
+  baseRock.position.y = 4 * scale;
+  baseRock.receiveShadow = true;
+  g.add(baseRock);
+
+  const crystalMat = makeFlatMat(colorHex, {
+    emissive: colorHex,
+    emissiveIntensity: 0.62,
+    roughness: 0.14,
+    metalness: 0.22,
+    transparent: true,
+    opacity: 0.86,
+    envMapIntensity: 1.6,
+  });
+
+  const spires = 5;
+  for (let i = 0; i < spires; i++) {
+    const a = (i / spires) * Math.PI * 2 + rng() * 0.5;
+    const isCenter = i === 0;
+    const h = (isCenter ? 28 : 14 + rng() * 11) * scale;
+    const r = (isCenter ? 5.2 : 3.2 + rng() * 1.4) * scale;
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), crystalMat);
+    spire.position.set(
+      isCenter ? 0 : Math.cos(a) * 5.5 * scale,
+      h * 0.48 + 3 * scale,
+      isCenter ? 0 : Math.sin(a) * 5.5 * scale
+    );
+    if (!isCenter) {
+      spire.rotation.z = -Math.cos(a) * (0.28 + rng() * 0.25);
+      spire.rotation.x = Math.sin(a) * (0.28 + rng() * 0.25);
+    }
+    spire.castShadow = true;
+    g.add(spire);
+  }
+  return g;
+}
+
+function buildWoodenSignpost(
+  x: number,
+  z: number,
+  rotY: number,
+  accentColor: string,
+  timberMat: THREE.Material,
+  stoneMat: THREE.Material
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+  g.add(makeContactAoDisc(11));
+
+  const cairn = new THREE.Mesh(createOrganicRockGeo(7.2, 1, Math.round(x + z), 0.55), stoneMat);
+  cairn.position.y = 3;
+  cairn.receiveShadow = true;
+
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.2, 27, 7), timberMat);
+  post.position.y = 13.5;
+  post.castShadow = true;
+
+  const plankMat = makeFlatMat('#9c6e41', { roughness: 0.85, pbrSet: getArchTextureSet('bark'), bumpScale: 0.6 });
+  const trimMat = makeFlatMat(accentColor || '#d4a853', { roughness: 0.45, metalness: 0.35 });
+
+  for (let b = 0; b < 2; b++) {
+    const dir = b === 0 ? 1 : -1;
+    const signGroup = new THREE.Group();
+    signGroup.position.set(dir * 3.5, 22 - b * 5.5, 0);
+    signGroup.rotation.y = b * 0.45;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(14, 3.6, 1.3), plankMat);
+    board.castShadow = true;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(2.2, 3.5, 4), trimMat);
+    tip.rotation.z = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+    tip.position.x = dir * 8.4;
+    signGroup.add(board, tip);
+    g.add(signGroup);
+  }
+
+  const lantern = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 8, 6),
+    makeFlatMat('#fde047', { emissive: '#f59e0b', emissiveIntensity: 1.35 })
+  );
+  lantern.position.set(0, 28.2, 0);
+
+  g.add(cairn, post, lantern);
+  return g;
+}
+
+function buildLakesideFoliage(
+  cx: number,
+  cz: number,
+  radius: number,
+  seed: number,
+  rng: () => number
+): THREE.Group {
+  const g = new THREE.Group();
+  const padMat = makeFlatMat('#347a42', { roughness: 0.55, side: THREE.DoubleSide });
+  const lotusMat = makeFlatMat('#f9a8d4', { emissive: '#f472b6', emissiveIntensity: 0.2, roughness: 0.5 });
+  const reedMat = makeFlatMat('#537d3b', { roughness: 0.82 });
+  applyFoliageShader(reedMat);
+  const cattailMat = makeFlatMat('#6b4423', { roughness: 0.92 });
+
+  const padGeo = new THREE.CircleGeometry(4.2, 10, 0.25, Math.PI * 1.75);
+  padGeo.rotateX(-Math.PI / 2);
+
+  // Floating lily pads & lotus flowers inside lake margin
+  const padCount = Math.min(14, Math.max(6, Math.round(radius / 18)));
+  for (let i = 0; i < padCount; i++) {
+    const a = rng() * Math.PI * 2;
+    const dist = radius * (0.42 + rng() * 0.42);
+    const px = cx + Math.cos(a) * dist;
+    const pz = cz + Math.sin(a) * dist;
+    const pad = new THREE.Mesh(padGeo, padMat);
+    const s = 0.75 + rng() * 0.7;
+    pad.scale.set(s, 1, s);
+    pad.position.set(px, 0.72, pz);
+    pad.rotation.y = rng() * Math.PI * 2;
+    g.add(pad);
+
+    if (i % 3 === 0) {
+      const lotus = new THREE.Mesh(new THREE.OctahedronGeometry(2.1 * s, 0), lotusMat);
+      lotus.scale.set(1.2, 0.65, 1.2);
+      lotus.position.set(px, 1.4, pz);
+      g.add(lotus);
+    }
+  }
+
+  // Lakeside reeds & cattails around shoreline
+  const reedClumps = Math.min(18, Math.max(8, Math.round(radius / 14)));
+  for (let c = 0; c < reedClumps; c++) {
+    const a = (c / reedClumps) * Math.PI * 2 + (seed % 7) * 0.2 + (rng() - 0.5) * 0.25;
+    const lobe =
+      1 +
+      Math.sin(a * 3 + seed) * 0.11 +
+      Math.cos(a * 5 - seed * 0.7) * 0.065 +
+      Math.sin(a * 2 + 1.1) * 0.08;
+    const r = radius * lobe * (0.94 + rng() * 0.09);
+    const bx = cx + Math.cos(a) * r;
+    const bz = cz + Math.sin(a) * r;
+    for (let s = 0; s < 3; s++) {
+      const h = 11 + rng() * 9;
+      const ox = bx + (rng() - 0.5) * 6;
+      const oz = bz + (rng() - 0.5) * 6;
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.65, h, 5), reedMat);
+      stalk.position.set(ox, h * 0.5, oz);
+      stalk.rotation.z = (rng() - 0.5) * 0.22;
+      stalk.rotation.x = (rng() - 0.5) * 0.22;
+      g.add(stalk);
+      if (s === 0) {
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 4.2, 6), cattailMat);
+        head.position.set(ox, h * 0.85, oz);
+        head.rotation.copy(stalk.rotation);
+        g.add(head);
+      }
     }
   }
   return g;
@@ -1405,9 +2139,10 @@ function buildObstacleProps(
     for (let i = 0; i < count; i++) {
       const ox = ob.x + 14 + rng() * Math.max(8, ob.w - 28);
       const oz = ob.y + 14 + rng() * Math.max(8, ob.h - 28);
-      if (rng() > 0.25) {
+      const roll = rng();
+      if (roll > 0.28) {
         g.add(buildOrganicTree(ox, oz, 0.9 + rng() * 0.45, theme, rng, barkMat));
-      } else {
+      } else if (roll > 0.14) {
         const rock = new THREE.Mesh(
           createOrganicRockGeo(16 + rng() * 8, 1, Math.round(ox * 3 + oz), 0.72),
           stoneMat
@@ -1417,17 +2152,25 @@ function buildObstacleProps(
         rock.castShadow = true;
         rock.receiveShadow = true;
         g.add(rock);
+      } else if (roll > 0.06) {
+        g.add(buildAncientRunePillar(ox, oz, 26 + rng() * 14, 11, stoneMat, '#34d399', rng));
+      } else {
+        g.add(buildManaCrystalCluster(ox, oz, 0.9 + rng() * 0.35, '#2dd4bf', stoneMat, rng));
       }
     }
     return g;
   }
 
   if (theme === 'glacier') {
-    const iceMat = makeFlatMat('#7dd3fc', { roughness: 0.16, metalness: 0.18, envMapIntensity: 1.5, transparent: true, opacity: 0.88 });
+    const iceMat = makeFlatMat('#7dd3fc', { roughness: 0.14, metalness: 0.18, envMapIntensity: 1.65, transparent: true, opacity: 0.86 });
     const snowRockMat = makeFlatMat('#cbd5e1', { roughness: 0.85, pbrSet: getArchTextureSet('stoneWall'), bumpScale: 1.2 });
     for (let i = 0; i < count; i++) {
       const ox = ob.x + 14 + rng() * Math.max(8, ob.w - 28);
       const oz = ob.y + 14 + rng() * Math.max(8, ob.h - 28);
+      if (i === 0 && rng() > 0.55) {
+        g.add(buildManaCrystalCluster(ox, oz, 1.05, '#7dd3fc', snowRockMat, rng));
+        continue;
+      }
       const isIce = i % 2 === 0;
       const shard = new THREE.Mesh(
         isIce
@@ -1446,19 +2189,23 @@ function buildObstacleProps(
 
   if (theme === 'volcano' || theme === 'nether') {
     const obsidianMat = makeFlatMat(ob.color || '#291d24', { roughness: 0.55, metalness: 0.22, pbrSet: getArchTextureSet('stoneWall'), bumpScale: 2.0 });
-    const emberMat = makeFlatMat(theme === 'volcano' ? '#f97316' : '#a855f7', {
-      emissive: theme === 'volcano' ? '#ea580c' : '#9333ea',
-      emissiveIntensity: 0.95,
-    });
     const rad = Math.max(18, Math.min(ob.w, ob.h) * 0.45);
     const spire = new THREE.Mesh(createOrganicRockGeo(rad, 1, Math.round(cx + cz), 1.65), obsidianMat);
     spire.position.set(cx, rad * 0.72, cz);
     spire.rotation.y = rng() * Math.PI;
     spire.castShadow = true;
     spire.receiveShadow = true;
-    const vein = new THREE.Mesh(new THREE.OctahedronGeometry(8.5, 1), emberMat);
-    vein.position.set(cx, 12, cz + Math.min(ob.w, ob.h) * 0.26);
-    g.add(spire, vein);
+    g.add(spire);
+    g.add(
+      buildManaCrystalCluster(
+        cx,
+        cz + Math.min(ob.w, ob.h) * 0.24,
+        0.85,
+        theme === 'volcano' ? '#f97316' : '#c084fc',
+        obsidianMat,
+        rng
+      )
+    );
     return g;
   }
 
@@ -1482,32 +2229,32 @@ function buildObstacleProps(
   }
 
   const blockMat = makeFlatMat(
-    theme === 'heaven' ? '#d6cfb8' : theme === 'ocean' ? '#2c5e70' : ob.color || '#565d69',
+    theme === 'heaven' ? '#dcd4be' : theme === 'ocean' ? '#2c6478' : ob.color || '#6b5e4d',
     { roughness: 0.78, pbrSet: getArchTextureSet('stoneWall'), bumpScale: 1.8 }
   );
-  const trimMat = makeFlatMat(theme === 'heaven' ? '#e5b44c' : '#737c8a', { roughness: 0.55, metalness: 0.2 });
   const height = 28 + Math.min(48, (ob.w + ob.h) * 0.16);
   const rad = Math.max(16, Math.min(ob.w, ob.h) * 0.44);
   if (theme === 'heaven') {
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.05, rad * 1.15, 10, 8), trimMat);
-    plinth.position.set(cx, 5, cz);
-    plinth.castShadow = true;
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.52, rad * 0.62, height, 10), blockMat);
-    col.position.set(cx, 10 + height / 2, cz);
-    col.castShadow = true;
-    col.receiveShadow = true;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.85, rad * 0.65, 7, 8), trimMat);
-    cap.position.set(cx, 10 + height + 3, cz);
-    g.add(plinth, col, cap);
+    g.add(buildAncientRunePillar(cx, cz, height, rad * 0.85, blockMat, '#fde047', rng));
+  } else if (theme === 'ocean') {
+    g.add(buildManaCrystalCluster(cx, cz, 1.15, '#2dd4bf', blockMat, rng));
   } else {
-    const ruinRock = new THREE.Mesh(createOrganicRockGeo(rad, 1, Math.round(cx * 2 + cz), height / Math.max(1, rad)), blockMat);
-    ruinRock.position.set(cx, height * 0.42, cz);
-    ruinRock.castShadow = true;
-    ruinRock.receiveShadow = true;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.65, rad * 0.78, 5, 7), trimMat);
-    cap.position.set(cx, height * 0.82, cz);
-    cap.castShadow = true;
-    g.add(ruinRock, cap);
+    const roll = rng();
+    if (roll < 0.38) {
+      g.add(buildAncientRunePillar(cx, cz, height, rad * 0.78, blockMat, '#fbbf24', rng));
+    } else if (roll < 0.58 && span >= 54) {
+      g.add(buildMossyStoneArch(cx, cz, rng() * Math.PI, Math.min(44, span * 0.65), blockMat, '#38bdf8'));
+    } else {
+      const trimMat = makeFlatMat('#827768', { roughness: 0.55, metalness: 0.2 });
+      const ruinRock = new THREE.Mesh(createOrganicRockGeo(rad, 1, Math.round(cx * 2 + cz), height / Math.max(1, rad)), blockMat);
+      ruinRock.position.set(cx, height * 0.42, cz);
+      ruinRock.castShadow = true;
+      ruinRock.receiveShadow = true;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.65, rad * 0.78, 5, 7), trimMat);
+      cap.position.set(cx, height * 0.82, cz);
+      cap.castShadow = true;
+      g.add(ruinRock, cap);
+    }
   }
   return g;
 }
@@ -2098,7 +2845,7 @@ function buildHubRoyalCity3D(
     g.add(pole, orb, halo);
   }
 
-  // Ornamental Stone Planters framing the Central Plaza
+  // Ornamental Stone Planters + Blossoming Sakura & Golden Ancient Trees framing the Royal Plaza
   const shrubMat = makeFlatMat('#34703c', { roughness: 0.8 });
   const flowerMat = makeFlatMat('#f472b6', { emissive: '#ec4899', emissiveIntensity: 0.3 });
   for (let p = 0; p < 6; p++) {
@@ -2115,6 +2862,19 @@ function buildHubRoyalCity3D(
     bloom.position.set(px, 26, pz);
     g.add(box, bush, bloom);
   }
+  const hubTreeRng = seededRand(9071);
+  const hubBark = makeFlatMat('#4e3220', { pbrSet: getArchTextureSet('bark'), bumpScale: 1.5, roughness: 0.9 });
+  const sakuraSpots: Array<[number, number]> = [
+    [cx - 380, cz - 280],
+    [cx + 380, cz - 280],
+    [cx - 380, cz + 280],
+    [cx + 380, cz + 280],
+  ];
+  for (const [tx, tz] of sakuraSpots) {
+    g.add(buildOrganicTree(tx, tz, 1.12, 'forest', hubTreeRng, hubBark, 'sakura'));
+  }
+  g.add(buildOrganicTree(cx - 210, cz - 360, 1.24, 'heaven', hubTreeRng, hubBark, 'golden'));
+  g.add(buildOrganicTree(cx + 210, cz - 360, 1.24, 'heaven', hubTreeRng, hubBark, 'golden'));
 
   g.add(buildSkyline(cx, cz, 2200, HUB_STATIONS, windowGlowMat, nightGlowMats, true));
   for (const st of HUB_STATIONS) {
@@ -2283,12 +3043,13 @@ function buildSettlement3D(
           garden.setMatrixAt(placed, matrix.makeScale(46, 1, 51).setPosition(x, 2, z));
           trunks.setMatrixAt(placed, matrix.makeTranslation(x, 22, z));
           trees.setMatrixAt(placed, matrix.makeScale(size, size * 1.3, size).setPosition(x, size + 24, z));
-          trees.setColorAt(placed, new THREE.Color(['#387858','#59904c','#d38a68','#266049','#96a553'][i % 5]));
+          trees.setColorAt(placed, new THREE.Color(['#f9a8d4', '#fbbf24', '#387858', '#fbcfe8', '#d97706'][placed % 5]));
           placed++;
         }
       }
     }
     trees.count = trunks.count = garden.count = placed;
+    if (trees.instanceColor) trees.instanceColor.needsUpdate = true;
     trees.castShadow = true;
     g.add(trees, trunks, garden);
 
@@ -2391,9 +3152,9 @@ function buildGroundClutterInstanced(
     return Boolean(layout.settlements?.some((s) => Math.hypot(px - s.x, pz - s.y) < s.radius + 34));
   };
 
-  // Layer 1: Grass / Crystal / Ember tufts
-  const tuftGeo = new THREE.ConeGeometry(2.8, 12, 5);
-  tuftGeo.translate(0, 6, 0);
+  // Layer 1: Grass / Crystal / Ember tufts with natural per-instance variation
+  const tuftGeo = new THREE.ConeGeometry(2.6, 13, 5);
+  tuftGeo.translate(0, 6.5, 0);
   const colorMap: Partial<Record<ZoneId, string>> = {
     volcano: '#f97316',
     demon_realm: '#ef4444',
@@ -2402,7 +3163,8 @@ function buildGroundClutterInstanced(
     ghost_nether: '#a855f7',
     deep_ocean: '#38bdf8',
   };
-  const tuftMat = makeFlatMat(colorMap[zone] ?? '#4c803b', {
+  const isSpecialTuft = Boolean(colorMap[zone]);
+  const tuftMat = makeFlatMat(isSpecialTuft ? colorMap[zone]! : '#ffffff', {
     roughness: 0.82,
     emissive: zone === 'volcano' || zone === 'ghost_nether' ? colorMap[zone] : '#000000',
     emissiveIntensity: zone === 'volcano' || zone === 'ghost_nether' ? 0.35 : 0,
@@ -2411,6 +3173,12 @@ function buildGroundClutterInstanced(
   const tuftMesh = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
   tuftMesh.receiveShadow = true;
   const dummy = new THREE.Object3D();
+  const grassShades = [
+    new THREE.Color('#3e7d45'),
+    new THREE.Color('#4f944d'),
+    new THREE.Color('#2f663a'),
+    new THREE.Color('#6ca852'),
+  ];
   let placed = 0;
 
   for (let i = 0; i < tuftCount * 2 && placed < tuftCount; i++) {
@@ -2418,18 +3186,22 @@ function buildGroundClutterInstanced(
     const pz = 120 + rng() * (layout.height - 240);
     if (isInsideSettlement(px, pz)) continue;
     dummy.position.set(px, 0, pz);
-    dummy.rotation.set((rng() - 0.5) * 0.25, rng() * Math.PI * 2, (rng() - 0.5) * 0.25);
-    const s = 0.75 + rng() * 0.9;
-    dummy.scale.set(s, s * (0.8 + rng() * 0.6), s);
+    dummy.rotation.set((rng() - 0.5) * 0.28, rng() * Math.PI * 2, (rng() - 0.5) * 0.28);
+    const s = 0.75 + rng() * 0.95;
+    dummy.scale.set(s, s * (0.8 + rng() * 0.65), s);
     dummy.updateMatrix();
     tuftMesh.setMatrixAt(placed, dummy.matrix);
+    if (!isSpecialTuft) {
+      tuftMesh.setColorAt(placed, grassShades[placed % grassShades.length]);
+    }
     placed++;
   }
   tuftMesh.count = placed;
   tuftMesh.instanceMatrix.needsUpdate = true;
+  if (tuftMesh.instanceColor) tuftMesh.instanceColor.needsUpdate = true;
   g.add(tuftMesh);
 
-  // Layer 2: Biome wildflowers / glowing shrooms / crystals
+  // Layer 2: Multi-color wildflower blossom patches / glowing biome flora
   const accentColorMap: Partial<Record<ZoneId, string>> = {
     volcano: '#fb7185',
     demon_realm: '#f43f5e',
@@ -2438,29 +3210,41 @@ function buildGroundClutterInstanced(
     poison_swamp: '#a3e635',
     heaven_realm: '#fde047',
   };
-  const flowerGeo = new THREE.OctahedronGeometry(3.2, 0);
-  flowerGeo.translate(0, 4.2, 0);
-  const flowerMat = makeFlatMat(accentColorMap[zone] ?? '#fde047', {
-    emissive: accentColorMap[zone] ?? '#facc15',
-    emissiveIntensity: 0.35,
-    roughness: 0.5,
+  const isSpecialFlower = Boolean(accentColorMap[zone]);
+  const flowerGeo = new THREE.CylinderGeometry(3.4, 0.8, 3.6, 5);
+  flowerGeo.translate(0, 4.8, 0);
+  const flowerMat = makeFlatMat(isSpecialFlower ? accentColorMap[zone]! : '#ffffff', {
+    emissive: isSpecialFlower ? accentColorMap[zone]! : '#000000',
+    emissiveIntensity: isSpecialFlower ? 0.35 : 0,
+    roughness: 0.48,
   });
   const flowerMesh = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
+  const wildflowerPalette = [
+    new THREE.Color('#fde047'),
+    new THREE.Color('#f9a8d4'),
+    new THREE.Color('#fef9c3'),
+    new THREE.Color('#93c5fd'),
+    new THREE.Color('#c4b5fd'),
+  ];
   let placedF = 0;
   for (let i = 0; i < flowerCount * 2 && placedF < flowerCount; i++) {
     const px = 120 + rng() * (layout.width - 240);
     const pz = 120 + rng() * (layout.height - 240);
     if (isInsideSettlement(px, pz)) continue;
     dummy.position.set(px, 0, pz);
-    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-    const s = 0.65 + rng() * 0.85;
+    dummy.rotation.set((rng() - 0.5) * 0.2, rng() * Math.PI * 2, (rng() - 0.5) * 0.2);
+    const s = 0.72 + rng() * 0.9;
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     flowerMesh.setMatrixAt(placedF, dummy.matrix);
+    if (!isSpecialFlower) {
+      flowerMesh.setColorAt(placedF, wildflowerPalette[placedF % wildflowerPalette.length]);
+    }
     placedF++;
   }
   flowerMesh.count = placedF;
   flowerMesh.instanceMatrix.needsUpdate = true;
+  if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
   g.add(flowerMesh);
 
   // Layer 3: Smooth field pebbles
@@ -2618,7 +3402,7 @@ export function buildZoneStaticScene(
         water.position.set(bp.x, 0.52, bp.y);
         water.receiveShadow = true;
         animatedWaters.push(water);
-        group.add(shore, water);
+        group.add(shore, water, buildLakesideFoliage(bp.x, bp.y, bp.radius, seed, rng));
       } else if (isLava) {
         const lava = new THREE.Mesh(
           createOrganicLakeGeo(bp.radius, Math.round(bp.x + bp.y)),
@@ -2654,10 +3438,15 @@ export function buildZoneStaticScene(
     group.add(safeRing);
   }
 
-  // 5. Winding Medieval Cobblestone Roads
+  // 5. Winding Medieval Cobblestone Roads & Wooden Trail Signposts
   if (layout.roads) {
     for (const road of layout.roads) {
       group.add(buildRoadRibbon(road));
+    }
+  }
+  if (layout.signposts) {
+    for (const sp of layout.signposts) {
+      group.add(buildWoodenSignpost(sp.x, sp.y, (rng() - 0.5) * 0.8, sp.color, timberMat, stoneMat));
     }
   }
 
@@ -2696,6 +3485,57 @@ export function buildZoneStaticScene(
           windowGlowMat
         )
       );
+      // Blossoming sakura & golden-leaf ancient trees flanking town gates & sanctuaries
+      for (let d = 0; d < 4; d++) {
+        const ang = (d / 4) * Math.PI * 2 + Math.PI / 4;
+        const tx = stl.x + Math.cos(ang) * (stl.radius + 78);
+        const tz = stl.y + Math.sin(ang) * (stl.radius + 78);
+        group.add(
+          buildOrganicTree(
+            tx,
+            tz,
+            1.15,
+            theme.obstacleTheme,
+            rng,
+            barkMat,
+            d % 2 === 0 ? 'sakura' : 'golden'
+          )
+        );
+      }
+    }
+  }
+
+  // 6b. Sanctuary Landmarks around Shrines & Altars (Golden/Sakura trees, Rune Pillars & Mossy Stone Arches)
+  if (layout.shrines && layout.shrines.length > 0 && zone !== 'dungeon') {
+    for (let si = 0; si < layout.shrines.length; si++) {
+      const sh = layout.shrines[si];
+      if (sh.kind === 'chest' || sh.kind === 'dungeon_chest') continue;
+      const runeCol = sh.kind === 'heal' ? '#2dd4bf' : '#c084fc';
+      const ang = si * 1.37;
+      group.add(
+        buildAncientRunePillar(
+          sh.x + Math.cos(ang) * (sh.radius + 46),
+          sh.y + Math.sin(ang) * (sh.radius + 46),
+          32,
+          10.5,
+          stoneMat,
+          runeCol,
+          rng
+        )
+      );
+      if (si % 2 === 0) {
+        group.add(
+          buildOrganicTree(
+            sh.x - Math.cos(ang) * (sh.radius + 54),
+            sh.y - Math.sin(ang) * (sh.radius + 54),
+            1.05,
+            theme.obstacleTheme,
+            rng,
+            barkMat,
+            si % 4 === 0 ? 'golden' : 'sakura'
+          )
+        );
+      }
     }
   }
 

@@ -1587,11 +1587,11 @@ void drawCultivator;
 
 export function drawMinimap(ctx: CanvasRenderingContext2D, w: number, h: number, snap: RenderSnapshot) {
   const isCompact = w < 768;
-  const radius = isCompact ? 50 : 64;
-  const cx = w - radius - (isCompact ? 14 : 18);
-  const cy = (isCompact ? 56 : 62) + radius;
+  const radius = isCompact ? 46 : 64;
   const isOpenWorld = Boolean(ZONES[snap.zone]?.isOpenWorld);
   const hasMap = !isOpenWorld || Boolean(snap.char.unlockedMaps?.includes(snap.zone));
+  const cx = isCompact ? w - radius - 14 : w - radius - 22;
+  const cy = isCompact ? 56 + radius : h - radius - (hasMap ? 22 : 34);
   const viewWorldRadius = snap.zone === 'hub' ? 1200 : 1550;
   const scale = radius / viewWorldRadius;
 

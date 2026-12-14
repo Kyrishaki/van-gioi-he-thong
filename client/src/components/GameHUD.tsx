@@ -374,11 +374,11 @@ export const GameHUD: React.FC<Props> = ({
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3">
       {/* TOP BAR */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[268px_minmax(0,1fr)_272px] items-start gap-2 sm:gap-2.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[276px_minmax(0,1fr)_292px] items-start gap-2 sm:gap-2.5">
         {/* TOP-LEFT: Character Crest & Survival Card */}
         <div className="flex flex-col gap-1.5">
           {!exploreMode && (
-            <div className="sys-panel grimoire-frame pointer-events-auto w-full max-w-[210px] sm:max-w-[268px] rounded-[12px] border border-[rgba(212,168,83,0.22)] p-2.5 sm:p-3">
+            <div className="sys-panel grimoire-frame pointer-events-auto w-full max-w-[210px] sm:max-w-[276px] rounded-[12px] border border-[rgba(212,168,83,0.22)] p-2.5 sm:p-3">
               {/* Crest + Identity Header */}
               <div className="flex items-start gap-2.5">
                 <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[rgba(212,168,83,0.38)] bg-[#12100e] shadow-[inset_0_0_0_2px_rgba(239,233,222,0.04)]">
@@ -451,13 +451,13 @@ export const GameHUD: React.FC<Props> = ({
                 <div className="relative h-3.5 w-full overflow-hidden rounded-[4px] border border-[rgba(239,233,222,0.1)] bg-[#12100e]">
                   <div className="h-full bg-[#e5484d] transition-[width] duration-150" style={{ width: `${hpPct}%` }} />
                   <span className="font-mono-num tabular-nums absolute inset-0 flex items-center justify-center text-[10px] font-medium text-[#efe9de]">
-                    HP {Math.round(char.hp)} / {derived.maxHp}
+                    HP {Math.min(Math.round(char.hp), derived.maxHp)} / {derived.maxHp}
                   </span>
                 </div>
                 <div className="relative h-3 w-full overflow-hidden rounded-[4px] border border-[rgba(239,233,222,0.1)] bg-[#12100e]">
                   <div className="h-full bg-[#5b9bd5] transition-[width] duration-150" style={{ width: `${mpPct}%` }} />
                   <span className="font-mono-num tabular-nums absolute inset-0 flex items-center justify-center text-[10px] font-medium text-[#efe9de]">
-                    MP {Math.round(char.mp)} / {derived.maxMp}
+                    MP {Math.min(Math.round(char.mp), derived.maxMp)} / {derived.maxMp}
                   </span>
                 </div>
                 <div
@@ -1212,13 +1212,13 @@ export const GameHUD: React.FC<Props> = ({
         {/* TOP-RIGHT: Astronomical Clock + Season + Zone/Danger + Explore Toggle + Collapsible Quest + Toasts */}
         <div className="order-2 sm:order-none flex flex-col items-end gap-1.5">
           {exploreMode ? (
-            <div className="sys-panel pointer-events-auto inline-flex items-center gap-2 rounded-[10px] border border-[rgba(212,168,83,0.28)] px-3 py-1.5 text-xs">
-              <span className="inline-flex items-center gap-1" style={{ color: seasonMeta.accent }}>
+            <div className="sys-panel pointer-events-auto inline-flex items-center gap-2 whitespace-nowrap rounded-[10px] border border-[rgba(212,168,83,0.28)] px-3 py-1.5 text-xs">
+              <span className="inline-flex shrink-0 items-center gap-1" style={{ color: seasonMeta.accent }}>
                 {renderSeasonIcon(surv.season)}
               </span>
-              <span className="font-mono-num tabular-nums font-medium text-[#efe9de]">{clock.display24}</span>
-              <span className="text-[#9c958a]">·</span>
-              <span className="max-w-[110px] truncate font-medium" style={{ color: zoneDef.accentColor }}>
+              <span className="font-mono-num tabular-nums shrink-0 whitespace-nowrap font-medium text-[#efe9de]">{clock.display24}</span>
+              <span className="shrink-0 text-[#9c958a]">·</span>
+              <span className="max-w-[160px] truncate font-medium" style={{ color: zoneDef.accentColor }}>
                 {zoneDef.name}
               </span>
               <button
@@ -1226,7 +1226,7 @@ export const GameHUD: React.FC<Props> = ({
                 onClick={() => setExploreMode(false)}
                 aria-label="Hiện lại HUD"
                 title="Hiện lại giao diện HUD"
-                className="ml-1 inline-flex items-center gap-1 rounded-[6px] border border-[#d4a853]/45 bg-[#25211c] px-2 py-0.5 text-[11px] font-medium text-[#d4a853] hover:bg-[#d4a853]/20 cursor-pointer"
+                className="ml-1 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] border border-[#d4a853]/45 bg-[#25211c] px-2 py-0.5 text-[11px] font-medium text-[#d4a853] hover:bg-[#d4a853]/20 cursor-pointer"
               >
                 <Eye className="h-3.5 w-3.5 stroke-[1.5]" />
                 <span>Hiện HUD</span>
@@ -1254,7 +1254,7 @@ export const GameHUD: React.FC<Props> = ({
                   },
                   'hud_stardew_clock'
                 )}
-                className={`sys-panel grimoire-frame pointer-events-auto w-full max-w-[272px] rounded-[12px] px-3 py-2.5 text-xs ${
+                className={`sys-panel grimoire-frame pointer-events-auto w-full max-w-[292px] rounded-[12px] px-3 py-2.5 text-xs ${
                   dayPhase.isUrgent
                     ? '!border-[#e5484d]/65'
                     : dayPhase.isLate
@@ -1328,11 +1328,11 @@ export const GameHUD: React.FC<Props> = ({
                         {dayPhase.isUrgent && <AlertTriangle className="h-3.5 w-3.5 stroke-[1.5] text-[#e5484d]" />}
                         <span>{clock.display24}</span>
                       </div>
-                      <div className="flex items-center gap-1 text-[10px]" style={{ color: dayPhase.color }}>
-                        {isNight ? <Moon className="h-3 w-3 stroke-[1.5]" /> : <Sun className="h-3 w-3 stroke-[1.5]" />}
+                      <div className="flex items-center gap-1 whitespace-nowrap text-[10px]" style={{ color: dayPhase.color }}>
+                        {isNight ? <Moon className="h-3 w-3 shrink-0 stroke-[1.5]" /> : <Sun className="h-3 w-3 shrink-0 stroke-[1.5]" />}
                         <span>{dayPhase.label}</span>
-                        {activeModal && <Pause className="h-2.5 w-2.5 stroke-[1.5] text-[#9c958a]" />}
-                        <span className="text-[#9c958a]">· {char.farm.weather}</span>
+                        {activeModal && <Pause className="h-2.5 w-2.5 shrink-0 stroke-[1.5] text-[#9c958a]" />}
+                        <span className="truncate text-[#9c958a]">· {char.farm.weather}</span>
                       </div>
                     </div>
                   </div>
@@ -1430,7 +1430,7 @@ export const GameHUD: React.FC<Props> = ({
                 if (!nextQuest) return null;
                 const ready = tut.completedIds.includes(nextQuest.id);
                 return (
-                  <div className="sys-panel pointer-events-auto w-full max-w-[272px] rounded-[10px] border border-[rgba(239,233,222,0.1)] px-3 py-2 text-xs">
+                  <div className="sys-panel pointer-events-auto w-full max-w-[292px] rounded-[10px] border border-[rgba(239,233,222,0.1)] px-3 py-2 text-xs">
                     <div className="flex items-center justify-between gap-1 text-[#d4a853] font-medium">
                       <button
                         type="button"
@@ -1641,7 +1641,7 @@ export const GameHUD: React.FC<Props> = ({
                     if (isAiming) onCancelAim();
                     hideSystemTooltip(`hud_sk_${idx}`);
                   }}
-                  className={`relative flex h-13 w-24 sm:w-28 flex-col items-center justify-center rounded-[8px] border bg-[#1b1815] px-2 text-center hover:bg-[#25211c] transition-colors cursor-pointer overflow-hidden select-none ${
+                  className={`relative flex h-13 w-24 sm:w-28 xl:w-32 flex-col items-center justify-center rounded-[8px] border bg-[#1b1815] px-2 text-center hover:bg-[#25211c] transition-colors cursor-pointer overflow-hidden select-none ${
                     isAiming ? 'sys-aim-active' : ''
                   }`}
                   style={{ borderColor: isAiming ? '#d4a853' : 'rgba(239,233,222,0.14)' }}
@@ -1689,7 +1689,7 @@ export const GameHUD: React.FC<Props> = ({
                 if (hudCds.aimingSlot === 'system') onCancelAim();
                 hideSystemTooltip('hud_sys_skill');
               }}
-              className={`relative flex h-13 w-24 sm:w-28 flex-col items-center justify-center rounded-[8px] border bg-[#1b1815] px-2 text-center hover:bg-[#25211c] transition-colors cursor-pointer overflow-hidden select-none ${
+              className={`relative flex h-13 w-24 sm:w-28 xl:w-32 flex-col items-center justify-center rounded-[8px] border bg-[#1b1815] px-2 text-center hover:bg-[#25211c] transition-colors cursor-pointer overflow-hidden select-none ${
                 hudCds.aimingSlot === 'system' ? 'sys-aim-active' : ''
               }`}
               style={{ borderColor: hudCds.aimingSlot === 'system' ? '#d4a853' : `${sysDef.color}55` }}

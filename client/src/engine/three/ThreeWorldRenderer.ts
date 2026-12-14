@@ -144,7 +144,7 @@ export class ThreeWorldRenderer {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#8db8d9');
 
-    this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 25, 6200);
+    this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 25, 6200);
 
     // Post-processing pipeline (Selective Bloom + ACES OutputPass)
     this.composer = new EffectComposer(this.renderer);
@@ -379,8 +379,8 @@ export class ThreeWorldRenderer {
       this.camTargetZ += (snap.playerY - this.camTargetZ) * lerp;
     }
 
-    const camH = 570 * this.zoom;
-    const camZOffset = 510 * this.zoom;
+    const camH = 430 * this.zoom;
+    const camZOffset = 540 * this.zoom;
     this.camera.position.set(
       this.camTargetX + shake.x * 0.65,
       camH,
@@ -388,7 +388,7 @@ export class ThreeWorldRenderer {
     );
     this.camera.lookAt(
       this.camTargetX + shake.x * 0.25,
-      18,
+      36,
       this.camTargetZ + shake.y * 0.25
     );
     this.camera.updateMatrixWorld();

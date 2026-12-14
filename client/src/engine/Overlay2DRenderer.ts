@@ -446,7 +446,7 @@ export function renderOverlay2D(
       const distMeters = Math.round(distPx / 18);
       const proj = project(wp.x, 36, wp.y);
       const padX = 96;
-      const padTop = 88;
+      const padTop = 104;
       const padBottom = 158;
       const onScreen =
         proj.visible && proj.x >= padX && proj.x <= w - padX && proj.y >= padTop && proj.y <= h - padBottom;
@@ -466,6 +466,10 @@ export function renderOverlay2D(
         const scale = Math.min(Math.abs(rx), Math.abs(ry), 1);
         ax = cx + vx * scale;
         ay = cy + vy * scale;
+      }
+
+      if (w >= 768 && ax > w - 185 && ay > h - 195) {
+        ay = Math.min(ay, h - 200);
       }
 
       ctx.save();

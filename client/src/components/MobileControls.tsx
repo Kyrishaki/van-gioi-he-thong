@@ -80,7 +80,7 @@ export const MobileControls: React.FC<Props> = ({
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    const maxR = 42;
+    const maxR = Math.max(30, rect.width * 0.33);
     let dx = clientX - cx;
     let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
@@ -98,11 +98,18 @@ export const MobileControls: React.FC<Props> = ({
     onMove(0, 0);
   };
 
+  const cleanPromptText = hudCds.nearbyPrompt
+    ? hudCds.nearbyPrompt.replace(/^\[F\]\s*/i, '').trim()
+    : null;
+
   return (
     <div className="pointer-events-none fixed inset-0 z-20 touch-none-game">
-      {/* LEFT THUMB VIRTUAL JOYSTICK */}
+      {/* LEFT THUMB COMPACT VIRTUAL JOYSTICK */}
       <div
         ref={joyRef}
+        role="slider"
+        aria-label="Cần điều khiển di chuyển"
+        aria-valuetext="Điều hướng 8 hướng"
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -121,21 +128,26 @@ export const MobileControls: React.FC<Props> = ({
         onPointerCancel={(e) => {
           if (joyPointerId.current === e.pointerId) resetJoy();
         }}
-        className="pointer-events-auto fixed bottom-5 left-5 flex h-32 w-32 items-center justify-center rounded-full border border-[rgba(239,233,222,0.18)] bg-[#12110f]/60 backdrop-blur-sm shadow-lg"
+        className="pointer-events-auto fixed bottom-4 left-3 flex h-28 w-28 sm:h-32 sm:w-32 items-center justify-center rounded-full border border-[rgba(239,233,222,0.16)] bg-[#12100e]/65 backdrop-blur-sm shadow-lg"
       >
-        <div className="h-20 w-20 rounded-full border border-dashed border-[rgba(239,233,222,0.12)]" />
+        {/* Subtle cardinal ticks */}
+        <span className="absolute top-1.5 h-1.5 w-px bg-[rgba(212,168,83,0.45)]" />
+        <span className="absolute bottom-1.5 h-1.5 w-px bg-[rgba(212,168,83,0.45)]" />
+        <span className="absolute left-1.5 h-px w-1.5 bg-[rgba(212,168,83,0.45)]" />
+        <span className="absolute right-1.5 h-px w-1.5 bg-[rgba(212,168,83,0.45)]" />
+        <div className="h-16 w-16 sm:h-20 sm:w-20 rounded-full border border-dashed border-[rgba(239,233,222,0.12)]" />
         <div
-          className="absolute flex h-12 w-12 items-center justify-center rounded-full border border-[#d4a853]/70 bg-[#262421]/90 shadow-md"
+          className="absolute flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-[#d4a853]/75 bg-[#25211c]/95 shadow-md"
           style={{
             transform: `translate(${knobPos.x}px, ${knobPos.y}px)`,
           }}
         >
-          <div className="h-3.5 w-3.5 rounded-full bg-[#d4a853]" />
+          <div className="h-3 w-3 rounded-full bg-[#d4a853]" />
         </div>
       </div>
 
-      {/* RIGHT TOP MINI MAP, ZOOM + QUICK POTIONS */}
-      <div className="pointer-events-auto fixed right-3 top-40 flex flex-col items-end gap-1.5 sm:top-48">
+      {/* RIGHT TOP COMPACT MAP, ZOOM & QUICK POTIONS */}
+      <div className="pointer-events-auto fixed right-3 top-48 sm:top-56 flex flex-col items-end gap-1.5">
         <div className="flex gap-1">
           <button
             type="button"
@@ -165,132 +177,138 @@ export const MobileControls: React.FC<Props> = ({
 
         <div className="grid grid-cols-2 gap-1">
           {[
-            { slot: 1 as const, count: hpPotCount, icon: <Heart className="h-3.5 w-3.5 text-[#e5484d]" /> },
-            { slot: 2 as const, count: mpPotCount, icon: <Droplets className="h-3.5 w-3.5 text-[#5b9bd5]" /> },
-            { slot: 3 as const, count: foodCount, icon: <Utensils className="h-3.5 w-3.5 text-[#d4a853]" /> },
-            { slot: 4 as const, count: detoxCount, icon: <FlaskConical className="h-3.5 w-3.5 text-[#4cc38a]" /> },
+            { slot: 1 as const, label: 'Hồi máu', count: hpPotCount, icon: <Heart className="h-3.5 w-3.5 stroke-[1.5] text-[#e5484d]" /> },
+            { slot: 2 as const, label: 'Hồi mana', count: mpPotCount, icon: <Droplets className="h-3.5 w-3.5 stroke-[1.5] text-[#5b9bd5]" /> },
+            { slot: 3 as const, label: 'Ăn uống', count: foodCount, icon: <Utensils className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" /> },
+            { slot: 4 as const, label: 'Giải độc', count: detoxCount, icon: <FlaskConical className="h-3.5 w-3.5 stroke-[1.5] text-[#4cc38a]" /> },
           ].map((p) => (
             <button
               key={p.slot}
               type="button"
+              aria-label={`${p.label} (${p.count})`}
               onClick={() => onQuickSurvival(p.slot)}
-              className="sys-panel flex h-9 w-9 flex-col items-center justify-center rounded-[8px] active:scale-95"
+              className="sys-panel flex h-8 w-8 flex-col items-center justify-center rounded-[8px] active:scale-95"
             >
               {p.icon}
-              <span className="font-mono-num text-[9px] text-[#aaa398] leading-none mt-0.5">{p.count}</span>
+              <span className="font-mono-num tabular-nums text-[9px] text-[#c4bdb2] leading-none mt-0.5">
+                {p.count}
+              </span>
             </button>
           ))}
         </div>
       </div>
 
-      {/* RIGHT THUMB CONTEXTUAL INTERACT + COMBAT CLUSTER */}
-      <div className="pointer-events-auto fixed bottom-4 right-4 flex flex-col items-end gap-2">
-        {hudCds.nearbyPrompt && (
+      {/* RIGHT THUMB COMPACT COMBAT CLUSTER (kept clear of left joystick) */}
+      <div className="pointer-events-auto fixed bottom-4 right-3 flex flex-col items-end gap-1.5">
+        {cleanPromptText && (
           <button
             type="button"
             onClick={onInteract}
-            className="sys-panel flex items-center gap-1.5 rounded-[10px] border-[#d4a853]/70 bg-[#1c1a18]/95 px-3 py-2 text-xs font-medium text-[#d4a853] shadow-lg active:scale-95"
+            aria-label={`Tương tác: ${cleanPromptText}`}
+            className="sys-panel flex items-center gap-1.5 rounded-[8px] border-[#d4a853]/65 bg-[#1b1815]/95 px-2.5 py-1.5 text-xs font-medium text-[#d4a853] shadow-lg active:scale-95"
           >
-            <Hand className="h-4 w-4 stroke-[1.7]" />
-            <span className="max-w-[210px] truncate">{hudCds.nearbyPrompt.replace(/^\[F\]\s*/i, '')}</span>
+            <Hand className="h-4 w-4 stroke-[1.5] shrink-0" />
+            <span className="sys-keycap shrink-0">F</span>
+            <span className="max-w-[140px] truncate text-[#efe9de]">{cleanPromptText}</span>
           </button>
         )}
 
-        <div className="flex items-end gap-2.5">
-          {/* Secondary utility arc: Appraisal / Capture / Ult / Dash */}
-          <div className="flex flex-col items-end gap-1.5">
-            <div className="flex items-center gap-1.5">
-              {caps.appraisal.unlocked && (
-                <button
-                  type="button"
-                  onClick={onAppraise}
-                  className="relative flex h-11 w-11 flex-col items-center justify-center rounded-full border border-[#38bdf8]/60 bg-[#1c1a18]/90 text-[#38bdf8] active:scale-95 overflow-hidden"
-                >
-                  <Eye className="h-4 w-4 stroke-[1.7]" />
-                  <span className="text-[8px] font-medium leading-none mt-0.5">Soi</span>
-                  {hudCds.appraisalCd > 0 && (
-                    <span className="font-mono-num absolute inset-0 flex items-center justify-center bg-[#12110f]/85 text-[10px] font-semibold">
-                      {hudCds.appraisalCd.toFixed(1)}
-                    </span>
-                  )}
-                </button>
+        {/* Compact utility arc row */}
+        <div className="flex items-center gap-1.5">
+          {caps.appraisal.unlocked && (
+            <button
+              type="button"
+              onClick={onAppraise}
+              aria-label="Thẩm định mục tiêu"
+              className="relative flex h-9 w-9 flex-col items-center justify-center rounded-full border border-[#38bdf8]/55 bg-[#1b1815]/92 text-[#38bdf8] active:scale-95 overflow-hidden"
+            >
+              <Eye className="h-4 w-4 stroke-[1.5]" />
+              {hudCds.appraisalCd > 0 && (
+                <span className="font-mono-num tabular-nums absolute inset-0 flex items-center justify-center bg-[#12100e]/85 text-[10px] font-semibold">
+                  {hudCds.appraisalCd.toFixed(1)}
+                </span>
               )}
+            </button>
+          )}
 
-              {caps.pets.unlocked && (
-                <button
-                  type="button"
-                  onClick={onCapture}
-                  className="relative flex h-11 w-11 flex-col items-center justify-center rounded-full border border-[#4cc38a]/60 bg-[#1c1a18]/90 text-[#4cc38a] active:scale-95 overflow-hidden"
-                >
-                  <Crosshair className="h-4 w-4 stroke-[1.7]" />
-                  <span className="font-mono-num text-[8px] leading-none mt-0.5">{orbCount}</span>
-                  {hudCds.captureCd > 0 && (
-                    <span className="font-mono-num absolute inset-0 flex items-center justify-center bg-[#12110f]/85 text-[10px] font-semibold">
-                      {hudCds.captureCd.toFixed(1)}
-                    </span>
-                  )}
-                </button>
+          {caps.pets.unlocked && (
+            <button
+              type="button"
+              onClick={onCapture}
+              aria-label={`Bắt linh thú (${orbCount} hoàn)`}
+              className="relative flex h-9 w-9 flex-col items-center justify-center rounded-full border border-[#4cc38a]/55 bg-[#1b1815]/92 text-[#4cc38a] active:scale-95 overflow-hidden"
+            >
+              <Crosshair className="h-3.5 w-3.5 stroke-[1.5]" />
+              <span className="font-mono-num tabular-nums text-[8px] leading-none mt-0.5">{orbCount}</span>
+              {hudCds.captureCd > 0 && (
+                <span className="font-mono-num tabular-nums absolute inset-0 flex items-center justify-center bg-[#12100e]/85 text-[10px] font-semibold">
+                  {hudCds.captureCd.toFixed(1)}
+                </span>
               )}
+            </button>
+          )}
 
-              <button
-                type="button"
-                onClick={() => onCastSkill('system')}
-                className="relative flex h-11 w-11 flex-col items-center justify-center rounded-full border bg-[#1c1a18]/90 active:scale-95 overflow-hidden"
-                style={{ borderColor: `${sysDef.color}99`, color: sysDef.color }}
-              >
-                <Sparkles className="h-4 w-4 stroke-[1.7]" />
-                <span className="text-[8px] font-medium leading-none mt-0.5">Tuyệt</span>
-                {hudCds.systemCd > 0 && (
-                  <span className="font-mono-num absolute inset-0 flex items-center justify-center bg-[#12110f]/85 text-[10px] font-semibold text-[#efe9de]">
-                    {hudCds.systemCd.toFixed(1)}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onDash}
-                className="relative flex h-11 w-11 flex-col items-center justify-center rounded-full border border-[#5b9bd5]/60 bg-[#1c1a18]/90 text-[#5b9bd5] active:scale-95 overflow-hidden"
-              >
-                <Wind className="h-4 w-4 stroke-[1.7]" />
-                <span className="text-[8px] font-medium leading-none mt-0.5">Lướt</span>
-                {hudCds.dashCd > 0 && (
-                  <span className="font-mono-num absolute inset-0 flex items-center justify-center bg-[#12110f]/85 text-[10px] font-semibold text-[#efe9de]">
-                    {hudCds.dashCd.toFixed(1)}
-                  </span>
-                )}
-              </button>
-            </div>
-
-            {/* 4 Combat Skill Buttons */}
-            <div className="flex items-center gap-1.5">
-              {([0, 1, 2, 3] as const).map((idx) => {
-                const sk = SKILL_MAP[char.equippedSkills[idx]];
-                const cd = hudCds.skillCds[idx];
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => onCastSkill(idx)}
-                    className="relative flex h-12 w-12 flex-col items-center justify-center rounded-full border border-[rgba(239,233,222,0.22)] bg-[#1c1a18]/92 px-1 text-center active:scale-95 overflow-hidden"
-                  >
-                    <span className="text-[9px] font-semibold text-[#efe9de] line-clamp-2 leading-tight">
-                      {sk?.name?.split(' ').slice(0, 2).join(' ') ?? `S${idx + 1}`}
-                    </span>
-                    {cd > 0 && (
-                      <span className="font-mono-num absolute inset-0 flex items-center justify-center bg-[#12110f]/85 text-[11px] font-semibold text-[#efe9de]">
-                        {cd.toFixed(1)}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Primary Large Attack Button */}
           <button
             type="button"
+            onClick={() => onCastSkill('system')}
+            aria-label={`Tuyệt kỹ: ${sysDef.activeSkillName}`}
+            className="relative flex h-9 w-9 flex-col items-center justify-center rounded-full border bg-[#1b1815]/92 active:scale-95 overflow-hidden"
+            style={{ borderColor: `${sysDef.color}88`, color: sysDef.color }}
+          >
+            <Sparkles className="h-4 w-4 stroke-[1.5]" />
+            {hudCds.systemCd > 0 && (
+              <span className="font-mono-num tabular-nums absolute inset-0 flex items-center justify-center bg-[#12100e]/85 text-[10px] font-semibold text-[#efe9de]">
+                {hudCds.systemCd.toFixed(1)}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onDash}
+            aria-label="Lướt nhanh"
+            className="relative flex h-9 w-9 flex-col items-center justify-center rounded-full border border-[#5b9bd5]/55 bg-[#1b1815]/92 text-[#5b9bd5] active:scale-95 overflow-hidden"
+          >
+            <Wind className="h-4 w-4 stroke-[1.5]" />
+            {hudCds.dashCd > 0 && (
+              <span className="font-mono-num tabular-nums absolute inset-0 flex items-center justify-center bg-[#12100e]/85 text-[10px] font-semibold text-[#efe9de]">
+                {hudCds.dashCd.toFixed(1)}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* 2x2 Compact Skill Grid + Primary Attack Button */}
+        <div className="flex items-end gap-2">
+          <div className="grid grid-cols-2 gap-1.5">
+            {([0, 1, 2, 3] as const).map((idx) => {
+              const sk = SKILL_MAP[char.equippedSkills[idx]];
+              const cd = hudCds.skillCds[idx];
+              const shortLabel = sk?.name?.split(' ').slice(0, 2).join(' ') ?? `S${idx + 1}`;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-label={sk?.name ?? `Kỹ năng ${idx + 1}`}
+                  onClick={() => onCastSkill(idx)}
+                  className="relative flex h-10 w-10 flex-col items-center justify-center rounded-[10px] border border-[rgba(239,233,222,0.2)] bg-[#1b1815]/92 px-1 text-center active:scale-95 overflow-hidden"
+                >
+                  <span className="text-[8px] font-medium text-[#efe9de] line-clamp-2 leading-tight">
+                    {shortLabel}
+                  </span>
+                  {cd > 0 && (
+                    <span className="font-mono-num tabular-nums absolute inset-0 flex items-center justify-center bg-[#12100e]/85 text-[10px] font-semibold text-[#efe9de]">
+                      {cd.toFixed(1)}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Đánh thường"
             onPointerDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -306,14 +324,14 @@ export const MobileControls: React.FC<Props> = ({
               setAttackPressed(false);
               onAttackHeld(false);
             }}
-            className={`flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-full border-2 shadow-xl transition-transform ${
+            className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-full border-2 shadow-xl transition-transform ${
               attackPressed
-                ? 'scale-92 border-[#efe9de] bg-[#d4a853] text-[#12110f]'
-                : 'border-[#d4a853]/80 bg-[#262421]/92 text-[#d4a853]'
+                ? 'scale-95 border-[#efe9de] bg-[#d4a853] text-[#12100e]'
+                : 'border-[#d4a853]/80 bg-[#25211c]/95 text-[#d4a853]'
             }`}
           >
-            <Swords className="h-6 w-6 stroke-[1.8]" />
-            <span className="text-[10px] font-semibold leading-none mt-0.5">Đánh</span>
+            <Swords className="h-5 w-5 stroke-[1.5]" />
+            <span className="text-[9px] font-semibold leading-none mt-0.5">Đánh</span>
           </button>
         </div>
       </div>

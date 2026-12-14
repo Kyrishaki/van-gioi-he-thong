@@ -125,7 +125,11 @@ export const SysTip: React.FC<SysTipProps> = ({
 export const SystemTooltipOverlay: React.FC = () => {
   const [snap, setSnap] = useState<TooltipSnapshot>(currentSnapshot);
   const boxRef = useRef<HTMLDivElement | null>(null);
-  const [pos, setPos] = useState<{ left: number; top: number }>({ left: -9999, top: -9999 });
+  const [pos, setPos] = useState<{ left: number; top: number; ready: boolean }>({
+    left: 12,
+    top: 12,
+    ready: false,
+  });
 
   useEffect(() => {
     const onSub = () => setSnap(currentSnapshot);
@@ -137,35 +141,44 @@ export const SystemTooltipOverlay: React.FC = () => {
     window.addEventListener('blur', onHide);
     window.addEventListener('mousedown', onHide);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onHide);
     return () => {
       listeners.delete(onSub);
       window.removeEventListener('blur', onHide);
       window.removeEventListener('mousedown', onHide);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onHide);
     };
   }, []);
 
   useLayoutEffect(() => {
-    if (!snap.data || !boxRef.current) return;
+    if (!snap.data || !boxRef.current) {
+      setPos((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
+
     const rect = boxRef.current.getBoundingClientRect();
     const pad = 12;
     const offset = 16;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
 
     let left = snap.x + offset;
     let top = snap.y + offset;
 
     if (left + rect.width > vw - pad) {
-      left = Math.max(pad, snap.x - rect.width - offset);
+      left = snap.x - rect.width - offset;
     }
     if (top + rect.height > vh - pad) {
-      top = Math.max(pad, snap.y - rect.height - offset);
+      top = snap.y - rect.height - offset;
     }
-    if (left < pad) left = pad;
-    if (top < pad) top = pad;
 
-    setPos({ left, top });
+    const maxLeft = Math.max(pad, vw - rect.width - pad);
+    const maxTop = Math.max(pad, vh - rect.height - pad);
+    left = Math.min(Math.max(pad, left), maxLeft);
+    top = Math.min(Math.max(pad, top), maxTop);
+
+    setPos({ left, top, ready: true });
   }, [snap]);
 
   if (!snap.data) return null;
@@ -176,17 +189,18 @@ export const SystemTooltipOverlay: React.FC = () => {
     <div
       ref={boxRef}
       role="tooltip"
-      className="fixed z-[9999] pointer-events-none w-[min(365px,calc(100vw-24px))] rounded-[12px] border bg-[#1c1a18] p-4 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.75)]"
+      className="fixed z-[9999] pointer-events-none w-[min(360px,calc(100vw-24px))] max-h-[calc(100dvh-24px)] overflow-hidden rounded-[12px] border bg-[#1b1815]/98 p-4 shadow-[0_16px_38px_-10px_rgba(0,0,0,0.82)] transition-opacity duration-75"
       style={{
         left: pos.left,
         top: pos.top,
-        borderColor: 'rgba(239, 233, 222, 0.14)',
+        opacity: pos.ready ? 1 : 0,
+        borderColor: 'rgba(212, 168, 83, 0.24)',
       }}
     >
       <div className="mb-2 flex items-center justify-between gap-2 border-b border-[rgba(239,233,222,0.08)] pb-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#8a847a]">
-          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
-          <span>{d.category ? d.category : 'Thông tin hệ thống'}</span>
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-[#9c958a]">
+          <span className="h-1.5 w-1.5 shrink-0 rotate-45" style={{ backgroundColor: accent }} />
+          <span className="truncate">{d.category ? d.category : 'Thông tin hệ thống'}</span>
         </span>
         {d.badge && (
           <span
@@ -202,7 +216,7 @@ export const SystemTooltipOverlay: React.FC = () => {
         )}
       </div>
 
-      <div className="font-display text-sm font-medium leading-snug text-[#efe9de]">
+      <div className="font-fantasy text-base font-semibold leading-snug text-[#efe9de]">
         {d.title}
       </div>
       {d.subtitle && (
@@ -211,15 +225,15 @@ export const SystemTooltipOverlay: React.FC = () => {
         </div>
       )}
 
-      <p className="mt-2 text-xs leading-relaxed text-[#aaa398] whitespace-pre-line">{d.description}</p>
+      <p className="mt-2 text-xs leading-relaxed text-[#c4bdb2] whitespace-pre-line">{d.description}</p>
 
       {d.bullets && d.bullets.length > 0 && (
         <div className="mt-2.5 grid gap-1.5 border-t border-[rgba(239,233,222,0.08)] pt-2.5">
           {d.bullets.map((b, idx) => (
             <div key={idx} className="flex items-start justify-between gap-2 text-xs">
-              <span className="text-[#8a847a] shrink-0">{b.label}</span>
+              <span className="text-[#9c958a] shrink-0">{b.label}</span>
               <span
-                className="font-mono-num text-right font-medium leading-snug"
+                className="font-mono-num text-right font-medium leading-snug break-words"
                 style={{ color: b.color ?? '#efe9de' }}
               >
                 {b.value}
@@ -230,7 +244,7 @@ export const SystemTooltipOverlay: React.FC = () => {
       )}
 
       {d.lore && (
-        <div className="mt-2.5 rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] px-3 py-2 text-xs leading-relaxed text-[#aaa398]">
+        <div className="mt-2.5 rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#12100e] px-3 py-2 text-xs leading-relaxed text-[#9c958a]">
           {d.lore}
         </div>
       )}

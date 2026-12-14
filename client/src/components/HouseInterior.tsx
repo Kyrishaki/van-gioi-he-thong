@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import {
+  BedDouble,
+  Coffee,
+  DoorOpen,
+  Home,
+  MessageSquare,
+  Moon,
+  ScrollText,
+  Sun,
+  Sunset,
+  X,
+} from 'lucide-react';
 import { isDuskTime, isNightTime } from '../../../shared/timeSystem';
 import { useGameStore } from '../store/useGameStore';
 import type { GameEngine } from '../engine/GameEngine';
@@ -253,7 +265,12 @@ function furnish(scene: THREE.Scene, home: GameEngine['home'], isNight: boolean,
 export function HouseInterior({ engine }: { engine: GameEngine }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const go = useRef<(key: Place) => void>(() => {});
-  const [message, setMessage] = useState('Chọn nơi muốn đến, bấm sàn để đi tới hoặc di chuyển bằng WASD. Nhấn F khi đứng cạnh.');
+  const [message, setMessage] = useState(
+    'Chọn góc muốn tới, bấm lên sàn để đi lại hoặc dùng WASD. Nhấn F khi đứng cạnh.'
+  );
+  const worldMin = useGameStore((s) => s.character?.survival?.worldTimeMinutes ?? 480);
+  const isNight = isNightTime(worldMin);
+  const isDusk = isDuskTime(worldMin);
   const close = () => useGameStore.getState().setActiveModal(null);
 
   useEffect(() => {
@@ -503,37 +520,100 @@ export function HouseInterior({ engine }: { engine: GameEngine }) {
     };
   }, [engine]);
 
+  const placeIcon = (key: Place) => {
+    switch (key) {
+      case 'talk':
+        return <MessageSquare className="h-4 w-4 stroke-[1.5] text-[#d4a853]" />;
+      case 'tea':
+        return <Coffee className="h-4 w-4 stroke-[1.5] text-[#4cc38a]" />;
+      case 'rest':
+        return <BedDouble className="h-4 w-4 stroke-[1.5] text-[#5b9bd5]" />;
+      case 'exit':
+        return <DoorOpen className="h-4 w-4 stroke-[1.5] text-[#c4bdb2]" />;
+    }
+  };
+
   return (
     <section
       role="dialog"
       aria-modal="true"
-      aria-label="Trong nhà dân"
-      className="fixed inset-0 z-[150] flex flex-col items-center overflow-auto bg-[#161416] p-3 text-[#ffebca]"
-      style={{ background: 'radial-gradient(ellipse at 50% 36%,#432e22,#12110f 78%)' }}
+      aria-label="Không gian nhà dân & quán trọ"
+      className="fixed inset-0 z-[150] flex flex-col items-center overflow-auto bg-[#14110e] p-3 sm:p-4 text-[#efe9de]"
     >
-      <header className="flex w-full max-w-4xl items-center justify-between">
-        <h1 className="font-serif text-xl text-[#efe9de]">{engine.homeLabel}</h1>
-        <button
-          className="cursor-pointer rounded border border-[#d4a853]/55 bg-[#262421] px-3 py-2 text-sm text-[#efe9de] hover:bg-[#34302b]"
-          onClick={close}
+      <div className="flex w-full max-w-5xl flex-1 flex-col gap-3">
+        {/* Inn / Home Header */}
+        <header className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[rgba(212,168,83,0.28)] bg-[#1c1814] px-4 py-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#d4a853]/40 bg-[#262019] text-[#d4a853]">
+              <Home className="h-4 w-4 stroke-[1.5]" />
+            </span>
+            <div>
+              <div className="text-[11px] font-medium text-[#9c958a]">Nhật ký trú chân</div>
+              <h1 className="font-fantasy font-serif text-lg sm:text-xl font-semibold text-[#efe9de]">
+                {engine.homeLabel}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(239,233,222,0.12)] bg-[#161310] px-2.5 py-1.5 text-xs text-[#c4bdb2]">
+              {isNight ? (
+                <Moon className="h-3.5 w-3.5 stroke-[1.5] text-[#5b9bd5]" />
+              ) : isDusk ? (
+                <Sunset className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+              )}
+              <span>{isNight ? 'Đêm khuya' : isDusk ? 'Hoàng hôn' : 'Ban ngày'}</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={close}
+              className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium text-[#efe9de] cursor-pointer"
+            >
+              <span>Rời nhà</span>
+              <span className="sys-keycap">Esc</span>
+              <X className="h-3.5 w-3.5 stroke-[1.5] text-[#9c958a]" />
+            </button>
+          </div>
+        </header>
+
+        {/* Framed 3D Room Viewport */}
+        <div className="relative flex min-h-[200px] flex-1 basis-0 overflow-hidden rounded-[16px] border border-[rgba(212,168,83,0.28)] bg-[#1a1510]">
+          <canvas ref={canvas} className="h-full w-full touch-none" />
+          <div className="pointer-events-none absolute bottom-3 left-3 hidden sm:flex items-center gap-2 rounded-[8px] border border-[rgba(239,233,222,0.12)] bg-[#14110e]/85 px-2.5 py-1 text-[11px] text-[#c4bdb2]">
+            <span className="sys-keycap">WASD</span>
+            <span>Di chuyển</span>
+            <span className="text-[#9c958a]">·</span>
+            <span className="sys-keycap">F</span>
+            <span>Tương tác</span>
+          </div>
+        </div>
+
+        {/* Journal Log Strip */}
+        <div
+          aria-live="polite"
+          className="flex items-center gap-2.5 rounded-[10px] border border-[rgba(239,233,222,0.1)] bg-[#1c1814] px-4 py-2.5 text-xs text-[#c4bdb2]"
         >
-          Rời nhà ×
-        </button>
-      </header>
-      <canvas ref={canvas} className="min-h-[160px] w-full max-w-5xl flex-1 basis-0 touch-none" />
-      <p aria-live="polite" className="mb-3 text-center text-sm text-[#c4bdb2]">
-        {message}
-      </p>
-      <div className="grid w-full max-w-2xl grid-cols-2 gap-2 pb-2 sm:grid-cols-4">
-        {actions.map((key) => (
-          <button
-            key={key}
-            onClick={() => go.current(key)}
-            className="cursor-pointer rounded-lg border border-[#d4a853]/45 bg-[#1c1a18] py-3 text-sm text-[#efe9de] hover:bg-[#262421]"
-          >
-            {key === 'tea' ? engine.home.tea : places[key].label}
-          </button>
-        ))}
+          <ScrollText className="h-4 w-4 shrink-0 stroke-[1.5] text-[#d4a853]" />
+          <span className="leading-snug">{message}</span>
+        </div>
+
+        {/* 4 Station Actions */}
+        <div className="grid w-full grid-cols-2 gap-2.5 sm:grid-cols-4">
+          {actions.map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => go.current(key)}
+              className="lg-card inline-flex items-center justify-center gap-2 rounded-[10px] px-3 py-3 text-xs sm:text-sm font-medium text-[#efe9de] cursor-pointer"
+            >
+              {placeIcon(key)}
+              <span>{key === 'tea' ? engine.home.tea : places[key].label}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );

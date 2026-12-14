@@ -4,9 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { SeasonId, ZoneId } from '../../../../shared/types';
-import { normalizeWorldMinutes, SEASON_META } from '../../../../shared/timeSystem';
 import {
-  createSkyDomeTexture,
   disposeMaterialCaches,
   getArchTextureSet,
   getRuneCircleTexture,
@@ -14,9 +12,9 @@ import {
   getWaterBumpTexture,
   getZoneTheme3D,
   makeFlatMat,
-  type ZoneTheme3D,
 } from './AlbionMaterials';
 import { createDragonWingGeo, createOrganicRockGeo, sharedShaderUniforms } from './AlbionShaders';
+import { FantasyAtmosphere } from './FantasyAtmosphere';
 import type { VfxSystem } from '../VfxSystem';
 import {
   buildZoneStaticScene,
@@ -43,6 +41,7 @@ import type {
 } from '../Renderer';
 
 const GROUND_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const EMPTY_GLOW_MATS: THREE.MeshStandardMaterial[] = [];
 
 export class ThreeWorldRenderer {
   private renderer: THREE.WebGLRenderer;
@@ -56,14 +55,7 @@ export class ThreeWorldRenderer {
   private sunLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
   private hearthLight: THREE.PointLight;
-  private envRT: THREE.WebGLRenderTarget | null = null;
-  private skyDome: THREE.Mesh;
-  private skyMat: THREE.MeshBasicMaterial;
-  private atmoPoints: THREE.Points;
-  private atmoGeo: THREE.BufferGeometry;
-  private atmoMat: THREE.PointsMaterial;
-  private atmoOffsets: Float32Array;
-  private particleKind: 'dust' | 'snow' | 'ember' | 'spore' = 'dust';
+  private atmosphere: FantasyAtmosphere;
   private raycaster = new THREE.Raycaster();
 
   private viewWidth = 1280;
@@ -79,20 +71,9 @@ export class ThreeWorldRenderer {
   private cachedLayout: ZoneLayout | null = null;
   private cachedZone: ZoneId | null = null;
   private cachedDungeonBg: string | undefined = undefined;
-  private currentTheme: ZoneTheme3D = getZoneTheme3D('open_world');
 
-  // Reusable color scratchpads for zero-alloc day/night blending
+  // Reusable color scratchpad for zero-alloc VFX color unpacking
   private tmpColorA = new THREE.Color();
-  private tmpColorB = new THREE.Color();
-  private tmpColorC = new THREE.Color();
-  private nightSkyColor = new THREE.Color('#131d38');
-  private twilightColor = new THREE.Color('#e07a47');
-  private sunriseColor = new THREE.Color('#eba078');
-  private nightSunColor = new THREE.Color('#8fb8f0');
-  private twilightSunColor = new THREE.Color('#ffaa5e');
-  private seasonTintColor = new THREE.Color('#d8f5d2');
-  private fireflyColor = new THREE.Color('#fde68a');
-  private winterSnowColor = new THREE.Color('#e2f2ff');
 
   // Dynamic entity pools
   private playerRig: CharacterRig3D;
@@ -157,41 +138,11 @@ export class ThreeWorldRenderer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 0.96;
     this.graphicsQuality = isCoarseMobile ? 'medium' : 'high';
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#8db8d9');
-
-    // Procedural IBL Environment Reflections (PMREMGenerator) for realistic steel, gold & water sheen
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color('#5a7a99');
-    const envDome = new THREE.Mesh(
-      new THREE.SphereGeometry(20, 12, 8),
-      new THREE.MeshBasicMaterial({ color: '#dbeafe', side: THREE.BackSide })
-    );
-    const envSun = new THREE.Mesh(
-      new THREE.SphereGeometry(3, 8, 8),
-      new THREE.MeshBasicMaterial({ color: '#fff4d6' })
-    );
-    envSun.position.set(-10, 14, 8);
-    const envGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshBasicMaterial({ color: '#4d4132', side: THREE.DoubleSide })
-    );
-    envGround.rotation.x = -Math.PI / 2;
-    envGround.position.y = -6;
-    envScene.add(envDome, envSun, envGround);
-    this.envRT = pmrem.fromScene(envScene, 0.04);
-    this.scene.environment = this.envRT.texture;
-    envDome.geometry.dispose();
-    (envDome.material as THREE.Material).dispose();
-    envSun.geometry.dispose();
-    (envSun.material as THREE.Material).dispose();
-    envGround.geometry.dispose();
-    (envGround.material as THREE.Material).dispose();
-    pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 25, 6200);
 
@@ -200,20 +151,14 @@ export class ThreeWorldRenderer {
     this.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarseMobile ? 1.5 : 2));
     this.composer.setSize(1280, 720);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.34, 0.45, 0.86);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.24, 0.42, 0.94);
     this.composer.addPass(this.bloomPass);
     this.outputPass = new OutputPass();
     this.composer.addPass(this.outputPass);
 
-    // Atmospheric Gradient Sky Dome
-    this.skyMat = new THREE.MeshBasicMaterial({
-      map: createSkyDomeTexture('#386291', '#8db8d9'),
-      side: THREE.BackSide,
-      fog: false,
-      depthWrite: false,
-    });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(3100, 18, 12), this.skyMat);
-    this.scene.add(this.skyDome);
+    // Dynamic Fantasy Sky Dome, IBL, Volumetric Sunbeams & Seasonal Atmosphere
+    this.atmosphere = new FantasyAtmosphere(this.scene, this.renderer);
+    this.atmosphere.setZoneTheme(getZoneTheme3D('open_world'), 'open_world');
 
     // 3-Point + Hearth Lighting
     this.hemiLight = new THREE.HemisphereLight('#b7dcf7', '#594b3b', 1.0);
@@ -245,27 +190,6 @@ export class ThreeWorldRenderer {
     this.hearthLight = new THREE.PointLight('#ffb969', 1.15, 420, 1.4);
     this.hearthLight.position.set(1500, 75, 1100);
     this.scene.add(this.hearthLight);
-
-    // 3D Biome Atmospheric Particles
-    const pCount = 220;
-    this.atmoOffsets = new Float32Array(pCount * 3);
-    for (let i = 0; i < pCount; i++) {
-      this.atmoOffsets[i * 3] = (Math.random() - 0.5) * 1450;
-      this.atmoOffsets[i * 3 + 1] = 10 + Math.random() * 240;
-      this.atmoOffsets[i * 3 + 2] = (Math.random() - 0.5) * 1450;
-    }
-    this.atmoGeo = new THREE.BufferGeometry();
-    this.atmoGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.atmoOffsets), 3));
-    this.atmoMat = new THREE.PointsMaterial({
-      color: '#fff5d6',
-      size: 4.5,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-    });
-    this.atmoPoints = new THREE.Points(this.atmoGeo, this.atmoMat);
-    this.atmoPoints.frustumCulled = false;
-    this.scene.add(this.atmoPoints);
 
     this.playerRig = createCharacterRig('#3b82f6', 'melee', true);
     this.scene.add(this.playerRig.root);
@@ -469,8 +393,6 @@ export class ThreeWorldRenderer {
     );
     this.camera.updateMatrixWorld();
 
-    this.skyDome.position.set(this.camTargetX, 0, this.camTargetZ);
-
     this.sunLight.position.set(this.camTargetX - 420, 640, this.camTargetZ + 310);
     this.sunLight.target.position.set(this.camTargetX, 0, this.camTargetZ);
     this.sunLight.target.updateMatrixWorld();
@@ -485,7 +407,22 @@ export class ThreeWorldRenderer {
     sharedShaderUniforms.uTime.value = now * 0.001;
     const worldMin = snap.smoothWorldTimeMinutes ?? snap.char.survival?.worldTimeMinutes ?? 360;
     const season: SeasonId = snap.char.survival?.season ?? 'spring';
-    this.updateDayNightAtmosphere(worldMin, season, now);
+    this.atmosphere.update({
+      worldMin,
+      season,
+      now,
+      dt,
+      camTargetX: this.camTargetX,
+      camTargetZ: this.camTargetZ,
+      graphicsQuality: this.graphicsQuality,
+      hemiLight: this.hemiLight,
+      sunLight: this.sunLight,
+      rimLight: this.rimLight,
+      hearthLight: this.hearthLight,
+      bloomPass: this.bloomPass,
+      renderer: this.renderer,
+      nightGlowMats: this.staticZone ? this.staticZone.nightGlowMats : EMPTY_GLOW_MATS,
+    });
 
     // 3. Animate Portals, Water Ripples, Banners, Flames, NPCs, Jets & Atmospheric Particles
     const waterBump = getWaterBumpTexture();
@@ -545,30 +482,7 @@ export class ThreeWorldRenderer {
       }
     }
 
-    const posAttr = this.atmoGeo.getAttribute('position') as THREE.BufferAttribute;
-    const pArr = posAttr.array as Float32Array;
-    const pCount = this.atmoOffsets.length / 3;
     const stepDt = Math.max(0.001, dt);
-    const effectiveSnow = this.particleKind === 'snow' || (season === 'winter' && this.particleKind === 'dust');
-    for (let i = 0; i < pCount; i++) {
-      const idx = i * 3;
-      if (effectiveSnow) {
-        this.atmoOffsets[idx + 1] -= 42 * stepDt;
-        this.atmoOffsets[idx] += Math.sin(now * 0.002 + i) * 16 * stepDt;
-        if (this.atmoOffsets[idx + 1] < 4) this.atmoOffsets[idx + 1] = 240;
-      } else if (this.particleKind === 'ember') {
-        this.atmoOffsets[idx + 1] += 36 * stepDt;
-        this.atmoOffsets[idx] += Math.cos(now * 0.003 + i) * 18 * stepDt;
-        if (this.atmoOffsets[idx + 1] > 250) this.atmoOffsets[idx + 1] = 8;
-      } else {
-        this.atmoOffsets[idx] += Math.sin(now * 0.0012 + i) * 12 * stepDt;
-        this.atmoOffsets[idx + 2] += Math.cos(now * 0.0011 + i) * 12 * stepDt;
-      }
-      pArr[idx] = this.camTargetX + this.atmoOffsets[idx];
-      pArr[idx + 1] = this.atmoOffsets[idx + 1];
-      pArr[idx + 2] = this.camTargetZ + this.atmoOffsets[idx + 2];
-    }
-    posAttr.needsUpdate = true;
 
     // 3D Rain streaks when weather is Linh Vũ outdoors/hub
     const showRain =
@@ -649,78 +563,6 @@ export class ThreeWorldRenderer {
     }
   }
 
-  private updateDayNightAtmosphere(worldMin: number, season: SeasonId, now: number): void {
-    // Stardew Valley day spans 06:00 AM (360) -> 02:00 AM (1560)
-    const t = normalizeWorldMinutes(worldMin);
-    const sunriseFactor = Math.max(0, 1 - Math.abs(t - 400) / 110);
-    const sunsetFactor = Math.max(0, 1 - Math.abs(t - 1135) / 105);
-    const twilightFactor = Math.max(sunriseFactor * 0.7, sunsetFactor);
-
-    let dayFactor = 1;
-    if (t < 460) {
-      dayFactor = 0.45 + ((t - 360) / 100) * 0.55;
-    } else if (t > 1080) {
-      const nightProgress = Math.min(1, (t - 1080) / 180);
-      dayFactor = Math.max(0.06, 1 - nightProgress * 0.94);
-    }
-    const nightFactor = 1 - dayFactor;
-
-    // Smooth East -> Noon -> West sun arc across 06:00..20:00, then gentle moon orbit
-    const solarPhase = Math.max(0, Math.min(Math.PI, ((t - 360) / 840) * Math.PI));
-    const sinSun = t < 1200 ? Math.sin(solarPhase) : 0.28 + Math.sin(((t - 1200) / 360) * Math.PI) * 0.22;
-    this.scene.environmentIntensity = 0.14 + dayFactor * 0.42;
-    const sunElev = 240 + Math.max(0, sinSun) * 460;
-    const sunOrbitX = t < 1200 ? Math.cos(solarPhase) * 560 : -Math.cos(((t - 1200) / 360) * Math.PI) * 380;
-    this.sunLight.position.set(this.camTargetX - sunOrbitX, sunElev, this.camTargetZ + 310);
-    sharedShaderUniforms.uSunDir.value.set(-sunOrbitX, sunElev, 310).normalize();
-
-    const theme = this.currentTheme;
-    this.seasonTintColor.set(SEASON_META[season].tintHex);
-
-    this.tmpColorA.set(theme.skyColor).lerp(this.seasonTintColor, dayFactor * 0.16);
-    this.tmpColorB
-      .copy(this.tmpColorA)
-      .lerp(sunriseFactor > sunsetFactor ? this.sunriseColor : this.twilightColor, twilightFactor * 0.48);
-    this.tmpColorB.lerp(this.nightSkyColor, nightFactor * 0.78);
-    (this.scene.background as THREE.Color).copy(this.tmpColorB);
-
-    this.tmpColorC.set(theme.fogColor).lerp(this.seasonTintColor, dayFactor * 0.14);
-    this.tmpColorC.lerp(this.twilightColor, twilightFactor * 0.36);
-    this.tmpColorC.lerp(this.nightSkyColor, nightFactor * 0.76);
-    if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.color.copy(this.tmpColorC);
-      this.scene.fog.density = theme.fogDensity * (0.72 + nightFactor * 0.2);
-    }
-
-    this.tmpColorA.set(theme.sunColor).lerp(this.twilightSunColor, twilightFactor * 0.6);
-    this.tmpColorA.lerp(this.nightSunColor, nightFactor * 0.78);
-    this.sunLight.color.copy(this.tmpColorA);
-    this.sunLight.intensity = theme.sunIntensity * (0.24 + dayFactor * 0.86);
-
-    this.hemiLight.intensity = theme.hemiIntensity * (0.4 + dayFactor * 0.58);
-    this.rimLight.intensity = theme.rimIntensity * (0.68 + nightFactor * 0.5);
-    this.hearthLight.intensity =
-      theme.hearthIntensity * (0.85 + nightFactor * 1.45) + Math.sin(now * 0.01) * 0.08;
-    this.hearthLight.distance = 400 + nightFactor * 260;
-
-    if (season === 'winter' && this.particleKind === 'dust') {
-      this.atmoMat.color.copy(this.winterSnowColor);
-      this.atmoMat.opacity = 0.72;
-    } else if (nightFactor > 0.65 && this.particleKind === 'dust') {
-      this.atmoMat.color.copy(this.fireflyColor);
-      this.atmoMat.opacity = 0.72 + Math.sin(now * 0.006) * 0.14;
-    } else {
-      this.atmoMat.color.set(theme.particleColor);
-      this.atmoMat.opacity = 0.65;
-    }
-
-    if (this.staticZone) {
-      for (const m of this.staticZone.nightGlowMats) {
-        m.emissiveIntensity = 0.45 + nightFactor * 1.65 + twilightFactor * 0.75;
-      }
-    }
-  }
-
   private clearDynamicZonePools(): void {
     const clearMap = <T>(map: Map<string, T>, getObj: (v: T) => THREE.Object3D) => {
       for (const item of map.values()) {
@@ -780,11 +622,9 @@ export class ThreeWorldRenderer {
     this.clearDynamicZonePools();
 
     const theme = getZoneTheme3D(snap.zone, snap.dungeonBgColor);
-    this.currentTheme = theme;
     this.scene.background = new THREE.Color(theme.skyColor);
     this.scene.fog = new THREE.FogExp2(theme.fogColor, theme.fogDensity);
-    this.skyMat.map = createSkyDomeTexture(theme.skyZenith, theme.skyColor);
-    this.skyMat.needsUpdate = true;
+    this.atmosphere.setZoneTheme(theme, snap.zone);
 
     this.hemiLight.color.set(theme.hemiSky);
     this.hemiLight.groundColor.set(theme.hemiGround);
@@ -798,10 +638,6 @@ export class ThreeWorldRenderer {
 
     this.hearthLight.color.set(theme.hearthColor);
     this.hearthLight.intensity = theme.hearthIntensity;
-
-    this.particleKind = theme.particleKind;
-    this.atmoMat.color.set(theme.particleColor);
-    this.atmoMat.size = theme.particleKind === 'snow' ? 5.5 : theme.particleKind === 'ember' ? 4.8 : 4.0;
 
     this.staticZone = buildZoneStaticScene(snap.layout, snap.zone, snap.dungeonBgColor);
     this.scene.add(this.staticZone.group);
@@ -2025,17 +1861,10 @@ export class ThreeWorldRenderer {
     this.vfxRingPool = [];
     this.vfxDecalPool = [];
     this.vfxAfterimagePool = [];
-    this.skyDome.geometry.dispose();
-    this.skyMat.dispose();
-    this.atmoGeo.dispose();
-    this.atmoMat.dispose();
+    this.atmosphere.dispose();
     this.rainGeo.dispose();
     this.rainMat.dispose();
     this.playerSilhouetteMat.dispose();
-    if (this.envRT) {
-      this.envRT.dispose();
-      this.envRT = null;
-    }
     this.bloomPass?.dispose();
     this.bloomPass = null;
     this.outputPass?.dispose();

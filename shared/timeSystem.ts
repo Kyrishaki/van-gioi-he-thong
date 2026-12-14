@@ -112,6 +112,24 @@ export function ensureCalendarSurvival(raw?: Partial<SurvivalState>): Required<S
     season,
     year,
     totalDaysElapsed,
+    fatigue: typeof raw?.fatigue === 'number' && Number.isFinite(raw.fatigue) ? Math.max(0, Math.min(100, raw.fatigue)) : 0,
+    pain: typeof raw?.pain === 'number' && Number.isFinite(raw.pain) ? Math.max(0, Math.min(100, raw.pain)) : 0,
+    bleedSeverity:
+      typeof raw?.bleedSeverity === 'number' && Number.isFinite(raw.bleedSeverity)
+        ? Math.max(0, Math.min(100, raw.bleedSeverity))
+        : 0,
+    bandagedUntil:
+      typeof raw?.bandagedUntil === 'number' && Number.isFinite(raw.bandagedUntil) ? Math.max(0, raw.bandagedUntil) : 0,
+    infectionLevel:
+      typeof raw?.infectionLevel === 'number' && Number.isFinite(raw.infectionLevel)
+        ? Math.max(0, Math.min(100, raw.infectionLevel))
+        : 0,
+    campfireActiveUntil:
+      typeof raw?.campfireActiveUntil === 'number' && Number.isFinite(raw.campfireActiveUntil)
+        ? Math.max(0, raw.campfireActiveUntil)
+        : 0,
+    campfireX: typeof raw?.campfireX === 'number' && Number.isFinite(raw.campfireX) ? raw.campfireX : 0,
+    campfireY: typeof raw?.campfireY === 'number' && Number.isFinite(raw.campfireY) ? raw.campfireY : 0,
   };
 }
 

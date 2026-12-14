@@ -361,6 +361,58 @@ export function renderOverlay2D(
         ctx.fillText(sleepLabel, p.x, by + 10);
         ctx.restore();
       }
+      if (snap.manualAction) {
+        const ma = snap.manualAction;
+        const barW = 132;
+        const barH = 16;
+        const bx = p.x - barW / 2;
+        const by = p.y - 54;
+        ctx.save();
+        ctx.fillStyle = 'rgba(18, 16, 14, 0.94)';
+        ctx.strokeStyle = '#4cc38a';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, barW, barH, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(76, 195, 138, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(bx + 2, by + 2, Math.max(4, (barW - 4) * Math.max(0, Math.min(1, ma.progress01))), barH - 4, 3);
+        ctx.fill();
+        ctx.font = '700 10px "Be Vietnam Pro", sans-serif';
+        ctx.fillStyle = '#f5f2eb';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${Math.round(ma.progress01 * 100)}% (${ma.remainingSec.toFixed(1)}s)`, p.x, by + barH / 2);
+        ctx.restore();
+      }
+    }
+  }
+
+  // 9b. Active Campfire Ground Glow Marker
+  if (snap.campfire && snap.campfire.remainingSec > 0) {
+    const cf = snap.campfire;
+    const cp = project(cf.x, 8, cf.y);
+    if (inScreen(cp)) {
+      ctx.save();
+      const pulse = 1 + Math.sin(now * 0.008) * 0.12;
+      const g = ctx.createRadialGradient(cp.x, cp.y, 4, cp.x, cp.y, 38 * pulse);
+      g.addColorStop(0, 'rgba(255, 184, 77, 0.72)');
+      g.addColorStop(0.55, 'rgba(249, 115, 22, 0.3)');
+      g.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, 38 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '700 11px "Be Vietnam Pro", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a';
+      ctx.strokeStyle = 'rgba(12, 10, 9, 0.9)';
+      ctx.lineWidth = 3;
+      const label = `Lửa trại (${Math.ceil(cf.remainingSec)}s)`;
+      ctx.strokeText(label, cp.x, cp.y - 18);
+      ctx.fillText(label, cp.x, cp.y - 18);
+      ctx.restore();
     }
   }
 

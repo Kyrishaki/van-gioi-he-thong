@@ -1,7 +1,7 @@
 import { HouseInterior } from './components/HouseInterior';
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { SHIFT_TAP_THRESHOLD_MS } from '../../shared/controls';
-import type { RankTier } from '../../shared/types';
+import type { ManualActionState, RankTier } from '../../shared/types';
 import { api, getStoredAuthToken, setStoredAuthToken } from './api/http';
 import { wsClient } from './api/wsClient';
 import { useGameStore } from './store/useGameStore';
@@ -69,6 +69,7 @@ export const App: React.FC = () => {
     aimingSlot: 0 | 1 | 2 | 3 | 'system' | null;
     aimingLabel: string | null;
     nearbyPrompt?: string | null;
+    manualAction?: ManualActionState | null;
     appraisedTarget: AppraisedTargetInfo | null;
     playerPos?: { x: number; y: number } | null;
     worldInfo?: {
@@ -405,6 +406,8 @@ export const App: React.FC = () => {
         onDash={() => engineRef.current?.triggerDash()}
         onQuickSurvival={(slot) => engineRef.current?.useQuickSurvivalSlot(slot)}
         onSleepOvernight={() => engineRef.current?.sleepUntilNextMorning()}
+        onManualAction={(kind) => engineRef.current?.triggerManualSurvivalAction(kind)}
+        onCancelManualAction={() => engineRef.current?.cancelManualAction('Đã hủy thao tác')}
       />
 
       {mobileControls && (

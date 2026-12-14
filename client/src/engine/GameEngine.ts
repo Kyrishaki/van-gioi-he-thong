@@ -1,5 +1,16 @@
 import { cacheAt, festival, bonusGold, household, rollFor, pick, traits } from '../../../shared/worldVariety';
-import type { CharacterState, DerivedStats, MonsterSpecies, RankTier, SkillDef, SurvivalAilmentKind, TerrainKind, ZoneId } from '../../../shared/types';
+import type {
+  CharacterState,
+  DerivedStats,
+  ManualActionKind,
+  ManualActionState,
+  MonsterSpecies,
+  RankTier,
+  SkillDef,
+  SurvivalAilmentKind,
+  TerrainKind,
+  ZoneId,
+} from '../../../shared/types';
 import { computeDerivedStats, applyExpGain } from '../../../shared/stats';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
 import {
@@ -24,7 +35,8 @@ import { evaluateFishingLocation } from '../../../shared/fishing';
 import { canAccessModal, getCharacterCapabilities } from '../../../shared/capabilities';
 import { PROFESSION_MAP } from '../../../shared/professions';
 import { evaluateNearbyServices } from '../../../shared/worldInteraction';
-import { createInitialTutorialState, TUTORIAL_QUESTS } from '../../../shared/progression';
+import { createInitialTutorialState, isTutorialFinished, TUTORIAL_QUESTS } from '../../../shared/progression';
+import { computeCarryWeight, MANUAL_ACTION_META } from '../../../shared/survival';
 import { SKILL_MAP, SKILLS } from '../../../shared/skills';
 import { createStaticItem, generateRandomEquipment, rollRarity } from '../../../shared/items';
 import { RANK_META, RANK_ORDER, rollRankTier, toRankTier } from '../../../shared/ranks';
@@ -37,7 +49,7 @@ import {
   rollMutationChoices,
   SYSTEM_MAP,
 } from '../../../shared/systems';
-import { computeDistanceThreat, HUB_STATIONS, ZONES } from '../../../shared/zones';
+import { computeDistanceThreat, HUB_STATIONS, STARTER_SAFE_RADIUS, ZONES } from '../../../shared/zones';
 import { scaleStrictGoldReward } from '../../../shared/economyConfig';
 import { computeWasdDashAngle } from '../../../shared/controls';
 import { api } from '../api/http';
@@ -190,6 +202,16 @@ export class GameEngine {
   private lastCanvasHoverAt = 0;
   private canvasHoverActive = false;
   private lastFishingLocSig = '';
+  private tutorialCombatSwings = 0;
+  private lastTutorialBoundaryToastAt = 0;
+  private activeManualAction: {
+    kind: ManualActionKind;
+    label: string;
+    elapsed: number;
+    duration: number;
+    cancelOnMove: boolean;
+    onComplete: () => void;
+  } | null = null;
 
   private vfx = new VfxSystem();
   private aimingSlot: 0 | 1 | 2 | 3 | 'system' | null = null;
@@ -244,6 +266,7 @@ export class GameEngine {
     aimingSlot: 0 | 1 | 2 | 3 | 'system' | null;
     aimingLabel: string | null;
     nearbyPrompt: string | null;
+    manualAction?: ManualActionState | null;
     appraisedTarget: AppraisedTargetInfo | null;
     playerPos: { x: number; y: number };
     worldInfo?: {
@@ -326,6 +349,10 @@ export class GameEngine {
     if (!store.character || store.character.isDead) return;
 
     if (code === 'Escape') {
+      if (this.activeManualAction) {
+        this.cancelManualAction('Đã hủy thao tác');
+        return;
+      }
       if (this.aimingSlot !== null) {
         this.cancelAim();
         return;
@@ -1028,22 +1055,322 @@ export class GameEngine {
     };
   }
 
+  public cancelManualAction(reason?: string) {
+    if (!this.activeManualAction) return;
+    this.activeManualAction = null;
+    if (reason) {
+      this.addFloatingText(this.playerX, this.playerY - 46, reason, '#f59e0b', 11);
+    }
+    this.hudTickAccum = 0.1;
+  }
+
+  private getManualActionSnapshot(): ManualActionState | null {
+    const act = this.activeManualAction;
+    if (!act) return null;
+    const progress01 = Math.max(0, Math.min(1, act.elapsed / Math.max(0.1, act.duration)));
+    return {
+      kind: act.kind,
+      label: act.label,
+      progress01,
+      remainingSec: Math.max(0, act.duration - act.elapsed),
+      totalSec: act.duration,
+      cancelOnMove: act.cancelOnMove,
+    };
+  }
+
+  private isNearHeatSource(): boolean {
+    const store = useGameStore.getState();
+    const char = store.character;
+    const now = Date.now();
+    const surv = ensureCalendarSurvival(char?.survival);
+    if (surv.campfireActiveUntil > now && Math.hypot(this.playerX - surv.campfireX, this.playerY - surv.campfireY) <= 230) {
+      return true;
+    }
+    const stations = this.getZoneStations();
+    return stations.some(
+      (st) => (st.id === 'inn' || st.id === 'craft') && Math.hypot(this.playerX - st.x, this.playerY - st.y) <= st.radius + 110
+    );
+  }
+
+  private startManualAction(kind: ManualActionKind, onComplete: () => void, customLabel?: string) {
+    const meta = MANUAL_ACTION_META[kind];
+    if (this.activeManualAction) {
+      this.addFloatingText(this.playerX, this.playerY - 44, 'Đang bận thao tác khác! [Esc] hủy', '#f59e0b', 11);
+      return;
+    }
+    if (useGameStore.getState().character?.systemState?.isSleeping) {
+      useGameStore.getState().toggleSleepMode(false);
+    }
+    this.activeManualAction = {
+      kind,
+      label: customLabel ?? meta.label,
+      elapsed: 0,
+      duration: meta.durationSec,
+      cancelOnMove: meta.cancelOnMove,
+      onComplete,
+    };
+    this.hudTickAccum = 0.1;
+  }
+
+  public triggerManualSurvivalAction(kind: ManualActionKind) {
+    const store = useGameStore.getState();
+    const char = store.character;
+    const derived = store.derived;
+    if (!char || !derived || char.isDead) return;
+    const findFirst = (ids: string[]) => {
+      for (const tid of ids) {
+        const it = char.inventory.find((i) => i.templateId === tid);
+        if (it) return it;
+      }
+      return null;
+    };
+
+    if (kind === 'eat') {
+      const it = findFirst(['cooked_meat', 'food_ration', 'pill_tich_coc']);
+      if (!it) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Hết lương thực! Nướng thịt hoặc mua tại [M]', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('eat', () => {
+        useGameStore.getState().useItem(it.uid);
+        useGameStore.getState().completeTutorialStep('tut_manual_eat_drink');
+      }, `Đang ăn ${it.name}...`);
+      return;
+    }
+
+    if (kind === 'drink') {
+      const it = findFirst(['water_flask', 'pill_tich_coc', 'raw_water_flask']);
+      if (!it) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Hết nước uống! Múc nước rồi đun sôi', '#f43f5e', 11);
+        return;
+      }
+      const actionKind = it.templateId === 'raw_water_flask' ? 'drink_raw' : 'drink';
+      this.startManualAction(actionKind, () => {
+        useGameStore.getState().useItem(it.uid);
+        useGameStore.getState().completeTutorialStep('tut_manual_eat_drink');
+      }, `Đang uống ${it.name}...`);
+      return;
+    }
+
+    if (kind === 'bandage') {
+      const it = findFirst(['bandage_cloth']);
+      if (!it) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Thiếu Vải Băng Sạch!', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('bandage', () => {
+        useGameStore.getState().useItem(it.uid);
+        useGameStore.getState().completeTutorialStep('tut_manual_bandage');
+      });
+      return;
+    }
+
+    if (kind === 'disinfect') {
+      const it = findFirst(['alcohol_antiseptic']);
+      if (!it) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Thiếu Rượu Thuốc Sát Trùng!', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('disinfect', () => {
+        useGameStore.getState().useItem(it.uid);
+      });
+      return;
+    }
+
+    if (kind === 'splint') {
+      const it = findFirst(['splint_wood']);
+      if (!it) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Thiếu Nẹp Gỗ Cố Định!', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('splint', () => {
+        useGameStore.getState().useItem(it.uid);
+      });
+      return;
+    }
+
+    if (kind === 'heal_potion') {
+      const it = findFirst(['pot_hp_medium', 'pot_hp_small', 'pot_dai_hoan']);
+      if (!it) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Hết Đan Hồi Huyết!', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('heal_potion', () => useGameStore.getState().useItem(it.uid), `Đang uống ${it.name}...`);
+      return;
+    }
+
+    if (kind === 'mana_potion') {
+      const it = findFirst(['pill_tu_khi', 'pot_mp_large', 'pot_mp_medium', 'pot_mp_small']);
+      if (!it) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Hết Tụ Linh Đan!', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('mana_potion', () => useGameStore.getState().useItem(it.uid), `Đang dùng ${it.name}...`);
+      return;
+    }
+
+    if (kind === 'detox') {
+      const it = findFirst(['pot_detox', 'pill_bach_doc']);
+      if (!it) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Hết Thuốc Giải Độc!', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('detox', () => useGameStore.getState().useItem(it.uid), `Đang uống ${it.name}...`);
+      return;
+    }
+
+    if (kind === 'light_campfire') {
+      const wood = findFirst(['firewood_bundle', 'mat_linh_moc']);
+      if (!wood) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Thiếu Bó Củi Khô! Bấm [Kiếm củi] trước', '#f43f5e', 11);
+        return;
+      }
+      const px = Math.round(this.playerX);
+      const py = Math.round(this.playerY);
+      this.startManualAction('light_campfire', () => {
+        const s = useGameStore.getState();
+        s.removeItemFromInventory(wood.uid, 1);
+        const now = Date.now();
+        s.updateCharacter((c) => {
+          const prev = ensureCalendarSurvival(c.survival);
+          return {
+            ...c,
+            stamina: Math.max(0, c.stamina - 6),
+            survival: {
+              ...prev,
+              campfireActiveUntil: now + 120_000,
+              campfireX: px,
+              campfireY: py,
+            },
+          };
+        });
+        sfx.playHarvest();
+        useGameStore.getState().completeTutorialStep('tut_campfire_light');
+        useGameStore.getState().pushToast('Nhóm Lửa Trại Thành Công', 'Lửa cháy trong 120s. Đứng gần để sưởi ấm, đun nước & nấu thịt!', 'system');
+      });
+      return;
+    }
+
+    if (kind === 'boil_water') {
+      if (!this.isNearHeatSource()) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Cần đứng cạnh Lửa Trại hoặc Quán Trọ!', '#f59e0b', 11);
+        return;
+      }
+      const rawW = findFirst(['raw_water_flask', 'mat_nuoc_suoi']);
+      if (!rawW) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Không có Nước Suối Chưa Đun! Hãy múc nước', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('boil_water', () => {
+        const s = useGameStore.getState();
+        s.removeItemFromInventory(rawW.uid, 1);
+        s.addItemToInventory(createStaticItem('water_flask', 1));
+        sfx.playHarvest();
+        s.completeTutorialStep('tut_manual_cook');
+        s.pushToast('Đun Nước Sạch Xong', 'Nhận +1 Bình Nước Thanh Khiết an toàn để uống!', 'loot');
+      });
+      return;
+    }
+
+    if (kind === 'cook_meat') {
+      if (!this.isNearHeatSource()) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Cần đứng cạnh Lửa Trại hoặc Quán Trọ!', '#f59e0b', 11);
+        return;
+      }
+      const meat = findFirst(['mat_yeu_thu_nhuc']);
+      if (!meat) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Thiếu Yêu Thú Linh Nhục sống để nướng!', '#f43f5e', 11);
+        return;
+      }
+      this.startManualAction('cook_meat', () => {
+        const s = useGameStore.getState();
+        s.removeItemFromInventory(meat.uid, 1);
+        s.addItemToInventory(createStaticItem('cooked_meat', 1));
+        sfx.playHarvest();
+        s.completeTutorialStep('tut_manual_cook');
+        s.pushToast('Nướng Thịt Chín Xong', 'Nhận +1 Thịt Nướng Nóng Hổi (+48 No, +60 HP)!', 'loot');
+      });
+      return;
+    }
+
+    if (kind === 'collect_water') {
+      const nw = findNearestWater(this.layout, this.playerX, this.playerY);
+      const nearWell = this.currentZone === 'hub' || Boolean(findSettlementAt(this.layout, this.playerX, this.playerY)) || (nw !== null && nw.distPx <= 150);
+      if (!nearWell) {
+        this.addFloatingText(this.playerX, this.playerY - 40, 'Cần đứng gần Hồ/Suối hoặc Giếng trong Thành!', '#f59e0b', 11);
+        return;
+      }
+      this.startManualAction('collect_water', () => {
+        const s = useGameStore.getState();
+        s.addItemToInventory(createStaticItem('raw_water_flask', 1));
+        s.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - 4) }));
+        sfx.playHarvest();
+        s.pushToast('Đã Múc Nước', 'Nhận +1 Nước Suối Chưa Đun (hãy đun sôi cạnh lửa trước khi uống!).', 'loot');
+      });
+      return;
+    }
+
+    if (kind === 'forage_wood') {
+      this.startManualAction('forage_wood', () => {
+        const s = useGameStore.getState();
+        s.addItemToInventory(createStaticItem('firewood_bundle', 1));
+        s.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - 8) }));
+        sfx.playHarvest();
+        s.pushToast('Đã Nhặt Củi Khô', 'Nhận +1 Bó Củi Khô & Đá Lửa để nhóm trại.', 'loot');
+      });
+      return;
+    }
+
+    if (kind === 'rest_sit') {
+      this.startManualAction('rest_sit', () => {
+        const s = useGameStore.getState();
+        const curDerived = s.derived;
+        s.updateCharacter((c) => {
+          const prev = ensureCalendarSurvival(c.survival);
+          const maxStam = curDerived?.maxStamina ?? 100;
+          return {
+            ...c,
+            stamina: Math.min(maxStam, c.stamina + 40),
+            survival: {
+              ...prev,
+              fatigue: Math.max(0, prev.fatigue - 7),
+              pain: Math.max(0, prev.pain - 5),
+            },
+          };
+        });
+        sfx.playHarvest();
+        if (this.tutorialCombatSwings >= 3) {
+          useGameStore.getState().completeTutorialStep('tut_combat_stamina');
+        }
+        this.addFloatingText(this.playerX, this.playerY - 38, '+40 Thể Lực · Đỡ mệt', '#4cc38a', 12);
+      });
+    }
+  }
+
   public useQuickSurvivalSlot(slot: 1 | 2 | 3 | 4) {
+    const char = useGameStore.getState().character;
     if (slot === 1) {
-      this.tryUseAnyTemplate(['pot_hp_medium', 'pot_hp_small', 'pot_dai_hoan']);
+      const surv = ensureCalendarSurvival(char?.survival);
+      if (surv.bleedSeverity > 0 && surv.bandagedUntil <= Date.now() && char?.inventory.some((i) => i.templateId === 'bandage_cloth')) {
+        this.triggerManualSurvivalAction('bandage');
+      } else {
+        this.triggerManualSurvivalAction('heal_potion');
+      }
     } else if (slot === 2) {
-      this.tryUseAnyTemplate(['pill_tu_khi', 'pot_mp_large', 'pot_mp_medium', 'pot_mp_small', 'water_flask']);
+      this.triggerManualSurvivalAction('mana_potion');
     } else if (slot === 3) {
-      const char = useGameStore.getState().character;
       const hunger = char?.survival?.hunger ?? 100;
       const thirst = char?.survival?.thirst ?? 100;
-      if (thirst <= hunger) {
-        this.tryUseAnyTemplate(['pill_tich_coc', 'water_flask', 'food_ration']);
-      } else {
-        this.tryUseAnyTemplate(['pill_tich_coc', 'food_ration', 'water_flask']);
-      }
+      this.triggerManualSurvivalAction(thirst <= hunger ? 'drink' : 'eat');
     } else {
-      this.tryUseAnyTemplate(['pot_detox', 'pill_bach_doc']);
+      const surv = ensureCalendarSurvival(char?.survival);
+      if (surv.bleedSeverity > 0 && surv.bandagedUntil <= Date.now() && char?.inventory.some((i) => i.templateId === 'bandage_cloth')) {
+        this.triggerManualSurvivalAction('bandage');
+      } else if (surv.infectionLevel > 0 && char?.inventory.some((i) => i.templateId === 'alcohol_antiseptic')) {
+        this.triggerManualSurvivalAction('disinfect');
+      } else {
+        this.triggerManualSurvivalAction('detox');
+      }
     }
   }
 
@@ -1779,6 +2106,19 @@ export class GameEngine {
     for (const k of Object.keys(this.skillCooldowns)) {
       this.skillCooldowns[k] = Math.max(0, this.skillCooldowns[k] - dt);
     }
+    if (this.activeManualAction) {
+      if (store.activeModal) {
+        this.activeManualAction = null;
+      } else {
+        this.activeManualAction.elapsed += dt;
+        if (this.activeManualAction.elapsed >= this.activeManualAction.duration) {
+          const doneCb = this.activeManualAction.onComplete;
+          this.activeManualAction = null;
+          doneCb();
+          this.hudTickAccum = 0.1;
+        }
+      }
+    }
     const inHitstop = this.hitstopTime > 0;
     if (inHitstop) {
       this.hitstopTime = Math.max(0, this.hitstopTime - dt);
@@ -1982,39 +2322,94 @@ export class GameEngine {
 
       let nextHunger = curSurv.hunger;
       let nextThirst = curSurv.thirst;
-      if (inSafe || noHungerCheat) {
-        nextHunger = noHungerCheat ? 100 : Math.min(100, nextHunger + 1.2);
-        nextThirst = noHungerCheat ? 100 : Math.min(100, nextThirst + 1.5);
+      let nextBleed = curSurv.bleedSeverity;
+      let nextInfection = curSurv.infectionLevel;
+      let nextPain = curSurv.pain;
+      let nextFatigue = curSurv.fatigue;
+      const nearCampfire =
+        curSurv.campfireActiveUntil > nowMs &&
+        Math.hypot(this.playerX - curSurv.campfireX, this.playerY - curSurv.campfireY) <= 230;
+      const tutorialDone = isTutorialFinished(char.tutorial);
+      const isBandagedNow = curSurv.bandagedUntil > nowMs;
+
+      if (noHungerCheat) {
+        nextHunger = 100;
+        nextThirst = 100;
+        nextBleed = 0;
+        nextInfection = 0;
+        nextPain = 0;
+        nextFatigue = 0;
       } else if (isSleeping) {
-        // Sleeping pauses starvation & gently stabilizes survival meters
-        nextHunger = Math.min(100, nextHunger + 0.15);
-        nextThirst = Math.min(100, nextThirst + 0.15);
+        nextHunger = Math.max(0, nextHunger - 0.08);
+        nextThirst = Math.max(0, nextThirst - 0.1);
+        nextFatigue = Math.max(0, nextFatigue - 3.5);
+        nextPain = Math.max(0, nextPain - 0.6);
+      } else if (inSafe) {
+        const safeMult = tutorialDone ? 1 : 0.45;
+        nextHunger = Math.max(0, nextHunger - 0.14 * safeMult);
+        nextThirst = Math.max(0, nextThirst - 0.18 * safeMult);
+        nextFatigue = Math.min(100, nextFatigue + (isNightNow ? 0.55 : 0.24) * safeMult);
       } else if (ZONES[this.currentZone]?.isOpenWorld || this.currentZone === 'rift') {
         const hungerMult = raceDef?.survivalBonuses.hungerDrainMult ?? 1;
         const thirstMult = raceDef?.survivalBonuses.thirstDrainMult ?? 1;
-        const nightDrain = isNightNow ? 1.35 : 1;
-        nextHunger = Math.max(0, nextHunger - (this.isMoving ? 0.68 : 0.36) * hungerMult * nightDrain);
-        nextThirst = Math.max(0, nextThirst - 0.88 * realmDef.thirstRateMult * thirstMult * seasonMeta.thirstMult * nightDrain);
+        const nightDrain = isNightNow ? 1.4 : 1;
+        nextHunger = Math.max(0, nextHunger - (this.isMoving ? 0.78 : 0.42) * hungerMult * nightDrain);
+        nextThirst = Math.max(0, nextThirst - 0.96 * realmDef.thirstRateMult * thirstMult * seasonMeta.thirstMult * nightDrain);
+        nextFatigue = Math.min(100, nextFatigue + (isNightNow ? 0.75 : 0.34) * (this.isMoving ? 1.25 : 0.9));
         if (nextHunger <= 15) {
-          debuffHpLoss += Math.max(3, Math.round(derived.maxHp * 0.035));
-          if (this.lastIdleSec % 4 === 0) this.addFloatingText(this.playerX, this.playerY - 48, '🍖 Đói Lả!', '#f59e0b', 11);
+          debuffHpLoss += Math.max(3, Math.round(derived.maxHp * 0.038));
+          if (this.lastIdleSec % 4 === 0) this.addFloatingText(this.playerX, this.playerY - 48, 'Đói Lả! Cần ăn gấp', '#f59e0b', 11);
         }
         if (nextThirst <= 15) {
-          debuffHpLoss += Math.max(3, Math.round(derived.maxHp * 0.04));
-          if (this.lastIdleSec % 4 === 0) this.addFloatingText(this.playerX, this.playerY - 58, '💧 Cạn Nước!', '#38bdf8', 11);
+          debuffHpLoss += Math.max(3, Math.round(derived.maxHp * 0.045));
+          if (this.lastIdleSec % 4 === 0) this.addFloatingText(this.playerX, this.playerY - 58, 'Cạn Nước! Cần uống gấp', '#38bdf8', 11);
         }
 
-        // Terrain hazard proc (when off-road & not immune)
         const terrain = getTerrainAt(this.layout, this.playerX, this.playerY);
         if (terrain && !isImmune && !isPointOnRoad(this.layout, this.playerX, this.playerY)) {
           const hazard = TERRAIN_META[terrain].hazard;
           if (hazard && !raceImmune.has(hazard) && Math.random() < (isNightNow ? 0.22 : 0.15)) {
             if (!activeAilments.some((a) => a.kind === hazard)) {
               activeAilments.push({ kind: hazard, expiresAt: nowMs + 16000 });
-              this.addFloatingText(this.playerX, this.playerY - 44, `⚠️ Nhiễm ${hazard.toUpperCase()}!`, '#f43f5e', 12);
+              this.addFloatingText(this.playerX, this.playerY - 44, `Nhiễm ${hazard.toUpperCase()}!`, '#f43f5e', 12);
             }
           }
         }
+      }
+
+      if (!noHungerCheat && nextBleed > 0) {
+        if (isBandagedNow) {
+          nextBleed = Math.max(0, nextBleed - 0.35);
+        } else {
+          const starterTutProtected = !tutorialDone && nextBleed <= 14 && char.hp <= derived.maxHp * 0.75;
+          if (!starterTutProtected) {
+            debuffHpLoss += Math.max(1, Math.round(derived.maxHp * Math.min(0.055, nextBleed * 0.0008)));
+            if (this.lastIdleSec % 4 === 0) {
+              this.addFloatingText(this.playerX, this.playerY - 52, 'Đang chảy máu! Bấm [Băng bó]', '#e5484d', 11);
+            }
+          }
+          if (!inSafe && Math.random() < 0.18) {
+            nextInfection = Math.min(100, nextInfection + 2.5);
+          }
+        }
+      }
+
+      if (!noHungerCheat && nextInfection > 0) {
+        if (nextInfection >= 40) {
+          debuffHpLoss += Math.max(2, Math.round(derived.maxHp * 0.02));
+          nextPain = Math.min(100, nextPain + 0.8);
+        }
+      }
+
+      if (!noHungerCheat && nextPain > 0 && (isBandagedNow || nearCampfire || inSafe)) {
+        nextPain = Math.max(0, nextPain - 0.5);
+      }
+
+      const rawBodyTemp = 37 + realmDef.tempBias + SEASON_META[curSurv.season].tempBias - (isNightNow ? 1.4 : 0);
+      const nextBodyTemp = nearCampfire ? rawBodyTemp * 0.35 + 37.2 * 0.65 : rawBodyTemp;
+      if (nearCampfire) {
+        const chillIdx = activeAilments.findIndex((a) => a.kind === 'chill');
+        if (chillIdx >= 0) activeAilments.splice(chillIdx, 1);
       }
 
       // Active survival ailments DOT
@@ -2053,7 +2448,7 @@ export class GameEngine {
         }
       }
 
-      const staminaDelta = isSleeping ? 20 : this.isMoving ? 6 : 13;
+      const staminaDelta = isSleeping ? 16 : this.isMoving ? 0 : this.activeManualAction?.kind === 'rest_sit' ? 10 : 3.5;
 
       store.updateCharacter((c) => {
         const latestSurv = ensureCalendarSurvival(c.survival);
@@ -2087,7 +2482,11 @@ export class GameEngine {
             ...latestSurv,
             hunger: Number(nextHunger.toFixed(1)),
             thirst: Number(nextThirst.toFixed(1)),
-            bodyTemp: 37 + realmDef.tempBias + SEASON_META[latestSurv.season].tempBias,
+            bodyTemp: Number(nextBodyTemp.toFixed(1)),
+            bleedSeverity: Number(nextBleed.toFixed(1)),
+            infectionLevel: Number(nextInfection.toFixed(1)),
+            pain: Number(nextPain.toFixed(1)),
+            fatigue: Number(nextFatigue.toFixed(1)),
             ailments: isImmune ? [] : activeAilments,
           },
           systemState: {
@@ -2165,6 +2564,9 @@ export class GameEngine {
           );
         }
       } else if (mx !== 0 || my !== 0) {
+        if (this.activeManualAction?.cancelOnMove) {
+          this.cancelManualAction('Hủy thao tác do di chuyển');
+        }
         if (char.systemState?.isSleeping) store.toggleSleepMode(false);
         this.isMoving = true;
         this.walkPhase += dt * 11;
@@ -2175,7 +2577,13 @@ export class GameEngine {
             ? store.riftModifiers.reduce((acc, m) => acc * (m.speedMult ?? 1), 1)
             : 1;
         const roadBoost = isPointOnRoad(this.layout, this.playerX, this.playerY) ? 1.12 : 1;
-        const spd = derived.moveSpeed * riftSpeedBoost * roadBoost;
+        const carry = computeCarryWeight(char);
+        const curSurvMove = ensureCalendarSurvival(char.survival);
+        const stamMult = char.stamina <= 15 ? 0.72 : 1;
+        const loadMult = carry.overloaded ? 0.75 : 1;
+        const fatigueMult = curSurvMove.fatigue >= 75 ? 0.8 : 1;
+        const painMult = curSurvMove.pain >= 60 ? 0.78 : 1;
+        const spd = derived.moveSpeed * riftSpeedBoost * roadBoost * stamMult * loadMult * fatigueMult * painMult;
         this.movePlayer((mx / len) * spd * dt, (my / len) * spd * dt);
         this.idleMoveSec = 0;
         this.footstepTimer -= dt;
@@ -2358,6 +2766,7 @@ export class GameEngine {
         aimingSlot: this.aimingSlot,
         aimingLabel: aimName,
         nearbyPrompt: this.nearbyPrompt,
+        manualAction: this.getManualActionSnapshot(),
         appraisedTarget: this.buildAppraisedTargetSnapshot(),
         playerPos: { x: Math.round(this.playerX), y: Math.round(this.playerY) },
         worldInfo,
@@ -2366,8 +2775,36 @@ export class GameEngine {
   }
 
   private movePlayer(dx: number, dy: number) {
-    const nx = Math.max(24, Math.min(this.layout.width - 24, this.playerX + dx));
-    const ny = Math.max(24, Math.min(this.layout.height - 24, this.playerY + dy));
+    let nx = Math.max(24, Math.min(this.layout.width - 24, this.playerX + dx));
+    let ny = Math.max(24, Math.min(this.layout.height - 24, this.playerY + dy));
+
+    const store = useGameStore.getState();
+    const char = store.character;
+    const isGod = Boolean(store.adminGodMode && store.authUser?.role === 'admin');
+    if (char && !isGod && !isTutorialFinished(char.tutorial) && this.currentZone === 'open_world') {
+      const origin = this.layout.settlements?.[0] ?? this.layout.starterZone;
+      if (origin) {
+        const maxR = STARTER_SAFE_RADIUS - 36;
+        const rx = nx - origin.x;
+        const ry = ny - origin.y;
+        const dist = Math.hypot(rx, ry);
+        if (dist > maxR && dist > 0) {
+          nx = origin.x + (rx / dist) * maxR;
+          ny = origin.y + (ry / dist) * maxR;
+          const now = Date.now();
+          if (now - this.lastTutorialBoundaryToastAt > 2600) {
+            this.lastTutorialBoundaryToastAt = now;
+            const claimed = char.tutorial?.claimedIds?.length ?? 0;
+            this.addFloatingText(this.playerX, this.playerY - 46, `Khóa ngoài thành (${claimed}/${TUTORIAL_QUESTS.length})`, '#d4a853', 12);
+            store.pushToast(
+              'Khóa Tự Do Khám Phá',
+              `Hoàn thành đủ ${TUTORIAL_QUESTS.length} bước Hướng Dẫn Tân Thủ mới được ra ngoài hoang dã!`,
+              'warn'
+            );
+          }
+        }
+      }
+    }
 
     if (!this.collidesObstacle(nx, this.playerY, 16)) this.playerX = nx;
     if (!this.collidesObstacle(this.playerX, ny, 16)) this.playerY = ny;
@@ -2414,6 +2851,7 @@ export class GameEngine {
 
   private executeStation(st: { id: string; label: string; x: number; y: number }) {
     const store = useGameStore.getState();
+    store.completeTutorialStep('tut_npc_loot');
     if (st.id === 'hub') store.travelToZone('hub', undefined, { fromPortal: true });
     else if (st.id === 'portal_open_world') store.travelToZone('open_world', undefined, { fromPortal: true });
     else if (st.id === 'portal_forest') store.travelToZone('forest', undefined, { fromPortal: true });
@@ -2600,6 +3038,48 @@ export class GameEngine {
           execute: () => this.executeStation(st),
         });
       }
+    }
+
+    // 2b. Dropped ground loot (Project Zomboid style: must press [F] manually)
+    const nearbyDrops = this.drops.filter((d) => Math.hypot(d.x - this.playerX, d.y - this.playerY) <= 95);
+    if (nearbyDrops.length > 0) {
+      const closestDist = Math.min(...nearbyDrops.map((d) => Math.hypot(d.x - this.playerX, d.y - this.playerY)));
+      targets.push({
+        id: 'drops:loot_nearby',
+        prompt: `[F] Cúi nhặt chiến lợi phẩm (${nearbyDrops.length} món)`,
+        priority: 2,
+        dist: closestDist,
+        execute: () => {
+          this.startManualAction('loot_drop', () => {
+            const s = useGameStore.getState();
+            const remaining: SimDrop[] = [];
+            let goldTotal = 0;
+            let soulTotal = 0;
+            for (const d of this.drops) {
+              if (Math.hypot(d.x - this.playerX, d.y - this.playerY) <= 105) {
+                if (d.kind === 'gold') goldTotal += d.value;
+                else if (d.kind === 'soul') soulTotal += d.value;
+              } else {
+                remaining.push(d);
+              }
+            }
+            this.drops = remaining;
+            if (goldTotal > 0) {
+              const gained = s.grantGold(goldTotal, 'Nhặt Linh Thạch thủ công');
+              this.addFloatingText(this.playerX, this.playerY - 24, `+${gained} LT`, '#facc15', 13);
+              sfx.playTrade();
+            }
+            if (soulTotal > 0) {
+              s.updateCharacter((c) => ({
+                ...c,
+                systemState: { ...c.systemState, devourEssence: (c.systemState.devourEssence ?? 0) + soulTotal },
+              }));
+              this.addFloatingText(this.playerX, this.playerY - 36, `+${soulTotal} Tinh Hồn`, '#c084fc', 12);
+            }
+            s.completeTutorialStep('tut_npc_loot');
+          });
+        },
+      });
     }
 
     const canFish = char ? getCharacterCapabilities(char, { bypassAll: store.adminGodMode }).fishing.unlocked : false;
@@ -3003,8 +3483,16 @@ export class GameEngine {
     }
     if (action === 'rest') {
       if (!stats || !store.character) return 'Không thể nghỉ ngơi lúc này.';
-      if (store.character.hp >= stats.maxHp && store.character.mp >= stats.maxMp) {
-        return 'Bạn đã khỏe, HP và MP đã đầy (không mất lượt nghỉ).';
+      const curSurv = ensureCalendarSurvival(store.character.survival);
+      const isTutStep = !isTutorialFinished(store.character.tutorial);
+      if (
+        !isTutStep &&
+        store.character.hp >= stats.maxHp &&
+        store.character.mp >= stats.maxMp &&
+        store.character.stamina >= stats.maxStamina &&
+        curSurv.fatigue <= 5
+      ) {
+        return 'Bạn đã khỏe mạnh hoàn toàn (không mất lượt nghỉ).';
       }
       if (now < this.nextHomeRest) {
         return `Bạn có thể nghỉ tiếp sau ${Math.max(1, Math.ceil((this.nextHomeRest - now) / 1000))} giây.`;
@@ -3018,7 +3506,14 @@ export class GameEngine {
         ...c,
         hp: Math.min(stats.maxHp, c.hp + hpAdd),
         mp: Math.min(stats.maxMp, c.mp + mpAdd),
+        stamina: stats.maxStamina,
+        survival: {
+          ...ensureCalendarSurvival(c.survival),
+          fatigue: Math.max(0, ensureCalendarSurvival(c.survival).fatigue - 45),
+          pain: Math.max(0, ensureCalendarSurvival(c.survival).pain - 25),
+        },
       }));
+      store.completeTutorialStep('tut_rest_graduate');
       this.syncPersistedCooldowns(now);
       this.vfx.emitLevelUpAura(this.playerX, this.playerY);
       const p = this.nearestHuntingSpot();
@@ -3415,10 +3910,14 @@ export class GameEngine {
       }
       return;
     }
-    if (char.stamina < 32) {
-      this.addFloatingText(this.playerX, this.playerY - 38, 'Hết Thể Lực Lướt!', '#f59e0b', 11);
+    if (char.stamina < 24) {
+      this.addFloatingText(this.playerX, this.playerY - 38, 'Hết Thể Lực Lướt! Ngồi nghỉ để hồi', '#f59e0b', 11);
       return;
     }
+    if (this.activeManualAction?.cancelOnMove) {
+      this.cancelManualAction('Hủy thao tác do lướt');
+    }
+    this.tutorialCombatSwings += 1;
     if (char.systemState?.isSleeping) store.toggleSleepMode(false);
 
     const touchFallback =
@@ -3441,7 +3940,7 @@ export class GameEngine {
     this.dashAfterimageTimer = 0;
     this.dashAngle = dashAngle;
     this.lastMoveAngle = dashAngle;
-    store.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - 32) }));
+    store.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - 24) }));
     sfx.playDash();
     this.vfx.emitDashBurst(this.playerX, this.playerY, dashAngle, char.avatar.cloakColor, char.avatar.auraColor);
 
@@ -3459,18 +3958,20 @@ export class GameEngine {
     if (char.systemState?.isSleeping) store.toggleSleepMode(false);
 
     const style = char.equipment.weapon?.weaponStyle ?? 'melee';
-    const staminaCost = style === 'melee' ? 7 : 5;
-    let staminaFactor = 1;
-    if (char.stamina >= staminaCost) {
-      store.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - staminaCost) }));
-      this.attackCd = Math.max(0.2, 0.48 / derived.attackSpeed);
-    } else {
-      staminaFactor = 0.52;
-      this.attackCd = Math.max(0.32, 0.72 / derived.attackSpeed);
-      if (this.hitCounter % 3 === 0) {
-        this.addFloatingText(this.playerX, this.playerY - 46, '😮‍💨 Kiệt Sức! (-48% Sát Thương)', '#f59e0b', 11);
-      }
+    const carry = computeCarryWeight(char);
+    const staminaCost = (style === 'melee' ? 7 : 5) + (carry.overloaded ? 4 : 0);
+    if (char.stamina < 8) {
+      this.attackCd = 0.45;
+      this.addFloatingText(this.playerX, this.playerY - 46, 'Kiệt sức! Bấm [Ngồi nghỉ] để hồi Thể Lực', '#f59e0b', 11);
+      return;
     }
+    if (this.activeManualAction?.cancelOnMove) {
+      this.cancelManualAction('Hủy thao tác do tấn công');
+    }
+    this.tutorialCombatSwings += 1;
+    const staminaFactor = 1;
+    store.updateCharacter((c) => ({ ...c, stamina: Math.max(0, c.stamina - staminaCost) }));
+    this.attackCd = Math.max(0.2, 0.48 / derived.attackSpeed);
     this.attackSwing = 1;
     this.hitCounter++;
 
@@ -4428,19 +4929,6 @@ export class GameEngine {
     });
   }
 
-  private tryUseAnyTemplate(templateIds: string[]) {
-    const char = useGameStore.getState().character;
-    if (!char) return;
-    for (const tid of templateIds) {
-      const item = char.inventory.find((i) => i.templateId === tid);
-      if (item) {
-        useGameStore.getState().useItem(item.uid);
-        return;
-      }
-    }
-    this.addFloatingText(this.playerX, this.playerY - 38, 'Hết Dược Phẩm!', '#f43f5e', 11);
-  }
-
   private spawnProjectile(
     from: SimProjectile['from'],
     x: number,
@@ -4972,6 +5460,10 @@ export class GameEngine {
       return;
     }
 
+    if (this.activeManualAction) {
+      this.cancelManualAction('Bị trúng đòn!');
+    }
+
     const shieldFactor = this.shieldUntil > Date.now() ? 0.55 : 1;
     const dmg = Math.max(1, Math.round((rawDmg - derived.defense * 0.34) * shieldFactor * derived.dmgTakenMult));
     const nextHp = char.hp - dmg;
@@ -5022,7 +5514,20 @@ export class GameEngine {
       return;
     }
 
-    const nextSurvival = this.maybeApplyMonsterAilment(char, this.currentZone);
+    const baseSurv = this.maybeApplyMonsterAilment(char, this.currentZone);
+    const curSurvHit = ensureCalendarSurvival(baseSurv);
+    const infBleed = Math.random() < 0.34 ? 22 + Math.round(Math.random() * 14) : 0;
+    const infInfect = Math.random() < 0.14 ? 14 : 0;
+    if (infBleed > 0) {
+      this.addFloatingText(this.playerX, this.playerY - 52, 'Rách da! Bấm [Băng bó]', '#e5484d', 11);
+    }
+    const nextSurvival = {
+      ...curSurvHit,
+      bleedSeverity: Math.min(100, curSurvHit.bleedSeverity + infBleed),
+      bandagedUntil: infBleed > 0 ? 0 : curSurvHit.bandagedUntil,
+      infectionLevel: Math.min(100, curSurvHit.infectionLevel + infInfect),
+      pain: Math.min(100, curSurvHit.pain + 14),
+    };
     store.updateCharacter((c) => ({
       ...c,
       hp: nextHp,
@@ -5467,31 +5972,11 @@ export class GameEngine {
   }
 
   private updateDrops(dt: number) {
-    const store = useGameStore.getState();
+    // Drops stay on the ground and require pressing [F] manually to pick up (no magnetic auto-loot).
     const kept: SimDrop[] = [];
     for (const d of this.drops) {
       d.life -= dt;
       if (d.life <= 0) continue;
-      const dist = Math.hypot(this.playerX - d.x, this.playerY - d.y);
-      if (dist < 130) {
-        const ang = Math.atan2(this.playerY - d.y, this.playerX - d.x);
-        d.x += Math.cos(ang) * 320 * dt;
-        d.y += Math.sin(ang) * 320 * dt;
-      }
-      if (dist < 24) {
-        if (d.kind === 'gold') {
-          const gained = store.grantGold(d.value, 'Nhặt Linh Thạch');
-          this.addFloatingText(this.playerX, this.playerY - 22, `+${gained} LT`, '#facc15', 13);
-          sfx.playTrade();
-        } else if (d.kind === 'soul') {
-          store.updateCharacter((c) => ({
-            ...c,
-            systemState: { ...c.systemState, devourEssence: (c.systemState.devourEssence ?? 0) + d.value },
-          }));
-          this.addFloatingText(this.playerX, this.playerY - 22, `+${d.value} Tinh Hồn`, '#c084fc', 12);
-        }
-        continue;
-      }
       kept.push(d);
     }
     this.drops = kept;
@@ -5613,6 +6098,12 @@ export class GameEngine {
       smoothWorldTimeMinutes:
         ensureCalendarSurvival(char.survival).worldTimeMinutes +
         (this.stardewTickAccum / STARDEW_REAL_SEC_PER_10_MIN) * 10,
+      manualAction: this.getManualActionSnapshot(),
+      campfire: (() => {
+        const sv = ensureCalendarSurvival(char.survival);
+        const rem = (sv.campfireActiveUntil - Date.now()) / 1000;
+        return rem > 0 ? { x: sv.campfireX, y: sv.campfireY, remainingSec: rem } : null;
+      })(),
     };
 
     if (this.renderMode === '3d' && this.renderer3d) {
@@ -5643,37 +6134,10 @@ export class GameEngine {
     );
     if (!nextQuest) return null;
 
-    const caps = getCharacterCapabilities(char, { bypassAll: store.adminGodMode });
-
-    if (nextQuest.id === 'tut_move_combat') {
-      if (this.currentZone === 'hub') {
-        const portal = HUB_STATIONS.find((s) => s.id === 'portal_open_world');
-        if (portal) return { x: portal.x, y: portal.y, label: '⚔️ Cổng Ra Đánh Quái', color: '#38bdf8' };
-      } else {
-        let best: SimMonster | null = null;
-        let bestDist = Infinity;
-        for (const m of this.monsters) {
-          if (m.hp <= 0 || m.isDummy) continue;
-          const d = Math.hypot(m.x - this.playerX, m.y - this.playerY);
-          if (d < bestDist) {
-            bestDist = d;
-            best = m;
-          }
-        }
-        if (best) return { x: best.x, y: best.y, label: '⚔️ Quái Gần Nhất', color: '#fb7185' };
-        return this.nearestHuntingSpot();
-      }
-    }
-
-    if (nextQuest.id === 'tut_farm_fish' && caps.fishing.unlocked) {
-      const nw = findNearestWater(this.layout, this.playerX, this.playerY);
-      if (nw) return { x: nw.x, y: nw.y, label: '🎣 Hồ Câu Cá', color: '#38bdf8' };
-    }
-
-    if (nextQuest.id === 'tut_market_map') {
+    if (nextQuest.id === 'tut_npc_loot') {
       if (this.currentZone === 'hub') {
         const mkt = HUB_STATIONS.find((s) => s.id === 'market');
-        if (mkt) return { x: mkt.x, y: mkt.y, label: '🏪 Thương Hội [M]', color: '#facc15' };
+        if (mkt) return { x: mkt.x, y: mkt.y, label: '🏪 Thương Hội / NPC [F]', color: '#facc15' };
       } else if (this.layout.settlements?.length) {
         let bestSt: { x: number; y: number } | null = null;
         let bestDist = Infinity;
@@ -5687,23 +6151,26 @@ export class GameEngine {
             bestSt = { x: px, y: py };
           }
         }
-        if (bestSt) return { x: bestSt.x, y: bestSt.y, label: '🏪 Thương Hội Thành', color: '#facc15' };
+        if (bestSt) return { x: bestSt.x, y: bestSt.y, label: '🏪 Thương Hội / NPC [F]', color: '#facc15' };
       }
     }
 
-    if (nextQuest.id === 'tut_pet_capture' && caps.pets.unlocked && this.currentZone !== 'hub') {
-      let best: SimMonster | null = null;
-      let bestDist = Infinity;
-      for (const m of this.monsters) {
-        if (m.hp <= 0 || m.isDummy || m.isBoss) continue;
-        const d = Math.hypot(m.x - this.playerX, m.y - this.playerY);
-        if (d < bestDist) {
-          bestDist = d;
-          best = m;
+    if (nextQuest.id === 'tut_rest_graduate') {
+      if (this.currentZone === 'hub') {
+        const home = HUB_STATIONS.find((s) => s.id === 'home');
+        if (home) return { x: home.x, y: home.y, label: '🏠 Nghỉ Ngơi / Ngủ Qua Đêm', color: '#34d399' };
+      } else if (this.layout.settlements?.length) {
+        let bestStl: { x: number; y: number } | null = null;
+        let bestDist = Infinity;
+        for (const stl of this.layout.settlements) {
+          const d = Math.hypot(stl.x - this.playerX, stl.y - this.playerY);
+          if (d < bestDist) {
+            bestDist = d;
+            bestStl = { x: stl.x, y: stl.y };
+          }
         }
+        if (bestStl) return { x: bestStl.x, y: bestStl.y, label: '🏠 Nghỉ Ngơi / Ngủ Qua Đêm', color: '#34d399' };
       }
-      if (best) return { x: best.x, y: best.y, label: '🐾 Quái Bắt Thú [C]', color: '#34d399' };
-      return this.nearestHuntingSpot();
     }
 
     return null;

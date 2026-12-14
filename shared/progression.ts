@@ -17,89 +17,84 @@ export interface TutorialQuestDef {
 
 export const TUTORIAL_QUESTS: TutorialQuestDef[] = [
   {
-    id: 'tut_move_combat',
+    id: 'tut_move_ui',
     step: 1,
-    title: 'Làm Quen Chiến Đấu & Lướt',
-    desc: 'Di chuyển bằng WASD, giữ chiêu [1/2/3/4] hoặc [Q] để xem vùng đánh, bấm [Space] để lướt chéo và hạ 2 quái vật đầu tiên.',
-    guideHint: 'Theo mũi tên hướng dẫn ra khỏi Đại Thành và hạ 2 quái bất kỳ.',
-    rewardGold: 100,
-    rewardExp: 80,
+    title: 'Di Chuyển & Kiểm Tra Hành Trang',
+    desc: 'Di chuyển bằng WASD, sau đó mở Kho & Nhân Vật ([I]) để kiểm tra túi đồ, trọng lượng mang vác và cộng ít nhất 1 điểm thuộc tính.',
+    guideHint: 'Dùng WASD di chuyển, bấm [I] cộng 1 điểm chỉ số (mọi việc đều làm thủ công).',
+    quickModal: 'inventory',
+    rewardGold: 80,
+    rewardExp: 70,
     rewardTitleId: 'title_tan_thu',
   },
   {
-    id: 'tut_stats_equip',
+    id: 'tut_manual_eat_drink',
     step: 2,
-    title: 'Cộng Chỉ Số & Kiểm Tra Nghề Nghiệp',
-    desc: 'Mở Kho & Nhân Vật ([I]) để cộng điểm chỉ số tự do hoặc mở tab Danh Hiệu & Nghề để xem nghề phù hợp với chỉ số gốc.',
-    guideHint: 'Bấm phím [I], cộng ít nhất 1 điểm thuộc tính hoặc nhận 1 nghề nghiệp.',
-    quickModal: 'inventory',
+    title: 'Ăn & Uống Thủ Công',
+    desc: 'Trong sinh tồn khắc nghiệt, nhân vật không tự hồi no/khát. Bấm nút [Ăn/Uống] hoặc phím [3] và đứng yên chờ thanh tiến trình ăn/uống chạy xong.',
+    guideHint: 'Đứng yên rồi nhấn [3] để ăn/uống thủ công hoàn tất 1 lần.',
+    rewardGold: 100,
+    rewardExp: 85,
+  },
+  {
+    id: 'tut_manual_bandage',
+    step: 3,
+    title: 'Sơ Cứu Thủ Công: Băng Bó Cầm Máu',
+    desc: 'Bạn có một vết xước rỉ máu nhẹ lúc mới nhập giới. Bấm nút [Băng bó] trên thanh Sinh Tồn Thủ Công (hoặc phím [4]) dùng Vải Băng Sạch để cầm máu.',
+    guideHint: 'Nhấn [Băng bó] hoặc [4] và giữ nguyên vị trí 2.8 giây cho tới khi cầm máu xong.',
+    rewardGold: 110,
+    rewardExp: 95,
+    rewardItemId: 'alcohol_antiseptic',
+  },
+  {
+    id: 'tut_campfire_light',
+    step: 4,
+    title: 'Nhóm Lửa Trại Dã Chiến Thủ Công',
+    desc: 'Ngoài hoang dã ban đêm rất lạnh và dễ nhiễm bệnh. Bấm [Nhóm lửa] (dùng Bó Củi Khô) và đứng yên đánh lửa dựng trại sưởi ấm.',
+    guideHint: 'Nếu hết củi có thể bấm [Kiếm củi], sau đó bấm [Nhóm lửa] trên thanh Sinh Tồn Thủ Công.',
     rewardGold: 120,
-    rewardExp: 100,
+    rewardExp: 110,
     rewardSkillPoints: 1,
   },
   {
-    id: 'tut_survival_alchemy',
-    step: 3,
-    title: 'Sinh Tồn & Nghề Dược Sư',
-    desc: 'Theo dõi thanh No/Khát và Mana cao khi dùng chiêu. Nếu chưa có Đan Đỉnh/Lò Rèn, hãy mua tại Thương Hội ([M]) rồi mở Chế Tạo ([K]) để luyện 1 bình dược thủy hoặc đan dược đầu tiên.',
-    guideHint: 'Mua Đan Đỉnh tại [M] (nếu chưa có), rồi bấm [K] → Luyện Đan.',
-    quickModal: 'craft',
+    id: 'tut_manual_cook',
+    step: 5,
+    title: 'Đun Nước Sạch Hoặc Nướng Thịt Thủ Công',
+    desc: 'Uống nước chưa đun hoặc ăn thịt sống sẽ gây đau bụng/nhiễm khuẩn. Đứng gần Lửa Trại vừa nhóm rồi bấm [Đun nước] hoặc [Nấu thịt].',
+    guideHint: 'Đứng cạnh Lửa Trại (hoặc bếp Quán Trọ) rồi bấm [Đun nước] hay [Nấu thịt].',
     rewardGold: 140,
-    rewardExp: 110,
+    rewardExp: 120,
+    rewardItemId: 'bandage_cloth',
+  },
+  {
+    id: 'tut_combat_stamina',
+    step: 6,
+    title: 'Chiến Đấu, Lướt Né & Ngồi Nghỉ Hồi Thể Lực',
+    desc: 'Đánh thường và Lướt [Space] đều tiêu hao Thể Lực thật. Hãy tập đánh 3 đòn (Click trái), lướt [Space], rồi bấm [Ngồi nghỉ] hồi Thể Lực thủ công.',
+    guideHint: 'Tung 3 đòn đánh hoặc [Space] lướt, sau đó bấm [Ngồi nghỉ] trên thanh Sinh Tồn.',
+    rewardGold: 150,
+    rewardExp: 135,
+    rewardSkillPoints: 1,
+  },
+  {
+    id: 'tut_npc_loot',
+    step: 7,
+    title: 'Giao Tiếp NPC & Nhặt Đồ Thủ Công [F]',
+    desc: 'Đồ rơi không tự bay vào túi! Hãy lại gần một NPC/Sạp hàng trong thành và bấm [F] để nói chuyện/mở dịch vụ, hoặc bấm [F] cúi nhặt vật phẩm rơi.',
+    guideHint: 'Lại gần bất kỳ NPC, Thương Hội hoặc Quán Trọ nào trong thành rồi bấm [F].',
+    quickModal: 'market',
+    rewardGold: 180,
+    rewardExp: 150,
     rewardItemId: 'pot_mp_medium',
   },
   {
-    id: 'tut_farm_fish',
-    step: 4,
-    title: 'Trồng Linh Điền Hoặc Câu Cá',
-    desc: 'Sở hữu Cuốc Linh Điền hoặc Cần Câu (qua thiên phú, mở nghề [I] hoặc mua tại Thương Hội [M]) để thử sức nghề nông ([G]) hoặc câu cá tại hồ/biển ([N]).',
-    guideHint: 'Mở [M] mua Cuốc/Cần Câu (nếu chưa có), rồi gieo trồng [G] hoặc câu cá [N].',
-    quickModal: 'farm',
-    rewardGold: 140,
-    rewardExp: 120,
-    rewardItemId: 'seed_huyet_sam',
-  },
-  {
-    id: 'tut_market_map',
-    step: 5,
-    title: 'Thương Hội, Chợ Đen & Mua Bản Đồ',
-    desc: 'Mở Thương Hội ([M]) để bán đồ giá niêm yết Hệ Thống, thử Chợ Đen hoặc mua mảnh Bản Đồ Tích Hợp vào Hệ Thống.',
-    guideHint: 'Mở [M] và bán 1 món đồ hoặc mua 1 bản đồ vùng.',
-    quickModal: 'market',
-    rewardGold: 180,
-    rewardExp: 130,
-  },
-  {
-    id: 'tut_pet_capture',
-    step: 6,
-    title: 'Bắt & Quản Lý Linh Thú',
-    desc: 'Khi đã có Ngự Thú Hoàn hoặc thiên phú Ngự Thú (mua tại Thương Hội [M] nếu chưa có), đánh yếu máu quái vật rồi nhấn [C] ném cầu thu phục và vào [P] cho xuất chiến.',
-    guideHint: 'Sở hữu Ngự Thú Hoàn ([M] nếu chưa có) rồi mở [P] hoặc bắt 1 quái vật.',
-    quickModal: 'pets',
-    rewardGold: 160,
-    rewardExp: 140,
-    rewardItemId: 'orb_rare',
-  },
-  {
-    id: 'tut_guild_skilltree',
-    step: 7,
-    title: 'Công Hội Mạo Hiểm & Cây Kỹ Năng',
-    desc: 'Đăng ký tại Công Hội ([J]) để nhận nhiệm vụ ngày/tháng, hoặc mở Cây Kỹ Năng ([O]) để lĩnh ngộ nhánh chiêu thức mới.',
-    guideHint: 'Bấm [J] đăng ký Công Hội hoặc bấm [O] nâng 1 nốt Cây Kỹ Năng.',
-    quickModal: 'guild',
-    rewardGold: 200,
-    rewardExp: 160,
-    rewardSkillPoints: 2,
-  },
-  {
-    id: 'tut_faction_world',
+    id: 'tut_rest_graduate',
     step: 8,
-    title: 'Bang Hội, Thành Trì & Bảng Xếp Hạng',
-    desc: 'Khám phá hệ thống Bang Hội & Thành Trì ([U]), Áp Tiêu Liên Thành và Bảng Xếp Hạng ([L]) để chính thức tốt nghiệp Tân Thủ!',
-    guideHint: 'Mở [U] xem Bang/Thành hoặc [L] xem Bảng Xếp Hạng.',
-    quickModal: 'faction',
-    rewardGold: 300,
-    rewardExp: 250,
+    title: 'Nghỉ Ngơi & Mở Khóa Tự Do Khám Phá',
+    desc: 'Vào Nhà Dân / Quán Trọ (bấm [F] trước cửa) để Nghỉ ngơi hồi sức, hoặc bấm [Qua đêm]. Hoàn tất bước này sẽ gỡ phong ấn vùng để bạn tự do khám phá Vạn Giới!',
+    guideHint: 'Bấm [F] vào một ngôi nhà/quán trọ chọn Nghỉ Ngơi, hoặc bấm [Qua đêm] trên góc phải.',
+    rewardGold: 280,
+    rewardExp: 240,
     rewardItemId: 'chest_B',
     rewardTitleId: 'title_hieu_van_gioi',
   },
@@ -235,6 +230,22 @@ export const HIDDEN_QUEST_MAP: Record<string, HiddenQuestDef> = Object.fromEntri
 
 export function createInitialTutorialState(): TutorialQuestState {
   return { completedIds: [], claimedIds: [], dismissed: false };
+}
+
+export function isTutorialFinished(tutorial?: TutorialQuestState): boolean {
+  if (!tutorial) return false;
+  const claimed = new Set(tutorial.claimedIds ?? []);
+  return TUTORIAL_QUESTS.every((q) => claimed.has(q.id));
+}
+
+export function getNextTutorialQuest(tutorial?: TutorialQuestState): TutorialQuestDef | null {
+  const completed = new Set(tutorial?.completedIds ?? []);
+  const claimed = new Set(tutorial?.claimedIds ?? []);
+  return (
+    TUTORIAL_QUESTS.find((q) => completed.has(q.id) && !claimed.has(q.id)) ??
+    TUTORIAL_QUESTS.find((q) => !claimed.has(q.id)) ??
+    null
+  );
 }
 
 export function createInitialHiddenQuestState(): HiddenQuestState {

@@ -6,6 +6,7 @@ import { RANK_META } from '../../../shared/ranks';
 import { getMapItemIdForZone, getRealmForZone, REALM_ORDER, REALMS } from '../../../shared/realms';
 import { checkZoneAccess, RACES, ZONE_ENTRY_GATES } from '../../../shared/races';
 import { canAccessWorldService } from '../../../shared/worldInteraction';
+import { isTutorialFinished, TUTORIAL_QUESTS } from '../../../shared/progression';
 import { HUB_STATIONS, OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
 import type { RealmId } from '../../../shared/types';
 import { generateZoneLayout } from '../engine/ProceduralMap';
@@ -51,6 +52,12 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
       subtitle="Luôn mở được bản đồ [B] ở mọi nơi • Truyền tống cần đứng cạnh Cổng Dịch Chuyển [F] và trả phí Linh Thạch"
       accent="#d4a853"
     >
+      {!isTutorialFinished(char.tutorial) && !store.adminGodMode && (
+        <div className="mb-3 rounded-[10px] border border-[#e5484d]/50 bg-[#e5484d]/12 px-3 py-2 text-xs font-medium text-[#fecdd3]">
+          Khóa Tự Do Khám Phá: Hoàn thành đủ {char.tutorial?.claimedIds?.length ?? 0}/{TUTORIAL_QUESTS.length} bước Hướng Dẫn Tân Thủ để mở khóa Dịch Chuyển vùng, Phó Bản & Khám Phá Tự Do.
+        </div>
+      )}
+
       {/* Portal Proximity Banner */}
       <div
         className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-xs ${

@@ -16,7 +16,7 @@ import type {
   SystemId,
 } from '../../shared/types';
 import { rollRandomCharacterBio } from '../../shared/bio';
-import { createInitialHiddenQuestState, createInitialTutorialState } from '../../shared/progression';
+import { createInitialHiddenQuestState, createInitialTutorialState, TUTORIAL_QUESTS } from '../../shared/progression';
 import { computeDerivedStats, createEmptyStats, getExpToNextForLevel, INITIAL_EXP_TO_NEXT, MAX_LEVEL, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
 import { createInitialAdventurerState } from '../../shared/quests';
 import { RACES } from '../../shared/races';
@@ -160,7 +160,16 @@ export function normalizeCharacter(raw: CharacterState): CharacterState {
   const unlockedProfessions = Array.isArray(raw.unlockedProfessions) ? raw.unlockedProfessions : [];
   const unlockedTitleIds = Array.isArray(raw.unlockedTitleIds) ? raw.unlockedTitleIds : [];
   const activeTitleId = raw.activeTitleId ?? null;
-  const tutorial = raw.tutorial ?? createInitialTutorialState();
+  let tutorial = raw.tutorial ?? createInitialTutorialState();
+  const safeKillsCheck = safeFiniteInt(raw.kills, 0, 0, Number.MAX_SAFE_INTEGER);
+  const newStepIds = new Set(TUTORIAL_QUESTS.map((q) => q.id));
+  const hasAnyNewStep =
+    (tutorial.completedIds ?? []).some((id) => newStepIds.has(id)) ||
+    (tutorial.claimedIds ?? []).some((id) => newStepIds.has(id));
+  if (!hasAnyNewStep && (clampedLevel >= 5 || safeKillsCheck >= 15)) {
+    const allIds = TUTORIAL_QUESTS.map((q) => q.id);
+    tutorial = { completedIds: allIds, claimedIds: allIds, dismissed: true };
+  }
   const hiddenQuests = raw.hiddenQuests ?? createInitialHiddenQuestState();
   const raceId: RaceId = raw.raceId && RACES[raw.raceId] ? raw.raceId : 'human';
   const skillTreeNodes = Array.isArray(raw.skillTreeNodes) ? raw.skillTreeNodes : [];
@@ -391,8 +400,13 @@ export function buildNewCharacterState(params: {
       createStaticItem('mat_ngo_dao', 2),
       createStaticItem('pot_hp_small', 2),
       createStaticItem('pot_mp_small', 2),
-      createStaticItem('food_ration', 1),
-      createStaticItem('water_flask', 1),
+      createStaticItem('food_ration', 2),
+      createStaticItem('water_flask', 2),
+      createStaticItem('bandage_cloth', 3),
+      createStaticItem('alcohol_antiseptic', 2),
+      createStaticItem('firewood_bundle', 2),
+      createStaticItem('raw_water_flask', 2),
+      createStaticItem('mat_yeu_thu_nhuc', 2),
       createStaticItem('pot_detox', 1),
       createStaticItem('mat_linh_moc', 2),
       createStaticItem('mat_quai_hach', 1),
@@ -426,7 +440,7 @@ export function buildNewCharacterState(params: {
       totalCatches: 0,
       caughtSpecies: [],
     },
-    survival: ensureCalendarSurvival(),
+    survival: ensureCalendarSurvival({ bleedSeverity: 12 }),
     profession: createInitialProfessionState(),
     story: generatePersonalStoryline({
       name: cleanName,

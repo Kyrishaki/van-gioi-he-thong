@@ -8,9 +8,9 @@
   --border-hairline: rgba(239, 233, 222, 0.09);
   --border-strong: rgba(239, 233, 222, 0.18);
   --border-gold: rgba(212, 168, 83, 0.34);
-  --text-primary: #efe9de;
-  --text-secondary: #b8b0a3;
-  --text-muted: #8a8275;
+  --text-primary: #f5f2eb;
+  --text-secondary: #d6cfc3;
+  --text-muted: #aba294;
   --accent: #d4a853;
   --accent-soft: rgba(212, 168, 83, 0.14);
   --sem-pos: #4cc38a;
@@ -27,17 +27,20 @@
     overflow: hidden;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   .font-display {
     font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
   }
 
   .font-fantasy {
-    font-family: 'Cormorant Garamond', Georgia, serif;
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    font-weight: 700;
     letter-spacing: -0.01em;
+    line-height: 1.25;
   }
 
   .font-mono-num {

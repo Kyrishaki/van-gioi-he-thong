@@ -51,8 +51,11 @@ import { TITLE_MAP } from '../../../shared/titles';
 import {
   createInitialHiddenQuestState,
   createInitialTutorialState,
+  getNextTutorialQuest,
   HIDDEN_QUEST_MAP,
+  isTutorialFinished,
   TUTORIAL_QUEST_MAP,
+  TUTORIAL_QUESTS,
 } from '../../../shared/progression';
 import { SKILL_TREE_NODE_MAP, SKILL_TREE_NODES } from '../../../shared/skillTree';
 import { advanceStoryProgress } from '../../../shared/story';
@@ -461,6 +464,7 @@ interface GameStoreState {
   completeTutorialStep: (stepId: string) => void;
   claimTutorialReward: (stepId: string) => void;
   dismissTutorialBanner: () => void;
+  grantTutorialSupplies: () => void;
   triggerHiddenQuest: (hqId: string) => void;
   claimHiddenQuestReward: (hqId: string) => void;
 }
@@ -611,9 +615,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       activeModal: modal,
       inventoryDefaultTab: modal === 'inventory' ? 'char_bag' : s.inventoryDefaultTab,
     }));
-    if (modal === 'pets') get().completeTutorialStep('tut_pet_capture');
-    if (modal === 'guild') get().completeTutorialStep('tut_guild_skilltree');
-    if (modal === 'faction' || modal === 'leaderboard') get().completeTutorialStep('tut_faction_world');
   },
 
   pushToast: (title, body, tone = 'system') => {
@@ -910,11 +911,27 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         }
 
         const prevSurv = ensureCalendarSurvival(c.survival);
+        const rawWaterInfected = item.templateId === 'raw_water_flask' && Math.random() < 0.45;
+        const nextBleed = Math.max(0, prevSurv.bleedSeverity - (eff.reduceBleed ?? 0));
+        const nextPain = Math.max(
+          0,
+          Math.min(100, prevSurv.pain - (eff.reducePain ?? 0) + (rawWaterInfected ? 15 : 0))
+        );
+        const nextInfection = eff.cureInfection
+          ? 0
+          : Math.max(0, Math.min(100, prevSurv.infectionLevel + (rawWaterInfected ? 18 : 0)));
+        const nextAilments = eff.cureAilments
+          ? []
+          : prevSurv.ailments.filter((a) => !(eff.cureFracture && a.kind === 'fracture'));
         const nextSurv = {
           ...prevSurv,
           hunger: Math.min(100, prevSurv.hunger + (eff.restoreHunger ?? 0)),
           thirst: Math.min(100, prevSurv.thirst + (eff.restoreThirst ?? 0)),
-          ailments: eff.cureAilments ? [] : prevSurv.ailments,
+          bleedSeverity: nextBleed,
+          bandagedUntil: (eff.reduceBleed ?? 0) > 0 ? Math.max(prevSurv.bandagedUntil, now + 90_000) : prevSurv.bandagedUntil,
+          pain: nextPain,
+          infectionLevel: nextInfection,
+          ailments: nextAilments,
         };
 
         const { level: nextLevel, exp: nextExp, expToNext: nextExpReq, gainedLevels } = applyExpGain(
@@ -994,7 +1011,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         [stat]: (c.allocatedStats?.[stat] ?? 0) + spend,
       },
     }));
-    get().completeTutorialStep('tut_stats_equip');
+    get().completeTutorialStep('tut_move_ui');
   },
 
   resetAllocatedStats: () => {
@@ -2320,13 +2337,24 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cur = get().character;
     if (!cur) return;
     const isAdminBypass = Boolean(get().adminBypassGates && get().authUser?.role === 'admin');
+    const god = get().adminGodMode;
+    if (!god && !isAdminBypass && !isTutorialFinished(cur.tutorial) && zone !== cur.currentZone) {
+      const doneCnt = cur.tutorial?.claimedIds?.length ?? 0;
+      const nextStep = getNextTutorialQuest(cur.tutorial);
+      sfx.playHit();
+      get().pushToast(
+        '🔒 Khóa Tự Do Khám Phá',
+        `Hoàn thành Hướng Dẫn Tân Thủ (${doneCnt}/${TUTORIAL_QUESTS.length}) trước khi rời vùng!${nextStep ? ` Bước kế: ${nextStep.title}.` : ''}`,
+        'warn'
+      );
+      return;
+    }
     const access = checkZoneAccess(cur, zone, isAdminBypass);
     if (!access.allowed) {
       sfx.playHit();
       get().pushToast(access.gate?.gateTitle ?? 'Cổng Vùng Bị Phong Ấn!', access.reason, 'warn');
       return;
     }
-    const god = get().adminGodMode;
     if (!opts?.fromPortal && zone !== 'hub' && !god) {
       const prox = canAccessWorldService('rift', get().nearbyInteraction, false);
       if (!prox.allowed) {
@@ -2382,6 +2410,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cur = get().character;
     const dDef = DUNGEON_MAP[rank];
     if (!cur || !dDef) return;
+    if (!get().adminGodMode && !isTutorialFinished(cur.tutorial)) {
+      const doneCnt = cur.tutorial?.claimedIds?.length ?? 0;
+      sfx.playHit();
+      get().pushToast(
+        '🔒 Khóa Phó Bản Tân Thủ',
+        `Hãy hoàn thành Hướng Dẫn Tân Thủ (${doneCnt}/${TUTORIAL_QUESTS.length}) để mở khóa tự do khám phá & phó bản!`,
+        'warn'
+      );
+      return;
+    }
     if (cur.level < dDef.minLevel) {
       get().pushToast('Chưa đủ cấp độ', `Dungeon Cấp ${rank} yêu cầu Cấp ${dDef.minLevel}!`, 'warn');
       return;
@@ -3322,6 +3360,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           hunger: isPassout ? Math.max(curSurv.hunger, 65) : 100,
           thirst: isPassout ? Math.max(curSurv.thirst, 65) : 100,
           bodyTemp: 37 + seasonMeta.tempBias,
+          fatigue: isPassout ? Math.max(25, Math.min(70, curSurv.fatigue * 0.55)) : 0,
+          pain: isPassout ? Math.max(0, curSurv.pain - 20) : Math.max(0, curSurv.pain - 45),
+          infectionLevel: isPassout ? curSurv.infectionLevel : Math.max(0, curSurv.infectionLevel - 15),
         },
         farm: {
           ...c.farm,
@@ -3350,6 +3391,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (isPassout) {
       sfx.playHit();
     } else {
+      get().completeTutorialStep('tut_rest_graduate');
       sfx.playDawnChime();
       sfx.playHarvest();
     }
@@ -4418,6 +4460,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   dismissTutorialBanner: () => {
+    const cur = get().character;
+    if (!cur) return;
+    if (!isTutorialFinished(cur.tutorial) && !get().adminGodMode) {
+      get().pushToast(
+        '🔒 Bắt buộc hoàn thành Tân Thủ',
+        `Bạn phải hoàn tất đủ ${TUTORIAL_QUESTS.length}/${TUTORIAL_QUESTS.length} bước Hướng Dẫn Tân Thủ mới được mở khóa tự do khám phá.`,
+        'warn'
+      );
+      return;
+    }
     get().updateCharacter((c) => ({
       ...c,
       tutorial: {
@@ -4425,6 +4477,35 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         dismissed: !(c.tutorial?.dismissed ?? false),
       },
     }));
+  },
+
+  grantTutorialSupplies: () => {
+    const cur = get().character;
+    if (!cur || isTutorialFinished(cur.tutorial)) return;
+    const needed: Array<[string, number]> = [
+      ['bandage_cloth', 2],
+      ['firewood_bundle', 1],
+      ['raw_water_flask', 2],
+      ['mat_yeu_thu_nhuc', 2],
+      ['food_ration', 1],
+      ['water_flask', 1],
+    ];
+    let added = 0;
+    for (const [tid, minQty] of needed) {
+      const owned = cur.inventory
+        .filter((i) => i.templateId === tid)
+        .reduce((s, i) => s + i.quantity, 0);
+      if (owned < minQty) {
+        get().addItemToInventory(createStaticItem(tid, minQty - owned));
+        added += minQty - owned;
+      }
+    }
+    if (added > 0) {
+      sfx.playHarvest();
+      get().pushToast('Tiếp Tế Tân Thủ', `Đã bổ sung ${added} vật phẩm sinh tồn cơ bản để hoàn thành hướng dẫn.`, 'loot');
+    } else {
+      get().pushToast('Đủ Vật Phẩm', 'Bạn đã có đủ đồ sinh tồn tân thủ trong túi [I].', 'system');
+    }
   },
 
   triggerHiddenQuest: (hqId) => {

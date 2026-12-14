@@ -1,6 +1,7 @@
 import type {
   CharacterState,
   DerivedStats,
+  ManualActionState,
   OnlinePlayerPresence,
   PlayerCityInfo,
   RankTier,
@@ -241,6 +242,8 @@ export interface RenderSnapshot {
   questWaypoint?: { x: number; y: number; label: string; color: string } | null;
   appraisedMonsterUids?: Set<string>;
   smoothWorldTimeMinutes?: number;
+  manualAction?: ManualActionState | null;
+  campfire?: { x: number; y: number; remainingSec: number } | null;
 }
 
 export function renderGameFrame(ctx: CanvasRenderingContext2D, w: number, h: number, snap: RenderSnapshot): void {

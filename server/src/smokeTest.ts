@@ -65,7 +65,8 @@ import { CHARACTER_ORIGINS, generatePersonalStoryline, ORIGIN_MAP, rollRandomOri
 import { BACKGROUND_POOL, rollRandomBackground } from '../../shared/bio';
 import { checkProfessionRequirement, PROFESSIONS } from '../../shared/professions';
 import { TITLES } from '../../shared/titles';
-import { HIDDEN_QUESTS, TUTORIAL_QUESTS } from '../../shared/progression';
+import { getNextTutorialQuest, HIDDEN_QUESTS, isTutorialFinished, TUTORIAL_QUESTS } from '../../shared/progression';
+import { computeCarryWeight, computeSurvivalMoodles, MANUAL_ACTION_META } from '../../shared/survival';
 import { checkZoneAccess, PASS_ITEMS, RACE_ORDER, RACES, rollRandomRace } from '../../shared/races';
 import { getAllRngTierReports, getCoinFlipStats } from '../../shared/rngStats';
 import { SKILL_TREE_BRANCH_ORDER, SKILL_TREE_NODES } from '../../shared/skillTree';
@@ -1116,6 +1117,32 @@ async function runSmokeTest() {
     assert.ok(mDerived.physAtk > fDerived.physAtk, 'Male has higher physical strength/ATK than Female');
     assert.ok(fDerived.dodgeRate > mDerived.dodgeRate, 'Female has higher dexterity/dodge than Male');
     assert.ok(maleChar.bio && maleChar.bio.age === 24 && maleChar.story?.prologue.includes('24 tuổi'), 'Bio & age woven into personal story');
+
+    for (const key of ['bandage_cloth', 'alcohol_antiseptic', 'splint_wood', 'raw_water_flask', 'firewood_bundle', 'cooked_meat']) {
+      assert.ok(STATIC_ITEMS[key], `Expected survival item ${key} in STATIC_ITEMS`);
+    }
+    const actionEntries = Object.entries(MANUAL_ACTION_META);
+    assert.ok(actionEntries.length >= 12, `Expected >= 12 manual survival actions (got ${actionEntries.length})`);
+    for (const [kind, meta] of actionEntries) {
+      assert.ok(meta.durationSec > 0, `Manual action ${kind} has positive durationSec`);
+    }
+    assert.equal(isTutorialFinished(maleChar.tutorial), false, 'New character starts locked inside mandatory tutorial');
+    assert.equal(getNextTutorialQuest(maleChar.tutorial)?.id, 'tut_move_ui', 'First mandatory tutorial quest is tut_move_ui');
+    assert.equal(
+      isTutorialFinished({
+        completedIds: TUTORIAL_QUESTS.map((q) => q.id),
+        claimedIds: TUTORIAL_QUESTS.map((q) => q.id),
+        dismissed: false,
+      }),
+      true,
+      'Tutorial unlocks only after all 8 tutorial quests are completed & claimed'
+    );
+    assert.ok((maleChar.survival?.bleedSeverity ?? 0) > 0, 'Starter character spawns with tutorial scratch bleedSeverity > 0');
+    assert.equal(maleChar.survival?.hunger, 100, 'Starter character preserves hunger === 100 baseline');
+    const cw = computeCarryWeight(maleChar);
+    assert.ok(cw.weight > 0 && cw.maxWeight > 0, 'Carry weight & capacity are positive for starter kit');
+    const moodles = computeSurvivalMoodles(maleChar, mDerived);
+    assert.ok(moodles.some((m) => m.id === 'bleed'), 'Starter bleeding moodle is detected');
 
     const lowProfCheck = checkProfessionRequirement(normalChar, 'blacksmith');
     assert.equal(lowProfCheck.ok, false, 'Low base stats cannot unlock blacksmith profession');

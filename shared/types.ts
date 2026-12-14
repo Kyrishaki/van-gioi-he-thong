@@ -63,7 +63,45 @@ export type TerrainKind =
 
 export type SettlementTier = 'capital' | 'town' | 'outpost';
 
-export type SurvivalAilmentKind = 'poison' | 'bleed' | 'burn' | 'chill' | 'miasma';
+export type SurvivalAilmentKind =
+  | 'poison'
+  | 'bleed'
+  | 'burn'
+  | 'chill'
+  | 'miasma'
+  | 'deep_wound'
+  | 'infection'
+  | 'fracture'
+  | 'pain'
+  | 'exhausted'
+  | 'sleepy';
+
+export type ManualActionKind =
+  | 'eat'
+  | 'drink'
+  | 'drink_raw'
+  | 'bandage'
+  | 'disinfect'
+  | 'splint'
+  | 'heal_potion'
+  | 'mana_potion'
+  | 'detox'
+  | 'light_campfire'
+  | 'boil_water'
+  | 'cook_meat'
+  | 'collect_water'
+  | 'forage_wood'
+  | 'loot_drop'
+  | 'rest_sit';
+
+export interface ManualActionState {
+  kind: ManualActionKind;
+  label: string;
+  progress01: number;
+  remainingSec: number;
+  totalSec: number;
+  cancelOnMove: boolean;
+}
 
 export type CharacterOriginId = string;
 
@@ -105,6 +143,14 @@ export interface SurvivalState {
   season?: SeasonId;
   year?: number;
   totalDaysElapsed?: number;
+  fatigue?: number;
+  pain?: number;
+  bleedSeverity?: number;
+  bandagedUntil?: number;
+  infectionLevel?: number;
+  campfireActiveUntil?: number;
+  campfireX?: number;
+  campfireY?: number;
 }
 
 export interface ProfessionState {
@@ -585,6 +631,10 @@ export interface ItemInstance {
     restoreStamina?: number;
     cureAilments?: boolean;
     immuneAilmentsSec?: number;
+    reduceBleed?: number;
+    cureInfection?: boolean;
+    cureFracture?: boolean;
+    reducePain?: number;
     mpRegenBonus?: number;
     expGrant?: number;
     unlockMapZone?: ZoneId | 'all';

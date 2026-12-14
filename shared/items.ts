@@ -183,6 +183,7 @@ interface StaticItemDef {
   icon: string;
   color: string;
   basePrice: number;
+  weightKg?: number;
   description: string;
   effect?: ItemInstance['effect'];
 }
@@ -850,6 +851,79 @@ export const STATIC_ITEMS: Record<string, StaticItemDef> = {
     description:
       'Bí kíp kỹ năng Thẩm Định. Sở hữu trong túi sẽ mở khóa nút Kỹ Năng Thẩm Định [Tab] để soi chỉ số, cấp bậc và phần thưởng của quái vật.',
   },
+
+  // === VẬT PHẨM SINH TỒN THỦ CÔNG (PROJECT ZOMBOID STYLE) ===
+  bandage_cloth: {
+    templateId: 'bandage_cloth',
+    name: 'Vải Băng Sạch',
+    category: 'consumable',
+    rarity: 'common',
+    icon: '🩹',
+    color: '#f5f2eb',
+    basePrice: 18,
+    weightKg: 0.15,
+    description: 'Băng bó thủ công để cầm máu vết thương (-40 độ chảy máu, giảm đau & bảo vệ vết thương 90s).',
+    effect: { reduceBleed: 40, reducePain: 12, healHp: 25 },
+  },
+  alcohol_antiseptic: {
+    templateId: 'alcohol_antiseptic',
+    name: 'Rượu Thuốc Sát Trùng',
+    category: 'consumable',
+    rarity: 'common',
+    icon: '🧴',
+    color: '#60a5fa',
+    basePrice: 28,
+    weightKg: 0.35,
+    description: 'Rửa vết thương nhiễm trùng (-65 độ nhiễm trùng, ngừa hoại tử).',
+    effect: { cureInfection: true, healHp: 15 },
+  },
+  splint_wood: {
+    templateId: 'splint_wood',
+    name: 'Nẹp Gỗ Cố Định',
+    category: 'consumable',
+    rarity: 'uncommon',
+    icon: '🪵',
+    color: '#d97706',
+    basePrice: 34,
+    weightKg: 0.6,
+    description: 'Nẹp giữ xương khi bị chấn thương nặng hoặc đau khớp, phục hồi tốc độ di chuyển.',
+    effect: { cureFracture: true, reducePain: 30 },
+  },
+  raw_water_flask: {
+    templateId: 'raw_water_flask',
+    name: 'Nước Suối Chưa Đun',
+    category: 'consumable',
+    rarity: 'common',
+    icon: '🫗',
+    color: '#93c5fd',
+    basePrice: 6,
+    weightKg: 0.5,
+    description: 'Nước múc trực tiếp từ suối/hồ. Nên đun sôi cạnh Lửa Trại trước khi uống để tránh nhiễm khuẩn!',
+    effect: { restoreThirst: 28 },
+  },
+  firewood_bundle: {
+    templateId: 'firewood_bundle',
+    name: 'Bó Củi Khô & Đá Lửa',
+    category: 'material',
+    rarity: 'common',
+    icon: '🪵',
+    color: '#f59e0b',
+    basePrice: 14,
+    weightKg: 1.2,
+    description: 'Đốt lửa trại dã chiến thủ công để sưởi ấm, đun sôi nước và nướng chín thịt.',
+  },
+  cooked_meat: {
+    templateId: 'cooked_meat',
+    name: 'Thịt Nướng Nóng Hổi',
+    category: 'consumable',
+    rarity: 'uncommon',
+    icon: '🍖',
+    color: '#fb923c',
+    basePrice: 36,
+    weightKg: 0.4,
+    description: 'Thịt yêu thú đã nướng chín kỹ trên lửa trại. Ăn thủ công hồi 48 Độ no và 60 HP.',
+    effect: { restoreHunger: 48, healHp: 60, restoreStamina: 18 },
+  },
 };
 
 export const STARTER_TOOL_IDS = [
@@ -940,6 +1014,7 @@ export function createStaticItem(templateId: string, quantity = 1): ItemInstance
     icon: def.icon,
     color: def.color,
     basePrice: def.basePrice,
+    weightKg: def.weightKg,
     description: def.description,
     effect: def.effect ? { ...def.effect } : undefined,
   };

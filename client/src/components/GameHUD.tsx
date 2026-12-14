@@ -7,12 +7,14 @@ import {
   Box,
   ChevronDown,
   ChevronUp,
+  Coffee,
   Compass,
   Crosshair,
   Droplets,
   Eye,
   EyeOff,
   Fish,
+  Flame,
   FlaskConical,
   Flower2,
   Gauge,
@@ -24,6 +26,7 @@ import {
   Home,
   Keyboard,
   Leaf,
+  Lock,
   LogOut,
   Map as MapIcon,
   Menu,
@@ -32,6 +35,7 @@ import {
   PawPrint,
   ScrollText,
   Shield,
+  ShieldAlert,
   ShoppingBag,
   Skull,
   Smartphone,
@@ -42,6 +46,7 @@ import {
   Sun,
   Swords,
   Thermometer,
+  Trees,
   Trophy,
   Utensils,
   Volume2,
@@ -63,10 +68,11 @@ import {
 import { getCharacterRank, RANK_META, toRankTier } from '../../../shared/ranks';
 import { canAccessModal, getCharacterCapabilities } from '../../../shared/capabilities';
 import { canAccessWorldService, PROXIMITY_GATED_MODALS } from '../../../shared/worldInteraction';
-import type { RankTier, SeasonId, WorldServiceId } from '../../../shared/types';
+import type { ManualActionKind, ManualActionState, RankTier, SeasonId, WorldServiceId } from '../../../shared/types';
 import { RACES } from '../../../shared/races';
 import { TITLE_MAP } from '../../../shared/titles';
-import { createInitialTutorialState, TUTORIAL_QUESTS } from '../../../shared/progression';
+import { createInitialTutorialState, isTutorialFinished, TUTORIAL_QUESTS } from '../../../shared/progression';
+import { computeCarryWeight, computeSurvivalMoodles } from '../../../shared/survival';
 import { SKILL_MAP } from '../../../shared/skills';
 import { SYSTEM_MAP } from '../../../shared/systems';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
@@ -96,6 +102,7 @@ interface Props {
     aimingSlot: 0 | 1 | 2 | 3 | 'system' | null;
     aimingLabel: string | null;
     nearbyPrompt?: string | null;
+    manualAction?: ManualActionState | null;
     appraisedTarget: AppraisedTargetInfo | null;
     worldInfo?: {
       inSafeZone: boolean;
@@ -129,6 +136,8 @@ interface Props {
   onDash: () => void;
   onQuickSurvival: (slot: 1 | 2 | 3 | 4) => void;
   onSleepOvernight?: () => void;
+  onManualAction?: (kind: ManualActionKind) => void;
+  onCancelManualAction?: () => void;
 }
 
 const CooldownOverlay: React.FC<{
@@ -218,6 +227,8 @@ export const GameHUD: React.FC<Props> = ({
   onDash,
   onQuickSurvival,
   onSleepOvernight,
+  onManualAction,
+  onCancelManualAction,
 }) => {
   const authUser = useGameStore((s) => s.authUser);
   const adminGodMode = useGameStore((s) => s.adminGodMode);
@@ -337,10 +348,19 @@ export const GameHUD: React.FC<Props> = ({
   const lifeArtifactCount = countTemplates(LIFE_ARTIFACT_IDS);
   const hpPotCount = countTemplates(['pot_hp_medium', 'pot_hp_small', 'pot_dai_hoan']);
   const mpPotCount = countTemplates(['pill_tu_khi', 'pot_mp_large', 'pot_mp_medium', 'pot_mp_small']);
-  const foodWaterCount = countTemplates(['pill_tich_coc', 'food_ration', 'water_flask']);
+  const foodWaterCount = countTemplates(['cooked_meat', 'pill_tich_coc', 'food_ration', 'water_flask']);
   const detoxCount = countTemplates(['pot_detox', 'pill_bach_doc']);
+  const bandageCount = countTemplates(['bandage_cloth']);
+  const alcoholCount = countTemplates(['alcohol_antiseptic']);
+  const firewoodCount = countTemplates(['firewood_bundle', 'mat_linh_moc']);
+  const rawWaterCount = countTemplates(['raw_water_flask', 'mat_nuoc_suoi']);
+  const rawMeatCount = countTemplates(['mat_yeu_thu_nhuc']);
 
   const surv = ensureCalendarSurvival(char.survival);
+  const staminaPct = Math.max(0, Math.min(100, (char.stamina / Math.max(1, derived.maxStamina ?? 100)) * 100));
+  const carryWeight = computeCarryWeight(char);
+  const survivalMoodles = computeSurvivalMoodles(char, derived);
+  const tutorialUnlocked = isTutorialFinished(char.tutorial);
   const hungerPct = Math.max(0, Math.min(100, surv.hunger));
   const thirstPct = Math.max(0, Math.min(100, surv.thirst));
   const bodyTemp = surv.bodyTemp;
@@ -467,11 +487,65 @@ export const GameHUD: React.FC<Props> = ({
                   <div className="relative h-1.5 flex-1 overflow-hidden rounded-[3px] bg-[#12100e]">
                     <div className="h-full bg-[#d4a853] transition-[width] duration-150" style={{ width: `${expPct}%` }} />
                   </div>
-                  <span className="font-mono-num tabular-nums text-[10px] text-[#9c958a]">
+                  <span className="font-mono-num tabular-nums text-[11px] text-[#d6cfc3]">
                     {expPct.toFixed(0)}%
                   </span>
                 </div>
+                {/* Stamina + Carry Weight & Fatigue */}
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <span className="shrink-0 font-medium text-[#4cc38a]">TL</span>
+                  <div className="relative h-2 flex-1 overflow-hidden rounded-[3px] border border-[rgba(239,233,222,0.08)] bg-[#12100e]">
+                    <div
+                      className={`h-full transition-[width] duration-150 ${staminaPct <= 25 ? 'bg-[#e5484d]' : 'bg-[#4cc38a]'}`}
+                      style={{ width: `${staminaPct}%` }}
+                    />
+                  </div>
+                  <span className="font-mono-num tabular-nums shrink-0 text-[#d6cfc3]">
+                    {Math.round(char.stamina)}/{Math.round(derived.maxStamina ?? 100)}
+                  </span>
+                  <span
+                    title="Trọng lượng mang vác / Giới hạn tải"
+                    className={`font-mono-num tabular-nums shrink-0 rounded-[4px] px-1 py-0.5 text-[10px] ${
+                      carryWeight.overloaded ? 'bg-[#e5484d]/25 text-[#fda4af]' : 'bg-[#25211c] text-[#d6cfc3]'
+                    }`}
+                  >
+                    {carryWeight.weight}/{carryWeight.maxWeight}kg
+                  </span>
+                </div>
               </div>
+
+              {/* Survival Moodles (Project Zomboid Hardcore Statuses) */}
+              {survivalMoodles.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1 text-[11px]">
+                  {survivalMoodles.slice(0, 5).map((moodle) => {
+                    const cls =
+                      moodle.severity === 'critical'
+                        ? 'border-[#e5484d]/65 bg-[#e5484d]/22 text-[#fecdd3]'
+                        : moodle.severity === 'danger'
+                          ? 'border-[#fb7185]/50 bg-[#fb7185]/15 text-[#fda4af]'
+                          : moodle.severity === 'warn'
+                            ? 'border-[#f59e0b]/45 bg-[#f59e0b]/15 text-[#fde68a]'
+                            : 'border-[#5b9bd5]/45 bg-[#5b9bd5]/15 text-[#bae6fd]';
+                    return (
+                      <span
+                        key={moodle.id}
+                        {...sysTipHandlers(
+                          {
+                            category: 'Trạng thái sinh tồn',
+                            title: moodle.label,
+                            accentColor: moodle.severity === 'info' ? '#5b9bd5' : '#e5484d',
+                            description: `${moodle.penaltyText}. ${moodle.cureHint}`,
+                          },
+                          `moodle_${moodle.id}`
+                        )}
+                        className={`inline-flex items-center gap-1 rounded-[5px] border px-1.5 py-0.5 font-medium cursor-help ${cls}`}
+                      >
+                        <span>{moodle.label}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Survival Strip: Hunger / Thirst / Body Temperature / Life */}
               <div className="mt-2 grid grid-cols-4 gap-1 text-[10px] font-medium font-mono-num tabular-nums">
@@ -1419,66 +1493,59 @@ export const GameHUD: React.FC<Props> = ({
                 </button>
               </div>
 
-              {/* Collapsible Tutorial Quest Card */}
+              {/* Mandatory Project Zomboid Beginner Tutorial Card */}
               {(() => {
                 const tut = char.tutorial ?? createInitialTutorialState();
                 const claimedCount = tut.claimedIds.length;
-                if (tut.dismissed || claimedCount >= TUTORIAL_QUESTS.length) return null;
+                if (tutorialUnlocked || (tut.dismissed && adminGodMode)) return null;
                 const nextQuest =
                   TUTORIAL_QUESTS.find((q) => tut.completedIds.includes(q.id) && !tut.claimedIds.includes(q.id)) ??
                   TUTORIAL_QUESTS.find((q) => !tut.claimedIds.includes(q.id));
                 if (!nextQuest) return null;
                 const ready = tut.completedIds.includes(nextQuest.id);
+                const collapsed = !ready && questMinimized && tutorialUnlocked;
                 return (
-                  <div className="sys-panel pointer-events-auto w-full max-w-[292px] rounded-[10px] border border-[rgba(239,233,222,0.1)] px-3 py-2 text-xs">
-                    <div className="flex items-center justify-between gap-1 text-[#d4a853] font-medium">
+                  <div className="sys-panel pointer-events-auto w-full max-w-[292px] rounded-[10px] border border-[#d4a853]/45 px-3 py-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-1 text-[#d4a853] font-semibold">
                       <button
                         type="button"
                         onClick={() => setQuestMinimized((v) => !v)}
-                        aria-expanded={!questMinimized}
-                        className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer hover:text-[#efe9de]"
+                        aria-expanded={!collapsed}
+                        className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-left cursor-pointer hover:text-[#f5f2eb]"
                       >
-                        <ScrollText className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+                        <Lock className="h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
                         <span className="font-mono-num tabular-nums shrink-0">
                           Tân thủ ({claimedCount}/{TUTORIAL_QUESTS.length})
                         </span>
-                        {questMinimized && (
-                          <span className="truncate text-[11px] text-[#c4bdb2]">· {nextQuest.title}</span>
-                        )}
-                        {questMinimized ? (
+                        <span className="truncate text-[11px] font-medium text-[#d6cfc3]">
+                          · Khóa khám phá
+                        </span>
+                        {collapsed ? (
                           <ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
                         ) : (
                           <ChevronUp className="ml-auto h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
                         )}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => useGameStore.getState().dismissTutorialBanner()}
-                        aria-label="Ẩn bảng nhiệm vụ tân thủ"
-                        className="shrink-0 pl-1 text-[11px] text-[#9c958a] hover:text-[#efe9de] cursor-pointer"
-                      >
-                        Ẩn
-                      </button>
                     </div>
                     <div
                       className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                        questMinimized ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
+                        collapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'
                       }`}
                     >
                       <div className="overflow-hidden">
-                        <div className="mt-1.5 font-medium text-[#efe9de]">
+                        <div className="mt-1.5 font-semibold text-[#f5f2eb]">
                           Bước {nextQuest.step}: {nextQuest.title}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-[#c4bdb2] leading-snug">{nextQuest.guideHint}</div>
-                        <div className="mt-2 flex gap-1.5">
+                        <div className="mt-0.5 text-[11px] text-[#d6cfc3] leading-relaxed">{nextQuest.guideHint}</div>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
                           {ready ? (
                             <button
                               type="button"
                               onClick={() => useGameStore.getState().claimTutorialReward(nextQuest.id)}
-                              className="lg-btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-[6px] py-1 text-[11px] font-medium cursor-pointer"
+                              className="lg-btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-[6px] py-1.5 text-xs font-semibold cursor-pointer"
                             >
                               <Gift className="h-3.5 w-3.5 stroke-[1.5]" />
-                              <span>Nhận thưởng</span>
+                              <span>Nhận thưởng & Bước tiếp</span>
                             </button>
                           ) : nextQuest.quickModal ? (
                             canAccessModal(char, nextQuest.quickModal, adminGodMode).allowed ? (
@@ -1487,7 +1554,7 @@ export const GameHUD: React.FC<Props> = ({
                                 onClick={() => setActiveModal(nextQuest.quickModal!)}
                                 className="lg-btn-ghost flex-1 rounded-[6px] py-1 text-[11px] font-medium cursor-pointer"
                               >
-                                Mở tính năng
+                                Mở bảng
                               </button>
                             ) : (
                               <button
@@ -1496,16 +1563,24 @@ export const GameHUD: React.FC<Props> = ({
                                 className="lg-btn-ghost inline-flex flex-1 items-center justify-center gap-1 rounded-[6px] py-1 text-[11px] font-medium text-[#d4a853] cursor-pointer"
                               >
                                 <ShoppingBag className="h-3.5 w-3.5 stroke-[1.5]" />
-                                <span>Mua tại Chợ [M]</span>
+                                <span>Tới Chợ</span>
                               </button>
                             )
                           ) : null}
                           <button
                             type="button"
-                            onClick={() => setActiveModal('guild')}
-                            className="lg-btn-ghost rounded-[6px] px-2.5 py-1 text-[11px] font-medium text-[#c4bdb2] cursor-pointer"
+                            onClick={() => useGameStore.getState().grantTutorialSupplies()}
+                            title="Cấp đồ sinh tồn cơ bản nếu bạn lỡ dùng hết trong lúc làm hướng dẫn"
+                            className="lg-btn-ghost rounded-[6px] px-2 py-1 text-[11px] font-medium text-[#4cc38a] cursor-pointer"
                           >
-                            Tất cả
+                            Tiếp tế
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveModal('guild')}
+                            className="lg-btn-ghost rounded-[6px] px-2 py-1 text-[11px] font-medium text-[#d6cfc3] cursor-pointer"
+                          >
+                            8 bước
                           </button>
                         </div>
                       </div>
@@ -1585,9 +1660,35 @@ export const GameHUD: React.FC<Props> = ({
         </div>
       </div>
 
+      {/* MANUAL ACTION TIMED PROGRESS BAR (PROJECT ZOMBOID STYLE) */}
+      {hudCds.manualAction && (
+        <div className="pointer-events-auto fixed bottom-[152px] left-1/2 z-30 w-[300px] -translate-x-1/2 rounded-[10px] border border-[#4cc38a]/65 bg-[#12100e]/95 px-3 py-2 shadow-xl">
+          <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#f5f2eb]">
+            <span className="truncate">{hudCds.manualAction.label}</span>
+            <button
+              type="button"
+              onClick={() => onCancelManualAction?.()}
+              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[#fda4af] hover:bg-[#25211c] cursor-pointer"
+            >
+              Hủy [Esc]
+            </button>
+          </div>
+          <div className="mt-1.5 relative h-2.5 w-full overflow-hidden rounded-[4px] bg-[#25211c]">
+            <div
+              className="h-full bg-[#4cc38a] transition-[width] duration-75"
+              style={{ width: `${Math.round(hudCds.manualAction.progress01 * 100)}%` }}
+            />
+          </div>
+          <div className="mt-1 flex justify-between font-mono-num tabular-nums text-[11px] text-[#d6cfc3]">
+            <span>{Math.round(hudCds.manualAction.progress01 * 100)}%</span>
+            <span>Còn {hudCds.manualAction.remainingSec.toFixed(1)}s</span>
+          </div>
+        </div>
+      )}
+
       {/* SINGLE CENTERED [F] INTERACTION PROMPT (covers overlay canvas prompt cleanly) */}
       {!mobileControls && parsedPrompt && (
-        <div className="pointer-events-none fixed bottom-[108px] left-1/2 z-20 -translate-x-1/2">
+        <div className="pointer-events-none fixed bottom-[112px] left-1/2 z-20 -translate-x-1/2">
           <div className="flex min-h-[38px] items-center gap-2 rounded-[10px] border border-[#d4a853]/65 bg-[#161513] px-3.5 py-1.5 text-xs font-medium text-[#efe9de] shadow-[0_10px_26px_-8px_rgba(0,0,0,0.85)] whitespace-nowrap">
             <span className="sys-keycap">F</span>
             <span>{parsedPrompt.label}</span>
@@ -1605,13 +1706,90 @@ export const GameHUD: React.FC<Props> = ({
         </div>
       )}
 
-      {/* BOTTOM SKILL HOTBAR (hidden when mobile controls or explore mode are active) */}
+      {/* BOTTOM SKILL HOTBAR + MANUAL SURVIVAL BAR */}
       {!mobileControls && !exploreMode && (
         <div className="flex flex-col items-center gap-1.5">
           {hudCds.aimingSlot !== null && (
             <div className="sys-panel sys-aim-active pointer-events-none inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1 text-xs font-medium text-[#d4a853]">
               <Crosshair className="h-3.5 w-3.5 stroke-[1.5]" />
               <span>Đang ngắm [{hudCds.aimingLabel ?? 'Chiêu'}] · Thả nút để tung · Chuột phải / ESC hủy</span>
+            </div>
+          )}
+
+          {onManualAction && (
+            <div className="sys-panel pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-[10px] border border-[rgba(239,233,222,0.14)] px-2.5 py-1.5 text-[11px] font-medium">
+              <button
+                type="button"
+                onClick={() => onManualAction('bandage')}
+                title="Băng bó cầm máu bằng Vải Băng Sạch (2.8s)"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(239,233,222,0.14)] bg-[#1b1815] px-2 py-1 text-[#f5f2eb] hover:border-[#d4a853]/50 cursor-pointer"
+              >
+                <ShieldAlert className="h-3.5 w-3.5 stroke-[1.5] text-[#f2a3a6]" />
+                <span>Băng bó ({bandageCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onManualAction('disinfect')}
+                title="Sát trùng vết thương bằng Rượu Thuốc (2.4s)"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(239,233,222,0.14)] bg-[#1b1815] px-2 py-1 text-[#f5f2eb] hover:border-[#d4a853]/50 cursor-pointer"
+              >
+                <FlaskConical className="h-3.5 w-3.5 stroke-[1.5] text-[#60a5fa]" />
+                <span>Sát trùng ({alcoholCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onManualAction('light_campfire')}
+                title="Nhóm lửa trại dã chiến bằng Bó Củi Khô (3.4s)"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(239,233,222,0.14)] bg-[#1b1815] px-2 py-1 text-[#f5f2eb] hover:border-[#d4a853]/50 cursor-pointer"
+              >
+                <Flame className="h-3.5 w-3.5 stroke-[1.5] text-[#fb923c]" />
+                <span>Nhóm lửa ({firewoodCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onManualAction('boil_water')}
+                title="Đun sôi Nước Suối cạnh lửa trại/quán trọ (2.6s)"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(239,233,222,0.14)] bg-[#1b1815] px-2 py-1 text-[#f5f2eb] hover:border-[#d4a853]/50 cursor-pointer"
+              >
+                <Droplets className="h-3.5 w-3.5 stroke-[1.5] text-[#7dd3fc]" />
+                <span>Đun nước ({rawWaterCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onManualAction('cook_meat')}
+                title="Nướng thịt thú cạnh lửa trại/quán trọ (3.0s)"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(239,233,222,0.14)] bg-[#1b1815] px-2 py-1 text-[#f5f2eb] hover:border-[#d4a853]/50 cursor-pointer"
+              >
+                <Utensils className="h-3.5 w-3.5 stroke-[1.5] text-[#fbbf24]" />
+                <span>Nấu thịt ({rawMeatCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onManualAction('collect_water')}
+                title="Múc nước tại hồ, suối hoặc giếng thành (2.0s)"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(239,233,222,0.14)] bg-[#1b1815] px-2 py-1 text-[#f5f2eb] hover:border-[#d4a853]/50 cursor-pointer"
+              >
+                <Coffee className="h-3.5 w-3.5 stroke-[1.5] text-[#5b9bd5]" />
+                <span>Múc nước</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onManualAction('forage_wood')}
+                title="Nhặt củi khô làm chất đốt (2.6s)"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(239,233,222,0.14)] bg-[#1b1815] px-2 py-1 text-[#f5f2eb] hover:border-[#d4a853]/50 cursor-pointer"
+              >
+                <Trees className="h-3.5 w-3.5 stroke-[1.5] text-[#4cc38a]" />
+                <span>Kiếm củi</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onManualAction('rest_sit')}
+                title="Ngồi nghỉ thủ công hồi Thể Lực & giảm mệt mỏi (3.2s)"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(239,233,222,0.14)] bg-[#1b1815] px-2 py-1 text-[#4cc38a] hover:border-[#4cc38a]/55 cursor-pointer"
+              >
+                <BedDouble className="h-3.5 w-3.5 stroke-[1.5]" />
+                <span>Ngồi nghỉ</span>
+              </button>
             </div>
           )}
 

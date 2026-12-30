@@ -39,9 +39,6 @@ interface CatchResult {
 export const FishingPanel: React.FC = () => {
   const char = useGameStore((s) => s.character);
   const derived = useGameStore((s) => s.derived);
-  const store = useGameStore();
-  const storeRef = useRef(store);
-  storeRef.current = store;
 
   const [mode, setMode] = useState<FishingMode>('bait');
   const [spotId, setSpotId] = useState(FISHING_SPOTS[0].id);
@@ -52,22 +49,31 @@ export const FishingPanel: React.FC = () => {
   const [failNotice, setFailNotice] = useState<string | null>(null);
   const [lastFishRoll, setLastFishRoll] = useState<RngRollRecord | null>(null);
   const [fishRollSeq, setFishRollSeq] = useState(0);
-  const [isHoldingUi, setIsHoldingUi] = useState(false);
 
-  const [barPos, setBarPos] = useState(0.5);
-  const [fishPos, setFishPos] = useState(0.5);
-  const [progress, setProgress] = useState(42);
-
+  // Direct DOM refs — zero React re-renders during the entire reeling loop
   const holdingRef = useRef(false);
+  const moveLeftRef = useRef(false);
+  const moveRightRef = useRef(false);
   const trackTargetRef = useRef<number | null>(null);
   const trackElRef = useRef<HTMLDivElement | null>(null);
+  const barElRef = useRef<HTMLDivElement | null>(null);
+  const fishElRef = useRef<HTMLDivElement | null>(null);
+  const progressFillRef = useRef<HTMLDivElement | null>(null);
+  const progressPctRef = useRef<HTMLSpanElement | null>(null);
+  const reelStateRef = useRef<HTMLSpanElement | null>(null);
+  const holdBtnRef = useRef<HTMLButtonElement | null>(null);
+
   const simRef = useRef({
     barPos: 0.5,
     barVel: 0,
     fishPos: 0.5,
+    fishVel: 0,
     fishTarget: 0.65,
     fishTimer: 0,
-    progress: 42,
+    progress: 45,
+    lastPctInt: -1,
+    lastInside: false,
+    lastHoldingUi: false,
   });
   const waitTimerRef = useRef<number | null>(null);
 
@@ -88,7 +94,7 @@ export const FishingPanel: React.FC = () => {
 
   const curRodRank: RankTier = char?.fishing?.rodRank ?? 'F';
   const curRod = getRodForRank(curRodRank);
-  const effectiveBarSize = Number(Math.max(0.2, curRod.barSize * 0.9).toFixed(3));
+  const effectiveBarSize = Number(Math.max(0.24, curRod.barSize * 0.95).toFixed(3));
   const nextRod = getNextFishingRod(curRodRank);
   const selectedSpot = FISHING_SPOTS.find((s) => s.id === spotId) ?? FISHING_SPOTS[0];
   const selectedBait = FISHING_BAITS.find((b) => b.templateId === baitId) ?? FISHING_BAITS[0];
@@ -102,13 +108,22 @@ export const FishingPanel: React.FC = () => {
 
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && phase === 'reeling') {
+      if (phase !== 'reeling') return;
+      if (e.code === 'Space') {
         e.preventDefault();
         holdingRef.current = true;
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault();
+        moveRightRef.current = true;
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        moveLeftRef.current = true;
       }
     };
     const onUp = (e: KeyboardEvent) => {
       if (e.code === 'Space') holdingRef.current = false;
+      else if (e.code === 'ArrowRight' || e.code === 'KeyD') moveRightRef.current = false;
+      else if (e.code === 'ArrowLeft' || e.code === 'KeyA') moveLeftRef.current = false;
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
@@ -120,7 +135,9 @@ export const FishingPanel: React.FC = () => {
 
   useEffect(() => {
     if (phase !== 'reeling') {
-      setIsHoldingUi(false);
+      holdingRef.current = false;
+      moveLeftRef.current = false;
+      moveRightRef.current = false;
       trackTargetRef.current = null;
       return;
     }
@@ -128,29 +145,81 @@ export const FishingPanel: React.FC = () => {
     const releaseAll = () => {
       holdingRef.current = false;
       trackTargetRef.current = null;
-      setIsHoldingUi(false);
+    };
+    const releaseBlur = () => {
+      releaseAll();
+      moveLeftRef.current = false;
+      moveRightRef.current = false;
     };
     window.addEventListener('pointerup', releaseAll);
     window.addEventListener('mouseup', releaseAll);
     window.addEventListener('pointercancel', releaseAll);
-    window.addEventListener('blur', releaseAll);
+    window.addEventListener('blur', releaseBlur);
 
     let rafId = 0;
     let last = performance.now();
+    const halfBar = effectiveBarSize / 2;
+
+    const paint = (st: typeof simRef.current, inside: boolean) => {
+      const trackW = trackElRef.current?.clientWidth ?? 0;
+      if (barElRef.current && trackW > 0) {
+        const xPx = Math.max(0, Math.min(1 - effectiveBarSize, st.barPos - halfBar)) * trackW;
+        barElRef.current.style.transform = `translate3d(${xPx.toFixed(1)}px, 0, 0)`;
+        if (inside !== st.lastInside) {
+          st.lastInside = inside;
+          barElRef.current.style.borderColor = inside ? '#4ade80' : '#3ea875';
+          barElRef.current.style.backgroundColor = inside ? 'rgba(62,168,117,0.38)' : 'rgba(62,168,117,0.18)';
+        }
+      }
+      if (fishElRef.current && trackW > 0) {
+        const fxPx = st.fishPos * trackW;
+        fishElRef.current.style.transform = `translate3d(${fxPx.toFixed(1)}px, -50%, 0) translateX(-50%)`;
+      }
+      if (progressFillRef.current) {
+        progressFillRef.current.style.transform = `scaleX(${(st.progress / 100).toFixed(4)})`;
+      }
+      const pctInt = Math.round(st.progress);
+      if (progressPctRef.current && pctInt !== st.lastPctInt) {
+        st.lastPctInt = pctInt;
+        progressPctRef.current.textContent = `${pctInt}%`;
+      }
+      const isActiveHold = holdingRef.current || moveRightRef.current || moveLeftRef.current || trackTargetRef.current !== null;
+      if (reelStateRef.current) {
+        reelStateRef.current.textContent = inside
+          ? 'Cá đang cắn câu · Đang bám cá!'
+          : isActiveHold
+            ? 'Cá đang cắn câu · Đang kéo'
+            : 'Cá đang cắn câu · Đang thả';
+      }
+      if (holdBtnRef.current && isActiveHold !== st.lastHoldingUi) {
+        st.lastHoldingUi = isActiveHold;
+        holdBtnRef.current.style.backgroundColor = isActiveHold ? '#3ea875' : '#d4a853';
+        holdBtnRef.current.style.color = isActiveHold ? '#0b120e' : '#12100e';
+      }
+    };
+
+    paint(simRef.current, Math.abs(simRef.current.fishPos - simRef.current.barPos) <= halfBar + 0.045);
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
       const st = simRef.current;
-      const halfBar = effectiveBarSize / 2;
 
       if (trackTargetRef.current !== null) {
         const clampedT = Math.max(halfBar, Math.min(1 - halfBar, trackTargetRef.current));
-        st.barPos += (clampedT - st.barPos) * Math.min(1, dt * 11);
+        const alpha = 1 - Math.exp(-18 * dt);
+        st.barPos += (clampedT - st.barPos) * alpha;
         st.barVel = 0;
       } else {
-        const accel = holdingRef.current ? 3.2 : -1.25;
-        st.barVel = (st.barVel + accel * dt) * 0.86;
+        const pushDir =
+          moveLeftRef.current && !moveRightRef.current
+            ? -1
+            : moveRightRef.current || holdingRef.current
+              ? 1
+              : 0;
+        const accel = pushDir === 1 ? 4.2 : pushDir === -1 ? -4.2 : -2.5;
+        const drag = Math.exp(-4.8 * dt);
+        st.barVel = Math.max(-1.45, Math.min(1.45, (st.barVel + accel * dt) * drag));
         st.barPos += st.barVel * dt;
       }
       if (st.barPos < halfBar) {
@@ -163,27 +232,27 @@ export const FishingPanel: React.FC = () => {
 
       st.fishTimer -= dt;
       if (st.fishTimer <= 0) {
-        st.fishTimer = Math.max(0.36, 1.05 - selectedSpot.difficulty * 0.12);
+        st.fishTimer = Math.max(0.45, 1.15 - selectedSpot.difficulty * 0.12);
         st.fishTarget = 0.1 + Math.random() * 0.8;
       }
-      const fishSpd = 0.42 + selectedSpot.difficulty * 0.14;
+      const maxFishSpd = 0.4 + selectedSpot.difficulty * 0.13;
       const diff = st.fishTarget - st.fishPos;
-      st.fishPos += Math.sign(diff) * Math.min(Math.abs(diff), fishSpd * dt);
+      const desiredVel = Math.max(-maxFishSpd, Math.min(maxFishSpd, diff * 2.6));
+      st.fishVel += (desiredVel - st.fishVel) * (1 - Math.exp(-5.5 * dt));
+      st.fishPos = Math.max(0.05, Math.min(0.95, st.fishPos + st.fishVel * dt));
 
       const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.045;
-      st.progress += (inside ? 34 : -13) * dt;
+      st.progress += (inside ? 38 : -11) * dt;
       st.progress = Math.max(0, Math.min(100, st.progress));
 
-      setBarPos(st.barPos);
-      setFishPos(st.fishPos);
-      setProgress(st.progress);
+      paint(st, inside);
 
       if (st.progress >= 100) {
-        releaseAll();
+        releaseBlur();
         setPhase('idle');
         setFailNotice(null);
         const rolled = 1 + Math.floor(Math.random() * 100);
-        const caught = storeRef.current.completeFishingCatch({
+        const caught = useGameStore.getState().completeFishingCatch({
           spotId,
           mode,
           baitId: mode === 'bait' ? baitId : null,
@@ -203,16 +272,16 @@ export const FishingPanel: React.FC = () => {
       }
 
       if (st.progress <= 0) {
-        releaseAll();
+        releaseBlur();
         setPhase('idle');
         sfx.playHit();
-        storeRef.current.consumeFishingFailResources(mode, baitId, lureId);
+        useGameStore.getState().consumeFishingFailResources(mode, baitId, lureId);
         const msg =
           mode === 'bait'
-            ? 'Cá đã giật đứt dây! Đã mất 1 mồi tươi. Bấm/kéo trực tiếp trên thanh nước hoặc giữ [Space].'
+            ? 'Cá đã giật đứt dây! Đã mất 1 mồi tươi. Bấm/kéo trực tiếp trên thanh nước hoặc giữ [Space] / [←][→].'
             : 'Cá đã thoát! Mồi Lure bị hao 3 độ bền.';
         setFailNotice(msg);
-        storeRef.current.pushToast('Cá giật đứt dây!', msg, 'warn');
+        useGameStore.getState().pushToast('Cá giật đứt dây!', msg, 'warn');
         return;
       }
 
@@ -225,11 +294,13 @@ export const FishingPanel: React.FC = () => {
       window.removeEventListener('pointerup', releaseAll);
       window.removeEventListener('mouseup', releaseAll);
       window.removeEventListener('pointercancel', releaseAll);
-      window.removeEventListener('blur', releaseAll);
+      window.removeEventListener('blur', releaseBlur);
     };
   }, [phase, spotId, mode, baitId, lureId, effectiveBarSize, selectedSpot.difficulty]);
 
   if (!char || !fishingLocation) return null;
+
+  const store = useGameStore.getState();
 
   const hasRod = store.countTemplateInInventory('tool_fishing_rod') > 0 || curRodRank !== 'F';
   const baitCount = store.countTemplateInInventory(baitId);
@@ -274,19 +345,20 @@ export const FishingPanel: React.FC = () => {
     setPhase('waiting');
     sfx.playCaptureThrow();
 
-    const waitMs = mode === 'lure' ? 750 + Math.floor(Math.random() * 650) : 900 + Math.floor(Math.random() * 800);
+    const waitMs = mode === 'lure' ? 400 + Math.floor(Math.random() * 300) : 450 + Math.floor(Math.random() * 350);
     waitTimerRef.current = window.setTimeout(() => {
       simRef.current = {
         barPos: 0.5,
         barVel: 0,
         fishPos: 0.5,
+        fishVel: 0,
         fishTarget: 0.25 + Math.random() * 0.5,
-        fishTimer: 0.45,
-        progress: 42,
+        fishTimer: 0.5,
+        progress: 45,
+        lastPctInt: -1,
+        lastInside: false,
+        lastHoldingUi: false,
       };
-      setBarPos(0.5);
-      setFishPos(0.5);
-      setProgress(42);
       setPhase('reeling');
       sfx.playSystemDing();
     }, waitMs);
@@ -731,58 +803,70 @@ export const FishingPanel: React.FC = () => {
               {phase === 'reeling' && (
                 <div className="space-y-3 py-1">
                   <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="text-[#d4a853]">
-                      Cá đang cắn câu · {isHoldingUi || trackTargetRef.current !== null ? 'Đang kéo lên' : 'Đang thả'}
+                    <span ref={reelStateRef} className="text-[#d4a853]">
+                      Cá đang cắn câu · Đang thả
                     </span>
-                    <span className="font-mono-num text-[#38bdf8]">{Math.round(progress)}%</span>
+                    <span ref={progressPctRef} className="font-mono-num text-[#38bdf8]">
+                      45%
+                    </span>
                   </div>
                   <div className="h-2.5 w-full overflow-hidden rounded bg-[#141418] border border-[rgba(244,242,238,0.1)]">
-                    <div className="h-full bg-[#3ea875] transition-all duration-75" style={{ width: `${progress}%` }} />
+                    <div
+                      ref={progressFillRef}
+                      className="h-full w-full origin-left bg-[#3ea875] will-change-transform"
+                      style={{ transform: 'scaleX(0.45)' }}
+                    />
                   </div>
                   <div
                     ref={trackElRef}
                     onPointerDown={(e) => {
                       e.preventDefault();
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {
+                        // ignore synthetic pointer events
+                      }
                       const rect = e.currentTarget.getBoundingClientRect();
                       trackTargetRef.current = (e.clientX - rect.left) / Math.max(1, rect.width);
-                      setIsHoldingUi(true);
                     }}
                     onPointerMove={(e) => {
                       if (trackTargetRef.current === null) return;
                       const rect = e.currentTarget.getBoundingClientRect();
                       trackTargetRef.current = (e.clientX - rect.left) / Math.max(1, rect.width);
                     }}
+                    onPointerUp={() => {
+                      trackTargetRef.current = null;
+                    }}
                     className="relative h-12 w-full rounded-[8px] border border-[#38bdf8]/50 bg-[#0d1f2d] select-none cursor-pointer overflow-hidden touch-none"
                   >
                     <div
-                      className="absolute top-1 bottom-1 rounded-[6px] border border-[#3ea875] bg-[#3ea875]/30 pointer-events-none"
+                      ref={barElRef}
+                      className="absolute top-1 bottom-1 left-0 rounded-[6px] border border-[#3ea875] bg-[#3ea875]/30 pointer-events-none will-change-transform"
                       style={{
                         width: `${effectiveBarSize * 100}%`,
-                        left: `${Math.max(0, Math.min(1 - effectiveBarSize, barPos - effectiveBarSize / 2)) * 100}%`,
                       }}
                     />
                     <div
-                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#d4a853] text-[#0f0f11] pointer-events-none"
-                      style={{ left: `${fishPos * 100}%` }}
+                      ref={fishElRef}
+                      className="absolute top-1/2 left-0 flex h-7 w-7 items-center justify-center rounded-full bg-[#d4a853] text-[#0f0f11] pointer-events-none will-change-transform"
+                      style={{ transform: 'translate3d(0, -50%, 0) translateX(-50%)' }}
                     >
                       <Fish className="h-4 w-4 stroke-[2]" />
                     </div>
                   </div>
                   <button
+                    ref={holdBtnRef}
                     onPointerDown={(e) => {
                       e.preventDefault();
                       holdingRef.current = true;
-                      setIsHoldingUi(true);
                     }}
                     onPointerUp={() => {
                       holdingRef.current = false;
-                      setIsHoldingUi(false);
                     }}
-                    className={`w-full rounded-[8px] py-2.5 text-xs font-semibold cursor-pointer select-none touch-none transition-colors ${
-                      isHoldingUi ? 'bg-[#3ea875] text-[#0b120e]' : 'bg-[#d4a853] text-[#12100e]'
-                    }`}
+                    className="w-full rounded-[8px] py-2.5 text-xs font-semibold cursor-pointer select-none touch-none"
+                    style={{ backgroundColor: '#d4a853', color: '#12100e' }}
                   >
-                    Kéo/chạm trực tiếp thanh nước hoặc giữ nút này / [Space]
+                    Kéo/chạm trực tiếp thanh nước hoặc giữ nút này / [Space] / [←][→]
                   </button>
                 </div>
               )}

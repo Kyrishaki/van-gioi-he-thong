@@ -7,6 +7,7 @@ import { getStrictCraftFee } from '../../../shared/economyConfig';
 import { RANK_META } from '../../../shared/ranks';
 import type { ItemInstance, WeaponStyle } from '../../../shared/types';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
+import { ActivityIllustration } from './ActivityIllustration';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
 import { sysTipHandlers } from './SystemTooltip';
@@ -102,10 +103,17 @@ export const CraftPanel: React.FC = () => {
 
   return (
     <ModalShell
-      title="Chế tạo, luyện đan & rèn binh"
-      subtitle="Rèn vũ khí theo phong cách, luyện đan dược phẩm chất và cường hóa trang bị"
+      title="Chế tạo & Luyện đan"
+      subtitle="Chỉ hiển thị công thức đủ điều kiện chế tạo"
       accent="#d4a853"
     >
+      <div className="mb-3">
+        <ActivityIllustration
+          kind="crafting"
+          active={Boolean(lastBrewed || lastForged)}
+          label="Lò rèn & Đan đỉnh"
+        />
+      </div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {availableStations.map((t) => {
@@ -138,7 +146,14 @@ export const CraftPanel: React.FC = () => {
       {effectiveStation === 'alchemy_prof' && (() => {
         const prof = char.profession ?? createInitialProfessionState();
         const profPct = Math.min(100, Math.round((prof.alchemyExp / Math.max(1, prof.alchemyExpToNext)) * 100));
-        const visibleAlc = ALCHEMY_RECIPES.filter((r) => alcFilter === 'all' || r.branch === alcFilter);
+        // STRICT OWNED-ONLY: Only display alchemy recipes that player can actually craft right now!
+        const craftableAlc = ALCHEMY_RECIPES.filter(
+          (r) =>
+            (alcFilter === 'all' || r.branch === alcFilter) &&
+            prof.alchemyLevel >= r.minAlchemyLevel &&
+            r.ingredients.every((ing) => store.countTemplateInInventory(ing.templateId) >= ing.count)
+        );
+        const visibleAlc = craftableAlc;
         return (
           <div className="space-y-4">
             <div className="lg-card rounded-[12px] p-4 text-xs">
@@ -207,7 +222,18 @@ export const CraftPanel: React.FC = () => {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {visibleAlc.map((rec) => {
+              {visibleAlc.length === 0 ? (
+                <div className="col-span-full rounded-[12px] border border-dashed border-[rgba(244,242,238,0.12)] bg-[#121214] p-6 text-center text-xs text-[#9c968c] space-y-2">
+                  <div>Chưa có công thức nào đủ nguyên liệu & cấp nghề để điều chế.</div>
+                  <button
+                    onClick={() => store.setActiveModal('market')}
+                    className="rounded-[7px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer"
+                  >
+                    Tìm nguyên liệu tại Chợ
+                  </button>
+                </div>
+              ) : (
+              visibleAlc.map((rec) => {
                 const lvOk = prof.alchemyLevel >= rec.minAlchemyLevel;
                 const matsOk = rec.ingredients.every((ing) => store.countTemplateInInventory(ing.templateId) >= ing.count);
                 const canBrew = lvOk && matsOk && char.gold >= getStrictCraftFee(rec.goldCost);
@@ -276,7 +302,7 @@ export const CraftPanel: React.FC = () => {
                     </button>
                   </div>
                 );
-              })}
+              }))}
             </div>
           </div>
         );
@@ -410,9 +436,26 @@ export const CraftPanel: React.FC = () => {
         </div>
       )}
 
-      {(effectiveStation === 'forge' || effectiveStation === 'alchemy' || effectiveStation === 'cooking') && (
+      {(effectiveStation === 'forge' || effectiveStation === 'alchemy' || effectiveStation === 'cooking') && (() => {
+        const craftableRecs = RECIPES.filter(
+          (r) =>
+            r.station === effectiveStation &&
+            r.ingredients.every((ing) => store.countTemplateInInventory(ing.templateId) >= ing.count)
+        );
+        return (
         <div className={`grid gap-3 sm:grid-cols-2 ${effectiveStation === 'forge' ? 'mt-4' : ''}`}>
-          {RECIPES.filter((r) => r.station === effectiveStation).map((rec) => {
+          {craftableRecs.length === 0 ? (
+            <div className="col-span-full rounded-[12px] border border-dashed border-[rgba(244,242,238,0.12)] bg-[#121214] p-5 text-center text-xs text-[#9c968c] space-y-2">
+              <div>Chưa đủ nguyên liệu để hiện công thức tại mục này.</div>
+              <button
+                onClick={() => store.setActiveModal('market')}
+                className="rounded-[7px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer"
+              >
+                Tìm nguyên liệu tại Chợ
+              </button>
+            </div>
+          ) : (
+          craftableRecs.map((rec) => {
             const canMake =
               char.gold >= getStrictCraftFee(rec.goldCost) &&
               rec.ingredients.every((ing) => store.countTemplateInInventory(ing.templateId) >= ing.count);
@@ -454,9 +497,10 @@ export const CraftPanel: React.FC = () => {
                 </button>
               </div>
             );
-          })}
+          }))}
         </div>
-      )}
+        );
+      })()}
 
       {effectiveStation === 'enhance' && (
         <div className="space-y-4">

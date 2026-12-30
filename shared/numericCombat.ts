@@ -17,6 +17,7 @@ import { computeDistanceThreat, ZONES } from './zones';
 import { getEffectiveSkillMpCost } from './alchemy';
 import { SYSTEM_MAP } from './systems';
 import { getPetHungerStatus } from './pets';
+import { getCitadelForZone, type CitadelMonsterDef } from './citadels';
 
 export interface RngRollRecord {
   label: string;
@@ -46,6 +47,8 @@ export interface NumericEnemy {
   isElite: boolean;
   isTraining: boolean;
   isPvp?: boolean;
+  isCitadelExclusive?: boolean;
+  citadelName?: string;
   maxHp: number;
   hp: number;
   atk: number;
@@ -419,10 +422,13 @@ function buildEnemyFromSpecies(
   const lvlScale = 1 + Math.max(0, level - 1) * 0.085;
   const rankPower = Math.max(0.75, Math.min(2.8, 0.8 + RANK_ORDER.indexOf(rank) * 0.22));
   const variance = 0.92 + rng() * 0.16;
-  const mult = threatMult * lvlScale * (opts.isTraining ? 0.55 : rankPower * 0.72) * variance;
-  const maxHp = Math.max(opts.isTraining ? 55 : 42, Math.round(species.maxHp * mult));
-  const atk = Math.max(opts.isTraining ? 5 : 6, Math.round(species.atk * Math.pow(mult, 0.72)));
-  const def = Math.max(1, Math.round(species.def * Math.pow(mult, 0.65)));
+  const mult = threatMult * lvlScale * (opts.isTraining ? 0.55 : rankPower * 0.85) * variance;
+  const hpHardcoreMult = opts.isTraining ? 1.0 : isBoss ? 2.9 : 2.2;
+  const atkHardcoreMult = opts.isTraining ? 1.0 : isBoss ? 1.95 : 1.75;
+  const defHardcoreMult = opts.isTraining ? 1.0 : isBoss ? 1.7 : 1.55;
+  const maxHp = Math.max(opts.isTraining ? 55 : 95, Math.round(species.maxHp * mult * hpHardcoreMult));
+  const atk = Math.max(opts.isTraining ? 5 : 13, Math.round(species.atk * Math.pow(mult, 0.72) * atkHardcoreMult));
+  const def = Math.max(1, Math.round(species.def * Math.pow(mult, 0.65) * defHardcoreMult));
   const intent = rollEnemyIntent(species, rng);
   const goldLo = Math.max(4, Math.round(species.goldReward[0] * threatMult));
   const goldHi = Math.max(goldLo + 2, Math.round(species.goldReward[1] * threatMult));
@@ -491,6 +497,63 @@ export function spawnTrainingEncounter(rng: () => number = Math.random): Numeric
     description: 'Mục tiêu an toàn sát cổng thành để luyện tập chỉ định đòn đánh, kỹ năng và thể lực.',
   };
   return [dummy];
+}
+
+function buildEnemyFromCitadelMonster(
+  m: CitadelMonsterDef,
+  citadelName: string,
+  level: number,
+  threatMult: number,
+  rng: () => number = Math.random
+): NumericEnemy {
+  const isBoss = Boolean(m.isBoss);
+  const lvlScale = 1 + Math.max(0, level - m.minLevel) * 0.085;
+  const mult = Math.max(0.95, threatMult * lvlScale);
+  const maxHp = Math.max(isBoss ? 420 : 105, Math.round(m.maxHp * mult * (isBoss ? 1.45 : 1.35)));
+  const atk = Math.max(14, Math.round(m.atk * Math.pow(mult, 0.72) * 1.25));
+  const def = Math.max(4, Math.round(m.def * Math.pow(mult, 0.65) * 1.2));
+  const intent = rollEnemyIntent({ isBoss, behavior: isBoss ? 'boss' : 'chaser' }, rng);
+  const goldLo = Math.max(6, Math.round(m.goldRange[0] * threatMult));
+  const goldHi = Math.max(goldLo + 4, Math.round(m.goldRange[1] * threatMult));
+  return {
+    uid: `en_cit_${Date.now()}_${rollInt(1000, 99999, rng)}`,
+    speciesId: m.id,
+    name: m.name,
+    obscuredName: m.title,
+    level: Math.max(m.minLevel, level),
+    rank: m.rank,
+    isBoss,
+    isElite: !isBoss,
+    isTraining: false,
+    isCitadelExclusive: true,
+    citadelName,
+    maxHp,
+    hp: maxHp,
+    atk,
+    def,
+    speed: m.speed,
+    captureBaseRate: isBoss ? 0.05 : 0.14,
+    expReward: Math.max(20, Math.round(m.expReward * Math.max(1, threatMult * 0.95))),
+    goldRange: [goldLo, goldHi],
+    drops: m.drops,
+    appraised: true,
+    intent,
+    intentMult: ENEMY_INTENT_META[intent].mult,
+    statuses: [],
+    color: m.color,
+    description: m.description,
+  };
+}
+
+export function spawnCitadelBossEncounter(
+  zoneId: ZoneId,
+  charLevel: number,
+  rng: () => number = Math.random
+): NumericEnemy {
+  const citadel = getCitadelForZone(zoneId);
+  const b = citadel.citadelBoss;
+  const lvl = Math.max(charLevel + 2, b.minLevel);
+  return buildEnemyFromCitadelMonster(b, citadel.shortName, lvl, Math.max(1.15, (ZONES[zoneId]?.baseThreat ?? 1) * 1.1), rng);
 }
 
 export function spawnZoneBossEncounter(
@@ -694,17 +757,27 @@ export function rollWildEncounter(
   });
 
   const enemies: NumericEnemy[] = [];
+  const citadel = getCitadelForZone(zoneId);
   if (spawnBoss) {
     const bLvl = Math.max(charLevel + 1, distInfo.monsterLevel + 1);
-    enemies.push(buildEnemyFromSpecies(bosses[0], bLvl, threatMult * 1.1, { rng }));
+    if (rng() < 0.45) {
+      enemies.push(buildEnemyFromCitadelMonster(citadel.citadelBoss, citadel.shortName, bLvl, threatMult * 1.15, rng));
+    } else {
+      enemies.push(buildEnemyFromSpecies(bosses[0], bLvl, threatMult * 1.15, { rng }));
+    }
   } else {
     for (let i = 0; i < packSize; i++) {
-      const eRoll = rollD100(rng);
-      const isElite = elites.length > 0 && eRoll <= depthTier.eliteChancePct;
-      const list = isElite ? elites : normals.length > 0 ? normals : pool;
-      const species = list[rollInt(0, list.length - 1, rng)];
       const lvl = Math.max(1, Math.min(9999, Math.round(Math.max(charLevel - 1, distInfo.monsterLevel) + rollInt(-1, 2, rng))));
-      enemies.push(buildEnemyFromSpecies(species, lvl, threatMult, { rng }));
+      if (citadel.exclusiveMonsters.length > 0 && rng() < 0.4) {
+        const cm = citadel.exclusiveMonsters[rollInt(0, citadel.exclusiveMonsters.length - 1, rng)];
+        enemies.push(buildEnemyFromCitadelMonster(cm, citadel.shortName, lvl, threatMult, rng));
+      } else {
+        const eRoll = rollD100(rng);
+        const isElite = elites.length > 0 && eRoll <= depthTier.eliteChancePct;
+        const list = isElite ? elites : normals.length > 0 ? normals : pool;
+        const species = list[rollInt(0, list.length - 1, rng)];
+        enemies.push(buildEnemyFromSpecies(species, lvl, threatMult, { rng }));
+      }
     }
   }
 

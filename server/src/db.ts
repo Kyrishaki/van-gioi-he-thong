@@ -323,7 +323,7 @@ export function normalizeName(name: string): string {
 }
 
 export function createInitialFarmPlots(systemId: SystemId): FarmPlot[] {
-  const unlockedCount = systemId === 'farm_god' ? 10 : 6;
+  const unlockedCount = systemId === 'farm_god' ? 1 : 0;
   return Array.from({ length: 16 }, (_, index) => ({
     index,
     unlocked: index < unlockedCount,

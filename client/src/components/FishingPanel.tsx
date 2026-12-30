@@ -19,6 +19,7 @@ import { RANK_META } from '../../../shared/ranks';
 import type { ItemInstance, RankTier } from '../../../shared/types';
 import { sfx } from '../audio/sfx';
 import { useGameStore } from '../store/useGameStore';
+import { ActivityIllustration } from './ActivityIllustration';
 import { DiceRollSpinner } from './DiceRollSpinner';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
@@ -49,6 +50,7 @@ export const FishingPanel: React.FC = () => {
   const [failNotice, setFailNotice] = useState<string | null>(null);
   const [lastFishRoll, setLastFishRoll] = useState<RngRollRecord | null>(null);
   const [fishRollSeq, setFishRollSeq] = useState(0);
+  const [showBuySupplies, setShowBuySupplies] = useState(false);
 
   // Direct DOM refs — zero React re-renders during the entire reeling loop
   const holdingRef = useRef(false);
@@ -519,9 +521,18 @@ export const FishingPanel: React.FC = () => {
 
             {mode === 'bait' ? (
               <div className="space-y-1.5">
-                <div className="text-[11px] text-[#7c776e]">Tiêu hao 1 mồi mỗi lần quăng. Hết mồi sẽ không thể thả cần.</div>
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7c776e]">
+                  <span>{showBuySupplies ? 'Tất cả mồi tươi' : 'Mồi đang có'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowBuySupplies((v) => !v)}
+                    className="text-[10px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                  >
+                    {showBuySupplies ? 'Chỉ hiện đang có' : '+ Mua mồi'}
+                  </button>
+                </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {FISHING_BAITS.map((b) => {
+                  {FISHING_BAITS.filter((b) => showBuySupplies || store.countTemplateInInventory(b.templateId) > 0).map((b) => {
                     const count = store.countTemplateInInventory(b.templateId);
                     const selected = baitId === b.templateId;
                     return (
@@ -560,11 +571,18 @@ export const FishingPanel: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-1.5">
-                <div className="text-[11px] text-[#7c776e]">
-                  Tái sử dụng theo độ bền, bắt buộc kéo tay, hút cá săn mồi & cá nặng.
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7c776e]">
+                  <span>{showBuySupplies ? 'Tất cả Lure' : 'Lure đang có'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowBuySupplies((v) => !v)}
+                    className="text-[10px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                  >
+                    {showBuySupplies ? 'Chỉ hiện đang có' : '+ Mua Lure'}
+                  </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {FISHING_LURES.map((l) => {
+                  {FISHING_LURES.filter((l) => showBuySupplies || store.countTemplateInInventory(l.templateId) > 0).map((l) => {
                     const count = store.countTemplateInInventory(l.templateId);
                     const dur = char.fishing?.lureDurability?.[l.templateId] ?? l.maxDurability;
                     const durPct = count > 0 ? Math.max(0, Math.min(100, (dur / l.maxDurability) * 100)) : 0;
@@ -648,6 +666,11 @@ export const FishingPanel: React.FC = () => {
 
         {/* RIGHT COLUMN: WATER STATUS + REELING STAGE + COLLECTION */}
         <div className="lg:col-span-7 space-y-2">
+          <ActivityIllustration
+            kind="fishing"
+            phase={phase}
+            label={fishingLocation.canFish ? fishingLocation.locationLabel : 'Chưa tới vùng nước'}
+          />
           {/* Water Location Status */}
           <div
             className={`rounded-[12px] border p-3.5 text-xs ${

@@ -42,9 +42,11 @@ import {
   AUTO_PILOT_DELAY_MS,
   DEFAULT_AUTO_PILOT_CONFIG,
   decideAutoPilotAction,
+  estimateAutoCombatWinChance,
   type AutoPilotConfig,
   type AutoPilotSpeed,
 } from '../../../shared/autoPilot';
+import { getCitadelForZone } from '../../../shared/citadels';
 import type { ItemInstance } from '../../../shared/types';
 import {
   computePlayerAttackPreview,
@@ -153,6 +155,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const toasts = useGameStore((s) => s.toasts);
   const pvpResultBanner = useGameStore((s) => s.pvpResultBanner);
   const globalBanner = useGameStore((s) => s.globalBanner);
+  const coopPartner = useGameStore((s) => s.coopPartner);
   const store = useGameStore();
 
   const [selectedDepthId, setSelectedDepthId] = useState<WildDepthTier['id']>('tutorial');
@@ -182,6 +185,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   } | null>(null);
   const [rollSeq, setRollSeq] = useState(0);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [fieldRestCdUntil, setFieldRestCdUntil] = useState(0);
   const [actionFx, setActionFx] = useState<ActionVisualEvent | null>(null);
   const fxIdRef = useRef(1);
   const triggerFx = useCallback((fx: Omit<ActionVisualEvent, 'id'>) => {
@@ -407,17 +411,27 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const handleQuickRest = useCallback(() => {
     if (!char || !derived) return;
+    const now = Date.now();
+    if (now < fieldRestCdUntil) {
+      const left = Math.ceil((fieldRestCdUntil - now) / 1000);
+      store.pushToast('Chưa thể nghỉ tạm', `Chờ ${left}s hoặc vào Quán Trọ Thành Trì để hồi đầy 100%.`, 'warn');
+      return;
+    }
+    const hpGain = Math.max(10, Math.round(derived.maxHp * 0.25));
+    const mpGain = Math.max(10, Math.round(derived.maxMp * 0.25));
+    const stGain = Math.max(10, Math.round(derived.maxStamina * 0.25));
     store.updateCharacter((prev) => ({
       ...prev,
-      hp: derived.maxHp,
-      mp: derived.maxMp,
-      stamina: derived.maxStamina,
+      hp: Math.min(derived.maxHp, prev.hp + hpGain),
+      mp: Math.min(derived.maxMp, prev.mp + mpGain),
+      stamina: Math.min(derived.maxStamina, (prev.stamina ?? 0) + stGain),
     }));
+    setFieldRestCdUntil(now + 20_000);
     sfx.playSystemDing?.();
-    triggerFx({ kind: 'rest', label: '+HP · +MP · +TL' });
-    appendLog({ category: 'survival', title: 'Hồi đầy HP / MP / Thể lực', summary: '', rolls: [], tone: 'good' });
+    triggerFx({ kind: 'rest', label: '+25% HP/MP/TL' });
+    appendLog({ category: 'survival', title: 'Nghỉ tạm dã ngoại (+25%)', summary: 'Vào Quán Trọ Thành Trì để hồi đầy 100%', rolls: [], tone: 'good' });
     store.completeTutorialStep('tut_treat_or_rest');
-  }, [char, derived, store, triggerFx, appendLog]);
+  }, [char, derived, fieldRestCdUntil, store, triggerFx, appendLog]);
 
   const handleExplore = useCallback(() => {
     if (!char || !derived || enemies.some((e) => e.hp > 0)) return;
@@ -615,16 +629,26 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const skillId = skillSlotIdx !== undefined ? char.equippedSkills[skillSlotIdx] : null;
       const skillDef = skillId ? SKILL_MAP[skillId] ?? null : null;
 
+      const partner = useGameStore.getState().coopPartner;
+      const combatDerived = partner
+        ? {
+            ...derived,
+            physAtk: Math.round(derived.physAtk * 1.15),
+            magAtk: Math.round(derived.magAtk * 1.15),
+            defense: Math.round(derived.defense * 1.15),
+          }
+        : derived;
+
       if (command === 'skill') {
         if (skillSlotIdx === undefined || !skillDef) return;
         if (skillTurnCds[skillSlotIdx] > 0) return;
-        const prev = computePlayerAttackPreview(char, derived, alive[0], skillDef);
+        const prev = computePlayerAttackPreview(char, combatDerived, alive[0], skillDef);
         if (char.mp < prev.mpCost) return store.pushToast('Thiếu MP', `Cần ${prev.mpCost} MP`, 'warn');
         store.completeTutorialStep('tut_use_skill');
         store.progressSystemMission('casts', 1);
       } else if (command === 'system_skill') {
         if (systemTurnCd > 0) return;
-        const sysPrev = getSystemSkillPreview(char, derived);
+        const sysPrev = getSystemSkillPreview(char, combatDerived);
         if (char.mp < sysPrev.mpCost) return store.pushToast('Thiếu MP', `Tuyệt kỹ hệ thống cần ${sysPrev.mpCost} MP`, 'warn');
         store.completeTutorialStep('tut_use_skill');
         store.progressSystemMission('casts', 1);
@@ -634,7 +658,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const res = resolvePlayerCommand({
         command,
         char,
-        derived,
+        derived: combatDerived,
         enemies,
         targetUid: targetUidOverride ?? selectedEnemyUid,
         skillDef,
@@ -728,7 +752,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       const eTurn = resolveEnemyAndPetTurn({
         char: useGameStore.getState().character ?? char,
-        derived,
+        derived: combatDerived,
         enemies: res.enemies,
         defendBuff: defendBuff || res.playerDelta.defendBuff,
         shieldHp: shieldHp + res.playerDelta.shieldHp,
@@ -860,6 +884,12 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     setAutoStatus(decision.reason);
     if (decision.kind !== 'idle') {
       setAutoActionCount((n) => n + 1);
+    }
+    if (decision.kind === 'idle') {
+      // STRICT ANTI-AFK: automatically switch Auto-Pilot OFF after battle ends
+      setAutoPilot((p) => ({ ...p, enabled: false }));
+      setAutoStatus('Xong trận — tự bấm Dò tìm thủ công');
+      return;
     }
     if (decision.kind === 'rest') handleQuickRest();
     else if (decision.kind === 'explore') handleExplore();
@@ -1027,7 +1057,15 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const sysDef = SYSTEM_MAP[char.systemId];
   const targetEnemy = enemies.find((e) => e.uid === selectedEnemyUid) ?? enemies[0] ?? null;
-  const basicPreview = computePlayerAttackPreview(char, derived, targetEnemy, null);
+  const effectiveDerived = coopPartner
+    ? {
+        ...derived,
+        physAtk: Math.round(derived.physAtk * 1.15),
+        magAtk: Math.round(derived.magAtk * 1.15),
+        defense: Math.round(derived.defense * 1.15),
+      }
+    : derived;
+  const basicPreview = computePlayerAttackPreview(char, effectiveDerived, targetEnemy, null);
   const pct = (v: number, m: number) => Math.max(0, Math.min(100, (v / Math.max(1, m)) * 100));
   const aliveCount = enemies.filter((e) => e.hp > 0).length;
   const inBattle = aliveCount > 0;
@@ -1058,8 +1096,18 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   ).length;
   const nextMilestone = getNextActiveMilestone(char, isAdminBypass);
 
+  const currentCitadel = getCitadelForZone(char.currentZone);
+  const autoWinEstimate = estimateAutoCombatWinChance({
+    char,
+    derived: effectiveDerived,
+    enemies,
+    config: autoPilot,
+    hpPotCount,
+  });
+
   const mainNav: NavItemDef[] = [
     { id: null, label: 'Chiến đấu', icon: <Swords className="h-4 w-4 stroke-[1.5]" /> },
+    { id: 'city', label: 'Thành trì', icon: <Building2 className="h-4 w-4 stroke-[1.5]" /> },
     { id: 'progress', label: 'Tiến trình', icon: <Flag className="h-4 w-4 stroke-[1.5]" /> },
     { id: 'rift', label: 'Bản đồ', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
     { id: 'pvp', label: 'PvP', icon: <Trophy className="h-4 w-4 stroke-[1.5]" /> },
@@ -1197,7 +1245,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           <div className="flex justify-between">
             <span className="font-sans text-[#7c776e]">ATK / DEF</span>
             <span className="text-[#f4f2ee]">
-              {Math.round(derived.physAtk * injury.atkMult)} / {Math.round(derived.defense)}
+              {Math.round(effectiveDerived.physAtk * injury.atkMult)} / {Math.round(effectiveDerived.defense)}
             </span>
           </div>
           <div className="flex justify-between">
@@ -1299,12 +1347,25 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          {coopPartner && (
+            <span className="hidden sm:inline-flex items-center gap-1 rounded-[6px] border border-[#3ea875]/40 bg-[#121e18] px-2 py-1 text-[10px] font-medium text-[#3ea875]">
+              Đội: {coopPartner.name} (+15%)
+            </span>
+          )}
+          <button
+            onClick={() => navigate('city')}
+            className="inline-flex items-center gap-1 rounded-[7px] border border-[#d4a853]/40 bg-[#201d17] px-2.5 py-1 text-[11px] font-medium text-[#d4a853] hover:bg-[#2a251c] cursor-pointer"
+          >
+            <Building2 className="h-3.5 w-3.5 stroke-[1.5]" />
+            <span>{currentCitadel.shortName}</span>
+          </button>
           <button
             onClick={handleQuickRest}
+            title="Nghỉ tạm dã ngoại chỉ hồi +25% HP/MP/TL (CD 20s). Vào Quán Trọ Thành Trì để hồi đầy 100%."
             className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1 text-[11px] font-medium text-[#f4f2ee] hover:border-[#3ea875]/60 cursor-pointer"
           >
             <Heart className="h-3.5 w-3.5 stroke-[1.5] text-[#3ea875]" />
-            <span>Hồi đầy</span>
+            <span>Nghỉ +25%</span>
           </button>
           <button
             onClick={() => navigate('rift')}
@@ -1372,37 +1433,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
           <div className="flex flex-wrap items-center gap-1">
             {([
-              { key: 'autoCombat', label: 'Đánh', unlocked: true },
-              { key: 'autoFish', label: 'Câu cá', unlocked: fishingUnlocked },
-              { key: 'autoFarm', label: 'Trồng', unlocked: farmUnlocked },
-              { key: 'autoCraft', label: 'Chế tạo', unlocked: craftUnlocked },
-              { key: 'autoTrade', label: 'Bán', unlocked: true },
-            ] as const).map((mod) => {
-              const active = autoPilot[mod.key] && mod.unlocked;
-              return (
-                <button
-                  key={mod.key}
-                  disabled={!mod.unlocked}
-                  title={mod.unlocked ? `Bật/tắt tự động ${mod.label}` : `Chưa mở khóa ${mod.label}`}
-                  onClick={() => setAutoPilot((p) => ({ ...p, [mod.key]: !p[mod.key] }))}
-                  className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] font-medium transition-colors ${
-                    !mod.unlocked
-                      ? 'border-[rgba(244,242,238,0.06)] bg-[#101013] text-[#5e5952] cursor-not-allowed'
-                      : active
-                        ? 'border-[#3ea875]/55 bg-[#121e18] text-[#3ea875] cursor-pointer'
-                        : 'border-[rgba(244,242,238,0.08)] bg-[#141417] text-[#8d877e] hover:text-[#f4f2ee] cursor-pointer'
-                  }`}
-                >
-                  {!mod.unlocked && <Lock className="h-2.5 w-2.5" />}
-                  <span>{mod.label}</span>
-                </button>
-              );
-            })}
-            <span className="mx-0.5 h-3.5 w-px bg-[rgba(244,242,238,0.1)]" />
-            {([
               { key: 'useSkills', label: 'Chiêu' },
               { key: 'autoCapture', label: 'Bắt thú' },
-              { key: 'challengeBoss', label: 'Boss' },
               { key: 'autoFleeLowHp', label: 'An toàn' },
             ] as const).map((opt) => {
               const active = autoPilot[opt.key];
@@ -1423,17 +1455,31 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 font-mono-num text-[11px]">
+        <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
+          {inBattle && (
+            <span
+              title={autoWinEstimate.hint}
+              className="inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] font-semibold cursor-help"
+              style={{
+                borderColor: `${autoWinEstimate.color}66`,
+                backgroundColor: `${autoWinEstimate.color}16`,
+                color: autoWinEstimate.color,
+              }}
+            >
+              <span>Tỉ lệ thắng Auto: {autoWinEstimate.winChancePct}%</span>
+              <span className="font-sans font-normal">· {autoWinEstimate.verdict}</span>
+            </span>
+          )}
           {autoPilot.enabled ? (
             <>
               <span className="h-2 w-2 rounded-full bg-[#3ea875] animate-pulse" />
-              <span className="text-[#3ea875] max-w-[200px] truncate">{autoStatus || 'Đang chạy'}</span>
+              <span className="text-[#3ea875] max-w-[180px] truncate">{autoStatus || 'Đang hỗ trợ'}</span>
               <span className="text-[#7c776e]">· {autoActionCount} lượt</span>
             </>
           ) : (
-            <span className="inline-flex items-center gap-1 text-[#7c776e]">
+            <span className="inline-flex items-center gap-1 text-[#7c776e]" title="Chống treo máy: Auto chỉ hỗ trợ trong trận đang đánh, không tự tìm quái.">
               <Play className="h-3 w-3 stroke-[1.5]" />
-              <span>Bot tự dò & đánh</span>
+              <span>{inBattle ? 'Sẵn sàng hỗ trợ trận' : 'Chỉ hỗ trợ trong trận (chống AFK)'}</span>
             </span>
           )}
         </div>
@@ -1476,7 +1522,14 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-medium text-[#f4f2ee] truncate">{e.name}</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-medium text-[#f4f2ee] truncate">{e.name}</span>
+                      {e.isCitadelExclusive && (
+                        <span className="shrink-0 rounded bg-[#241e12] border border-[#d4a853]/40 px-1 py-0.5 text-[9px] text-[#f0cb78]">
+                          Thành Trì
+                        </span>
+                      )}
+                    </div>
                     <RankBadge rank={e.rank} size="sm" />
                   </div>
                   {renderBar(`Lv.${e.level}`, e.hp, e.maxHp, '#dc4c4c')}

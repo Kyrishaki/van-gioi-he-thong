@@ -43,6 +43,9 @@ export function splitSpiritStones(amount: number): {
 }
 
 export function getFarmPlotUnlockFee(plotIndex: number): number {
+  if (plotIndex === 0) return 80;
+  if (plotIndex === 1) return 120;
+  if (plotIndex < 6) return 150;
   if (plotIndex < 8) return 180;
   if (plotIndex < 12) return 320;
   return 550;

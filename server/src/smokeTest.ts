@@ -98,7 +98,8 @@ import {
   TOWN_STATIONS,
   WILD_DEPTH_TIERS,
 } from '../../shared/numericCombat';
-import { decideAutoPilotAction, DEFAULT_AUTO_PILOT_CONFIG } from '../../shared/autoPilot';
+import { decideAutoPilotAction, DEFAULT_AUTO_PILOT_CONFIG, estimateAutoCombatWinChance } from '../../shared/autoPilot';
+import { CITADELS_BY_ZONE, getCitadelForZone } from '../../shared/citadels';
 import { checkZoneAccess, PASS_ITEMS, RACE_ORDER, RACES, rollRandomRace } from '../../shared/races';
 import { getAllRngTierReports, getCoinFlipStats } from '../../shared/rngStats';
 import { SKILL_TREE_BRANCH_ORDER, SKILL_TREE_NODES } from '../../shared/skillTree';
@@ -1613,8 +1614,8 @@ async function runSmokeTest() {
         inPvp: false,
         inDungeon: false,
       }).kind,
-      'rest',
-      'Auto-Pilot rests out of combat when HP is below threshold'
+      'idle',
+      'Strict anti-AFK: Auto-Pilot stays idle out of combat even at low HP'
     );
 
     apChar.hp = apDerived.maxHp;
@@ -1631,8 +1632,8 @@ async function runSmokeTest() {
         inPvp: false,
         inDungeon: false,
       }).kind,
-      'explore',
-      'Auto-Pilot explores when healthy'
+      'idle',
+      'Strict anti-AFK: Auto-Pilot never auto-explores'
     );
     assert.equal(
       decideAutoPilotAction({
@@ -1647,8 +1648,8 @@ async function runSmokeTest() {
         inPvp: false,
         inDungeon: false,
       }).kind,
-      'boss',
-      'Auto-Pilot challenges Boss when challengeBoss is enabled'
+      'idle',
+      'Strict anti-AFK: Auto-Pilot never auto-challenges boss'
     );
 
     const apEnemy = rollWildEncounter('open_world', WILD_DEPTH_TIERS[0], 1, false, () => 0.1).enemies![0];
@@ -1879,19 +1880,38 @@ async function runSmokeTest() {
     apChar.stamina = apDerived.maxStamina || 100;
     assert.equal(
       decideAutoPilotAction({ ...baseCtx, config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoCombat: false, autoFarm: true }, hasFarmWork: true }).kind,
-      'auto_farm',
-      'Modular auto-pilot picks auto_farm'
+      'idle',
+      'Strict anti-AFK: never auto-farms'
     );
     assert.equal(
       decideAutoPilotAction({ ...baseCtx, config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoCombat: false, autoFish: true }, canAutoFish: true }).kind,
-      'auto_fish',
-      'Modular auto-pilot picks auto_fish'
+      'idle',
+      'Strict anti-AFK: never auto-fishes'
     );
     assert.equal(
       decideAutoPilotAction({ ...baseCtx, config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoCombat: false, autoTrade: true }, hasTradeItems: true }).kind,
-      'auto_trade',
-      'Modular auto-pilot picks auto_trade'
+      'idle',
+      'Strict anti-AFK: never auto-trades'
     );
+    assert.equal(getFarmPlotUnlockFee(0), 80, 'First farm plot costs 80 LT');
+    assert.ok(Object.keys(CITADELS_BY_ZONE).length >= 16, 'All 16 zones have a Citadel definition');
+    assert.ok(getCitadelForZone('volcano').exclusiveMonsters.length >= 2, 'Volcano Citadel has exclusive monsters');
+    const weakWin = estimateAutoCombatWinChance({
+      char: { ...apChar, hp: 900 },
+      derived: { ...apDerived, maxHp: 900, physAtk: 140, defense: 60 },
+      enemies: [{ ...apEnemy, hp: 60, maxHp: 60, atk: 8, def: 2 }],
+      config: DEFAULT_AUTO_PILOT_CONFIG,
+      hpPotCount: 3,
+    });
+    const hardWin = estimateAutoCombatWinChance({
+      char: { ...apChar, hp: 100 },
+      derived: { ...apDerived, maxHp: 200, physAtk: 20, defense: 5 },
+      enemies: [{ ...apEnemy, hp: 2500, maxHp: 2500, atk: 140, def: 40 }],
+      config: DEFAULT_AUTO_PILOT_CONFIG,
+      hpPotCount: 0,
+    });
+    assert.ok(weakWin.winChancePct >= 75, `Weak enemy win chance should be high (got ${weakWin.winChancePct}%)`);
+    assert.ok(hardWin.winChancePct <= 25, `Overwhelming boss win chance should be low (got ${hardWin.winChancePct}%)`);
 
     // Regional daily stock isolation across zones
     const stockItemId = 'pot_hp_small';

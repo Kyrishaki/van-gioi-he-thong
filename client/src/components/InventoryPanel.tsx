@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowUpCircle, CheckCircle2, Lock, PackageOpen, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
-import type { EquipSlot, ItemCategory } from '../../../shared/types';
+import { ArrowUpCircle, CheckCircle2, Lock, PackageOpen, RotateCcw, Search, Sparkles, Trash2 } from 'lucide-react';
+import type { EquipSlot, ItemCategory, RankTier } from '../../../shared/types';
 import { getRealmName, STAT_KEYS, STAT_META } from '../../../shared/stats';
 import { canAccessWorldService } from '../../../shared/worldInteraction';
 import { getEffectiveSkillCooldown, getEffectiveSkillMpCost } from '../../../shared/alchemy';
-import { getCharacterRank, getNextRank, RANK_META, toRankTier } from '../../../shared/ranks';
+import { getCharacterRank, getNextRank, RANK_META, RANK_ORDER, toRankTier } from '../../../shared/ranks';
 import { getSkillLearnRequirement, SKILL_MAP, SKILLS } from '../../../shared/skills';
 import { RACES } from '../../../shared/races';
 import {
@@ -19,6 +19,8 @@ import { getNpcSellPrice, getStrictCraftFee } from '../../../shared/economyConfi
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
+import { HeroSprite } from './BattleSprites';
+import { ItemCategoryIcon } from './ItemCategoryIcon';
 import { sysTipHandlers } from './SystemTooltip';
 import {
   buildItemTooltip,
@@ -43,7 +45,8 @@ const SLOT_LABELS: Record<EquipSlot, { label: string; icon: string }> = {
   accessory: { label: 'Pháp Bảo', icon: '💍' },
 };
 
-type BagFilter = 'all' | 'equipment' | 'chest' | 'consumable' | 'other';
+type BagFilter = 'all' | 'equipment' | 'consumable' | 'material' | 'fish' | 'farm' | 'tools_bait' | 'chest_other';
+type BagSort = 'rank' | 'price' | 'qty' | 'name';
 
 export const InventoryPanel: React.FC = () => {
   const char = useGameStore((s) => s.character);
@@ -63,6 +66,9 @@ export const InventoryPanel: React.FC = () => {
     setTab(inventoryDefaultTab);
   }, [inventoryDefaultTab]);
   const [filter, setFilter] = useState<BagFilter>('all');
+  const [rankFilter, setRankFilter] = useState<'all' | RankTier>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<BagSort>('rank');
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [assignSkillId, setAssignSkillId] = useState<string | null>(null);
 
@@ -71,18 +77,37 @@ export const InventoryPanel: React.FC = () => {
   const charRank = getCharacterRank(derived.powerScore, char.level);
   const stoneCount = store.countTemplateInInventory('mat_ngo_dao');
   const unspent = char.unspentStatPoints ?? 0;
+  const activePetsCount = char.pets.filter((p) => p.active).length;
   const readySkillCount = char.unlockedSkills.filter((sid) => {
     const p = char.skillMastery?.[sid];
     return p && p.rank !== 'SSS' && p.mastery >= p.maxMastery;
   }).length;
 
-  const filteredItems = char.inventory.filter((it) => {
-    if (filter === 'all') return true;
-    if (filter === 'equipment') return it.category === 'equipment';
-    if (filter === 'chest') return it.category === 'chest';
-    if (filter === 'consumable') return it.category === 'consumable' || it.category === 'dish' || it.category === 'pill';
-    return !['equipment', 'chest', 'consumable', 'dish', 'pill'].includes(it.category);
-  });
+  const qNorm = searchQuery.trim().toLowerCase();
+  const filteredItems = char.inventory
+    .filter((it) => {
+      if (filter === 'equipment' && it.category !== 'equipment') return false;
+      if (filter === 'consumable' && !['consumable', 'dish', 'pill'].includes(it.category)) return false;
+      if (filter === 'material' && !['material', 'artifact'].includes(it.category)) return false;
+      if (filter === 'fish' && it.category !== 'fish') return false;
+      if (filter === 'farm' && !['seed', 'crop'].includes(it.category)) return false;
+      if (filter === 'tools_bait' && !['tool', 'bait', 'lure'].includes(it.category)) return false;
+      if (filter === 'chest_other' && !['chest', 'map', 'pass', 'book', 'misc', 'quest'].includes(it.category)) return false;
+      if (rankFilter !== 'all' && toRankTier(it.rank ?? it.rarity) !== rankFilter) return false;
+      if (qNorm && !it.name.toLowerCase().includes(qNorm) && !it.description.toLowerCase().includes(qNorm)) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'rank') {
+        const ra = RANK_ORDER.indexOf(toRankTier(a.rank ?? a.rarity));
+        const rb = RANK_ORDER.indexOf(toRankTier(b.rank ?? b.rarity));
+        if (rb !== ra) return rb - ra;
+        return (b.basePrice ?? 0) - (a.basePrice ?? 0);
+      }
+      if (sortBy === 'price') return (b.basePrice ?? 0) - (a.basePrice ?? 0);
+      if (sortBy === 'qty') return (b.quantity ?? 1) - (a.quantity ?? 1);
+      return a.name.localeCompare(b.name, 'vi');
+    });
 
   const selectedItem =
     char.inventory.find((i) => i.uid === selectedUid) ??
@@ -232,39 +257,96 @@ export const InventoryPanel: React.FC = () => {
               </div>
             </div>
 
-            {/* 6-Slot Square Equipment Paperdoll */}
-            <div className="grid grid-cols-3 gap-2">
-              {(Object.keys(SLOT_LABELS) as EquipSlot[]).map((slot) => {
-                const eq = char.equipment[slot];
-                const rank = eq ? toRankTier(eq.rank ?? eq.rarity) : null;
-                return (
-                  <button
-                    key={slot}
-                    onClick={() => eq && store.unequipSlot(slot)}
-                    {...sysTipHandlers(eq ? buildItemTooltip(eq) : null, `eq_${slot}`)}
-                    className="relative flex flex-col items-center justify-center rounded-xl border bg-slate-950 p-2 text-center transition hover:border-amber-400/60 cursor-pointer min-h-[66px]"
-                    style={{
-                      borderColor: rank ? RANK_META[rank].border : '#1e293b',
-                      background: rank ? RANK_META[rank].bg : undefined,
-                    }}
-                  >
-                    {rank && (
-                      <span className="absolute left-1 top-1">
-                        <RankBadge rank={rank} />
-                      </span>
-                    )}
-                    {eq?.enhanceLevel ? (
-                      <span className="absolute right-1 top-1 text-[10px] font-black text-amber-300">
-                        +{eq.enhanceLevel}
-                      </span>
-                    ) : null}
-                    <span className="text-lg">{eq ? eq.icon : SLOT_LABELS[slot].icon}</span>
-                    <span className="mt-0.5 text-[10px] font-bold text-slate-200 truncate w-full">
-                      {eq ? eq.name.split(' ').slice(-2).join(' ') : SLOT_LABELS[slot].label}
-                    </span>
-                  </button>
-                );
-              })}
+            {/* Authentic Character Paperdoll Stage (Left 3 slots | Live HeroSprite | Right 3 slots) */}
+            <div className="rounded-[12px] border border-[rgba(212,168,83,0.22)] bg-[#111114] p-2.5">
+              <div className="grid grid-cols-[84px_minmax(0,1fr)_84px] gap-2 items-stretch">
+                {/* Left equipment column */}
+                <div className="flex flex-col gap-1.5">
+                  {(['weapon', 'armor', 'boots'] as EquipSlot[]).map((slot) => {
+                    const eq = char.equipment[slot];
+                    const rank = eq ? toRankTier(eq.rank ?? eq.rarity) : null;
+                    return (
+                      <button
+                        key={slot}
+                        onClick={() => eq && store.unequipSlot(slot)}
+                        {...sysTipHandlers(eq ? buildItemTooltip(eq) : null, `eq_${slot}`)}
+                        className="relative flex flex-1 flex-col items-center justify-center rounded-[9px] border bg-[#16161a] p-1.5 text-center transition hover:border-[#d4a853]/65 cursor-pointer min-h-[58px]"
+                        style={{
+                          borderColor: rank ? RANK_META[rank].border : 'rgba(244,242,238,0.08)',
+                          background: rank ? RANK_META[rank].bg : undefined,
+                        }}
+                      >
+                        {rank && (
+                          <span className="absolute left-0.5 top-0.5">
+                            <RankBadge rank={rank} size="sm" />
+                          </span>
+                        )}
+                        {eq?.enhanceLevel ? (
+                          <span className="absolute right-1 top-0.5 text-[9px] font-bold text-[#f0cb78]">
+                            +{eq.enhanceLevel}
+                          </span>
+                        ) : null}
+                        <ItemCategoryIcon category={eq ? eq.category : slot === 'weapon' ? 'equipment' : 'material'} className="h-4 w-4" />
+                        <span className="mt-0.5 text-[9px] font-medium text-[#e0dbd2] truncate w-full">
+                          {eq ? eq.name.split(' ').slice(-2).join(' ') : SLOT_LABELS[slot].label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Center Live Character Portrait */}
+                <div className="flex flex-col items-center justify-between rounded-[10px] border border-[rgba(244,242,238,0.07)] bg-[radial-gradient(circle_at_50%_40%,rgba(212,168,83,0.12),rgba(12,12,15,0.95))] p-2">
+                  <svg viewBox="-65 -118 130 148" className="h-[138px] w-full max-w-[140px]" aria-label={`Nhân vật ${char.name}`}>
+                    <ellipse cx="0" cy="18" rx="34" ry="8" fill="#000" opacity="0.45" />
+                    <HeroSprite avatar={char.avatar} activePetsCount={activePetsCount} stance="idle" />
+                  </svg>
+                  <div className="w-full text-center space-y-0.5">
+                    <div className="flex items-center justify-center gap-1 text-[11px] font-semibold text-[#f4f2ee]">
+                      <span className="truncate">{char.name}</span>
+                      <RankBadge rank={charRank} size="sm" />
+                    </div>
+                    <div className="font-mono-num text-[9.5px] text-[#9c968c]">
+                      Lv.{char.level} · LC <b className="text-[#d4a853]">{derived.powerScore.toLocaleString()}</b>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right equipment column */}
+                <div className="flex flex-col gap-1.5">
+                  {(['offhand', 'helm', 'accessory'] as EquipSlot[]).map((slot) => {
+                    const eq = char.equipment[slot];
+                    const rank = eq ? toRankTier(eq.rank ?? eq.rarity) : null;
+                    return (
+                      <button
+                        key={slot}
+                        onClick={() => eq && store.unequipSlot(slot)}
+                        {...sysTipHandlers(eq ? buildItemTooltip(eq) : null, `eq_${slot}`)}
+                        className="relative flex flex-1 flex-col items-center justify-center rounded-[9px] border bg-[#16161a] p-1.5 text-center transition hover:border-[#d4a853]/65 cursor-pointer min-h-[58px]"
+                        style={{
+                          borderColor: rank ? RANK_META[rank].border : 'rgba(244,242,238,0.08)',
+                          background: rank ? RANK_META[rank].bg : undefined,
+                        }}
+                      >
+                        {rank && (
+                          <span className="absolute left-0.5 top-0.5">
+                            <RankBadge rank={rank} size="sm" />
+                          </span>
+                        )}
+                        {eq?.enhanceLevel ? (
+                          <span className="absolute right-1 top-0.5 text-[9px] font-bold text-[#f0cb78]">
+                            +{eq.enhanceLevel}
+                          </span>
+                        ) : null}
+                        <ItemCategoryIcon category={eq ? eq.category : slot === 'accessory' ? 'artifact' : 'equipment'} className="h-4 w-4" />
+                        <span className="mt-0.5 text-[9px] font-medium text-[#e0dbd2] truncate w-full">
+                          {eq ? eq.name.split(' ').slice(-2).join(' ') : SLOT_LABELS[slot].label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Free Stat Point Upgrade Panel */}
@@ -367,21 +449,53 @@ export const InventoryPanel: React.FC = () => {
           {/* RIGHT PANE: ICON-GRID INVENTORY + COMPACT INSPECTOR */}
           <div className="lg:col-span-7 flex flex-col justify-between space-y-3">
             <div className="space-y-2.5">
-              {/* Filter Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Complete Filter, Search & Sort Bar */}
+              <div className="space-y-1.5 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="relative flex-1 min-w-[140px]">
+                    <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7c776e]" />
+                    <input
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Tìm vật phẩm..."
+                      className="w-full rounded-[7px] border border-[rgba(244,242,238,0.1)] bg-[#19191d] py-1 pl-7 pr-2 text-[11px] text-[#f4f2ee] placeholder-[#6f6a62] outline-none focus:border-[#d4a853]/60"
+                    />
+                  </div>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as BagSort)}
+                    aria-label="Sắp xếp"
+                    className="rounded-[7px] border border-[rgba(244,242,238,0.1)] bg-[#19191d] px-2 py-1 text-[11px] text-[#e0dbd2] outline-none cursor-pointer"
+                  >
+                    <option value="rank">Xếp: Phẩm cấp</option>
+                    <option value="price">Xếp: Giá trị</option>
+                    <option value="qty">Xếp: Số lượng</option>
+                    <option value="name">Xếp: Tên A-Z</option>
+                  </select>
+                  <button
+                    onClick={store.sellJunkItems}
+                    className="inline-flex items-center gap-1 rounded-[7px] border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" /> Bán rác
+                  </button>
+                </div>
+
                 <div className="flex flex-wrap gap-1">
-                  {[
+                  {([
                     { id: 'all', label: `Tất cả (${char.inventory.length})` },
                     { id: 'equipment', label: 'Trang bị' },
-                    { id: 'chest', label: '🧰 Rương' },
-                    { id: 'consumable', label: '🧪 Dược/Đan' },
-                    { id: 'other', label: '🗺️ Khác/Bản Đồ' },
-                  ].map((f) => (
+                    { id: 'consumable', label: 'Dược/Đan' },
+                    { id: 'material', label: 'Nguyên liệu' },
+                    { id: 'fish', label: 'Cá' },
+                    { id: 'farm', label: 'Hạt/Nông' },
+                    { id: 'tools_bait', label: 'Mồi/Cụ' },
+                    { id: 'chest_other', label: 'Rương/Khác' },
+                  ] as const).map((f) => (
                     <button
                       key={f.id}
-                      onClick={() => setFilter(f.id as BagFilter)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                        filter === f.id ? 'bg-cyan-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+                      onClick={() => setFilter(f.id)}
+                      className={`rounded-[6px] px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
+                        filter === f.id ? 'bg-[#d4a853] text-[#12100e]' : 'bg-[#1c1c21] text-[#b5b0a6] hover:text-[#f4f2ee]'
                       }`}
                     >
                       {f.label}
@@ -389,16 +503,35 @@ export const InventoryPanel: React.FC = () => {
                   ))}
                 </div>
 
-                <button
-                  onClick={store.sellJunkItems}
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                >
-                  <Trash2 className="h-3 w-3" /> Bán Rác F/D
-                </button>
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] text-[#7c776e] mr-0.5">Hạng:</span>
+                  <button
+                    onClick={() => setRankFilter('all')}
+                    className={`rounded-[5px] px-1.5 py-0.5 text-[10px] font-medium cursor-pointer ${
+                      rankFilter === 'all' ? 'bg-[#f4f2ee] text-[#0f0f11]' : 'bg-[#19191d] text-[#8d877e]'
+                    }`}
+                  >
+                    Mọi
+                  </button>
+                  {RANK_ORDER.map((rk) => (
+                    <button
+                      key={rk}
+                      onClick={() => setRankFilter(rk)}
+                      className={`rounded-[5px] px-1.5 py-0.5 font-mono-num text-[10px] font-medium cursor-pointer ${
+                        rankFilter === rk ? 'bg-[#d4a853] text-[#12100e]' : 'bg-[#19191d] text-[#8d877e] hover:text-[#f4f2ee]'
+                      }`}
+                    >
+                      {rk}
+                    </button>
+                  ))}
+                  <span className="ml-auto font-mono-num text-[10px] text-[#7c776e]">
+                    {filteredItems.length} món
+                  </span>
+                </div>
               </div>
 
-              {/* Clean 6-Column Square Icon Grid */}
-              <div className="grid grid-cols-5 sm:grid-cols-6 gap-2 max-h-[38vh] overflow-y-auto pr-1">
+              {/* Clean 6-Column Square Grid with crisp Lucide icon + short label */}
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-[34vh] overflow-y-auto pr-1">
                 {filteredItems.map((item) => {
                   const rank = toRankTier(item.rank ?? item.rarity);
                   const meta = RANK_META[rank];
@@ -408,8 +541,8 @@ export const InventoryPanel: React.FC = () => {
                       key={item.uid}
                       onClick={() => setSelectedUid(item.uid)}
                       {...sysTipHandlers(buildItemTooltip(item), `bag_${item.uid}`)}
-                      className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border p-1 transition cursor-pointer ${
-                        isSel ? 'ring-2 ring-amber-300 scale-[1.03]' : 'hover:brightness-110'
+                      className={`relative flex aspect-square flex-col items-center justify-center rounded-[10px] border p-1 transition cursor-pointer ${
+                        isSel ? 'ring-2 ring-[#d4a853]' : 'hover:brightness-110'
                       }`}
                       style={{
                         borderColor: meta.border,
@@ -417,16 +550,19 @@ export const InventoryPanel: React.FC = () => {
                       }}
                     >
                       <span className="absolute left-1 top-1">
-                        <RankBadge rank={rank} />
+                        <RankBadge rank={rank} size="sm" />
                       </span>
                       {item.enhanceLevel ? (
-                        <span className="absolute right-1 top-1 text-[10px] font-black text-amber-300">
+                        <span className="absolute right-1 top-0.5 text-[9px] font-bold text-[#f0cb78]">
                           +{item.enhanceLevel}
                         </span>
                       ) : null}
-                      <span className="text-2xl leading-none">{item.icon}</span>
+                      <ItemCategoryIcon category={item.category} className="h-5 w-5" />
+                      <span className="mt-1 w-full truncate px-0.5 text-center text-[9px] font-medium text-[#e8e3da]">
+                        {item.name}
+                      </span>
                       {item.quantity > 1 && (
-                        <span className="absolute bottom-1 right-1.5 rounded bg-slate-950/85 px-1 text-[10px] font-extrabold text-white">
+                        <span className="absolute bottom-0.5 right-1 rounded bg-[#0c0c0f]/85 px-1 font-mono-num text-[9px] font-semibold text-[#f4f2ee]">
                           x{item.quantity}
                         </span>
                       )}
@@ -434,8 +570,8 @@ export const InventoryPanel: React.FC = () => {
                   );
                 })}
                 {filteredItems.length === 0 && (
-                  <div className="col-span-full py-10 text-center text-xs text-slate-500">
-                    Không có vật phẩm nào trong mục này.
+                  <div className="col-span-full py-10 text-center text-xs text-[#7c776e]">
+                    Không tìm thấy vật phẩm khớp bộ lọc.
                   </div>
                 )}
               </div>

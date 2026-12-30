@@ -144,6 +144,7 @@ import { sfx } from '../audio/sfx';
 
 export type ModalId =
   | 'house'
+  | 'city'
   | null
   | 'progress'
   | 'system'
@@ -252,6 +253,7 @@ interface GameStoreState {
   caravan: CaravanMissionState | null;
   relicCarrierUntil: number;
   legacyBonusPct: number;
+  coopPartner: { id: string; name: string; zone: ZoneId } | null;
   fishingLocation: WaterProximityInfo;
   showHotkeysModal: boolean;
   inventoryDefaultTab: 'char_bag' | 'skills' | 'skill_tree' | 'titles_professions';
@@ -521,6 +523,8 @@ interface GameStoreState {
   runAutoFarmStep: () => string | null;
   runAutoCraftStep: () => string | null;
   runAutoTradeStep: () => string | null;
+  setCoopPartner: (partner: { id: string; name: string; zone: ZoneId } | null) => void;
+  restAtCitadelInn: (fee: number) => boolean;
 }
 
 let saveTimer: number | null = null;
@@ -568,6 +572,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   caravan: null,
   relicCarrierUntil: 0,
   legacyBonusPct: 0,
+  coopPartner: null,
   fishingLocation: OPEN_FISHING_LOCATION,
   currencyLedger: [],
   showHotkeysModal: false,
@@ -4898,6 +4903,25 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const mult = isHot ? (bm?.hotMultiplier ?? 1.35) : 1.0;
     const res = get().sellToBlackMarket(sellable.uid, sellable.quantity, mult, 0);
     return res ? `Bán ${sellable.name} (+${res.goldEarned} LT)` : null;
+  },
+
+  setCoopPartner: (partner) => set({ coopPartner: partner }),
+
+  restAtCitadelInn: (fee) => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || !derived) return false;
+    if (fee > 0 && !get().spendGold(fee, 'Nghỉ ngơi Quán Trọ Thành Trì')) return false;
+    get().updateCharacter((c) => ({
+      ...c,
+      hp: derived.maxHp,
+      mp: derived.maxMp,
+      stamina: derived.maxStamina,
+    }));
+    sfx.playSystemDing();
+    get().completeTutorialStep('tut_treat_or_rest');
+    get().pushToast('Nghỉ ngơi thành công', `Đã hồi đầy 100% HP/MP/TL tại Quán Trọ (-${fee} LT).`, 'system');
+    return true;
   },
 }));
 

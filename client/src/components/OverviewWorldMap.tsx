@@ -12,6 +12,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { getTeleportFee } from '../../../shared/economyConfig';
+import { getCitadelForZone } from '../../../shared/citadels';
 import { checkZoneAccess } from '../../../shared/races';
 import { getMapItemIdForZone, getRealmForZone, REALM_ORDER, REALMS } from '../../../shared/realms';
 import type { RealmId, ZoneId } from '../../../shared/types';
@@ -146,6 +147,7 @@ function threatDotColor(threat = 1): string {
 
 export const OverviewWorldMap: React.FC = () => {
   const char = useGameStore((s) => s.character);
+  const onlinePlayers = useGameStore((s) => s.onlinePlayers);
   const store = useGameStore();
   const currentZone: ZoneId = char?.currentZone ?? 'open_world';
   const [selectedZone, setSelectedZone] = useState<ZoneId>(currentZone === 'hub' ? 'open_world' : currentZone);
@@ -210,7 +212,7 @@ export const OverviewWorldMap: React.FC = () => {
     return out;
   }, []);
 
-  const clampZoom = (val: number) => Math.max(0.65, Math.min(2.2, Number(val.toFixed(2))));
+  const clampZoom = (val: number) => Math.max(0.45, Math.min(3.0, Number(val.toFixed(2))));
 
   const handleResetView = useCallback(() => {
     setZoom(1);
@@ -278,7 +280,9 @@ export const OverviewWorldMap: React.FC = () => {
 
   const isAdminBypass = Boolean(store.adminBypassGates && store.authUser?.role === 'admin');
   const selMeta = ZONES[selectedZone];
+  const selCitadel = getCitadelForZone(selectedZone);
   const selRealm = REALMS[getRealmForZone(selectedZone)];
+  const selOnlineCount = onlinePlayers.filter((p) => p.zone === selectedZone).length;
   const selAccess = checkZoneAccess(char, selectedZone, isAdminBypass);
   const isHere = currentZone === selectedZone;
   const hasMap = !selMeta?.isOpenWorld || Boolean(char.unlockedMaps?.includes(selectedZone));
@@ -612,16 +616,25 @@ export const OverviewWorldMap: React.FC = () => {
         <span className="inline-flex items-center gap-1.5"><Lock className="h-3 w-3 stroke-[1.5]" /> Cần điều kiện</span>
       </div>
 
-      {/* Selected Zone Action Bar */}
+      {/* Selected Zone & Citadel Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.1)] bg-[#121214] px-3.5 py-2 text-xs shrink-0">
         <div className="space-y-0.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2 font-medium text-[#f4f2ee]">
             <MapPin className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
             <span>{selMeta.name}</span>
+            <span className="rounded bg-[#201d17] border border-[#d4a853]/35 px-1.5 py-0.5 text-[10px] text-[#d4a853]">
+              {selCitadel.shortName}
+            </span>
             <span className="text-[#7c776e]">· {selRealm.name} · Lv.{selMeta.minLevel}+</span>
             {selMeta.baseThreat && (
               <span className="font-mono-num text-[#d4a853]">· x{selMeta.baseThreat.toFixed(2)}</span>
             )}
+            {selOnlineCount > 0 && (
+              <span className="font-mono-num text-[10px] text-[#3ea875]">· {selOnlineCount} online</span>
+            )}
+          </div>
+          <div className="text-[10px] text-[#9c968c] truncate">
+            Quái riêng: {selCitadel.exclusiveMonsters.map((m) => m.name).join(' · ')} · Boss: <span className="text-[#fca5a5]">{selCitadel.citadelBoss.name}</span>
           </div>
           {!selAccess.allowed && (
             <div className="text-[11px] text-[#dc4c4c]">{selAccess.reason}</div>
@@ -629,6 +642,14 @@ export const OverviewWorldMap: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isHere && (
+            <button
+              onClick={() => store.setActiveModal('city')}
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#d4a853]/50 bg-[#201d17] px-3 py-2 text-xs font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c]"
+            >
+              <span>Vào Thành trì</span>
+            </button>
+          )}
           {!hasMap && (
             <button
               onClick={() => store.buyWorldMap(getMapItemIdForZone(selectedZone))}

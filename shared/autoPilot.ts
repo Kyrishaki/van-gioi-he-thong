@@ -1,5 +1,5 @@
 import type { CharacterState, DerivedStats } from './types';
-import { computePlayerAttackPreview, type NumericEnemy, type PlayerCommandKind } from './numericCombat';
+import { computePlayerAttackPreview, getPlayerInjuryPenalties, type NumericEnemy, type PlayerCommandKind } from './numericCombat';
 import { SKILL_MAP } from './skills';
 
 export type AutoPilotSpeed = 1 | 2 | 3;
@@ -109,28 +109,8 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
   const alive = enemies.filter((e) => e.hp > 0);
 
   if (alive.length === 0) {
-    if (hpPct < config.restBelowHpPct || mpPct < 30 || stamPct < 20) {
-      return { kind: 'rest', reason: 'Hồi đầy HP/MP/TL' };
-    }
-    if (config.autoFarm && hasFarmWork) {
-      return { kind: 'auto_farm', reason: 'Tự chăm sóc Linh điền' };
-    }
-    if (config.autoTrade && hasTradeItems) {
-      return { kind: 'auto_trade', reason: 'Tự bán hàng tại Chợ Đen' };
-    }
-    if (config.autoCraft && canAutoCraft) {
-      return { kind: 'auto_craft', reason: 'Tự luyện đan hồi huyết' };
-    }
-    if (config.autoFish && canAutoFish) {
-      return { kind: 'auto_fish', reason: 'Tự động câu cá' };
-    }
-    if (config.autoCombat) {
-      if (config.challengeBoss && !inDungeon && !inPvp) {
-        return { kind: 'boss', reason: 'Khiêu chiến Boss vùng' };
-      }
-      return { kind: 'explore', reason: 'Dò tìm (1d100)' };
-    }
-    return { kind: 'idle', reason: 'Đang chờ tác vụ' };
+    // STRICT ANTI-AFK: Auto-Pilot NEVER explores, fights bosses, fishes, farms, crafts, or trades automatically!
+    return { kind: 'idle', reason: 'Xong trận — tự bấm Dò tìm thủ công' };
   }
 
   const capturable =
@@ -223,4 +203,81 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
   }
 
   return { kind: 'command', command: 'basic_attack', targetUid: target.uid, reason: `Đánh ${target.name}` };
+}
+
+export function estimateAutoCombatWinChance(params: {
+  char: CharacterState;
+  derived: DerivedStats;
+  enemies: NumericEnemy[];
+  config: AutoPilotConfig;
+  hpPotCount: number;
+}): {
+  winChancePct: number;
+  verdict: 'An toàn' | 'Cân sức' | 'Nguy hiểm' | 'Rất dễ chết';
+  color: string;
+  hint: string;
+} {
+  const alive = params.enemies.filter((e) => e.hp > 0);
+  if (alive.length === 0) {
+    return { winChancePct: 100, verdict: 'An toàn', color: '#3ea875', hint: 'Chưa có quái' };
+  }
+
+  const inj = getPlayerInjuryPenalties(params.char);
+  const effHp = Math.max(1, params.char.hp + Math.min(3, params.hpPotCount) * Math.round(params.derived.maxHp * 0.28));
+  const effDef = Math.max(0, params.derived.defense * 0.55);
+  const dodgeMult = Math.max(0.25, 1 - Math.max(0.03, params.derived.dodgeRate - inj.dodgePenaltyPct / 100));
+
+  let enemyDps = inj.turnBleedDmg;
+  let totalEnemyHp = 0;
+  for (const e of alive) {
+    totalEnemyHp += e.hp;
+    const raw = e.atk * Math.max(0.85, e.intentMult || 1);
+    enemyDps += Math.max(2, (raw - effDef) * dodgeMult);
+  }
+
+  const playerBaseAtk = Math.max(params.derived.physAtk, params.derived.magAtk) * inj.atkMult;
+  const skillBoost = params.config.useSkills && params.char.mp >= 20 ? 1.28 : 1.0;
+  // Auto-Pilot has a slight tactical penalty (-12%) so manual play is rewarded
+  const hitRate = Math.max(0.35, Math.min(0.95, 0.78 - inj.hitPenaltyPct / 100));
+  const critFactor = 1 + params.derived.critRate * Math.max(0.4, (params.derived.critMult || 1.6) - 1);
+  const avgDef = alive.reduce((s, e) => s + e.def, 0) / alive.length;
+  const playerDps = Math.max(6, (playerBaseAtk * skillBoost - avgDef * 0.38) * hitRate * critFactor * 0.88);
+
+  const turnsToKill = totalEnemyHp / playerDps;
+  const turnsToDie = effHp / Math.max(1, enemyDps);
+  const ratio = turnsToDie / Math.max(0.35, turnsToKill);
+
+  const rawPct = Math.round(100 / (1 + Math.exp(-(ratio - 1.05) * 2.2)));
+  const winChancePct = Math.max(5, Math.min(96, rawPct));
+
+  if (winChancePct >= 75) {
+    return {
+      winChancePct,
+      verdict: 'An toàn',
+      color: '#3ea875',
+      hint: 'Có thể bật Auto hỗ trợ trận này',
+    };
+  }
+  if (winChancePct >= 52) {
+    return {
+      winChancePct,
+      verdict: 'Cân sức',
+      color: '#d4a853',
+      hint: 'Theo dõi HP/MP hoặc đánh tay để tối ưu',
+    };
+  }
+  if (winChancePct >= 30) {
+    return {
+      winChancePct,
+      verdict: 'Nguy hiểm',
+      color: '#f97316',
+      hint: 'Nên đánh tay, bấm Thủ [D] và dùng đan',
+    };
+  }
+  return {
+    winChancePct,
+    verdict: 'Rất dễ chết',
+    color: '#dc4c4c',
+    hint: 'Không nên bật Auto — rút lui hoặc về Thành Trì',
+  };
 }

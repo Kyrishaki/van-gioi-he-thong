@@ -1,17 +1,12 @@
-import { HouseInterior } from './components/HouseInterior';
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { SHIFT_TAP_THRESHOLD_MS } from '../../shared/controls';
-import type { ManualActionState, RankTier } from '../../shared/types';
 import { api, getStoredAuthToken, setStoredAuthToken } from './api/http';
 import { wsClient } from './api/wsClient';
 import { useGameStore } from './store/useGameStore';
-import { GameEngine } from './engine/GameEngine';
-import type { AppraisedTargetInfo } from './engine/Renderer';
 import { AuthScreen } from './components/AuthScreen';
 import { CharacterSelect } from './components/CharacterSelect';
 import { CreationScreen } from './components/CreationScreen';
-import { GameHUD } from './components/GameHUD';
-import { MobileControls } from './components/MobileControls';
+import { NumericDashboard } from './components/NumericDashboard';
 import { WorldChat } from './components/WorldChat';
 import { PermadeathOverlay } from './components/PermadeathOverlay';
 import { OfflineSleepModal } from './components/OfflineSleepModal';
@@ -46,60 +41,6 @@ export const App: React.FC = () => {
   const character = useGameStore((s) => s.character);
   const activeModal = useGameStore((s) => s.activeModal);
   const [creating, setCreating] = useState(false);
-
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const engineRef = useRef<GameEngine | null>(null);
-  const [renderMode, setRenderMode] = useState<'3d' | '2d'>('3d');
-  const [graphicsQuality, setGraphicsQuality] = useState<'high' | 'medium'>(() => {
-    if (typeof window === 'undefined') return 'high';
-    return window.matchMedia?.('(pointer: coarse)').matches ? 'medium' : 'high';
-  });
-  const [mobileControls, setMobileControls] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return Boolean(window.matchMedia?.('(pointer: coarse)').matches) || window.innerWidth < 900;
-  });
-
-  const [hudCds, setHudCds] = useState<{
-    skillCds: [number, number, number, number];
-    systemCd: number;
-    dashCd: number;
-    captureCd: number;
-    appraisalCd: number;
-    aimingSlot: 0 | 1 | 2 | 3 | 'system' | null;
-    aimingLabel: string | null;
-    nearbyPrompt?: string | null;
-    manualAction?: ManualActionState | null;
-    appraisedTarget: AppraisedTargetInfo | null;
-    playerPos?: { x: number; y: number } | null;
-    worldInfo?: {
-      inSafeZone: boolean;
-      distanceMeters: number;
-      dangerRank: RankTier;
-      dangerLabel: string;
-      dangerColor: string;
-      suggestedLevel: number;
-      playerX: number;
-      playerY: number;
-      starterX: number;
-      starterY: number;
-      realmName: string;
-      terrainLabel: string | null;
-      settlementName: string | null;
-      onRoad: boolean;
-    } | null;
-  }>({
-    skillCds: [0, 0, 0, 0],
-    systemCd: 0,
-    dashCd: 0,
-    captureCd: 0,
-    appraisalCd: 0,
-    aimingSlot: null,
-    aimingLabel: null,
-    appraisedTarget: null,
-    playerPos: null,
-    worldInfo: null,
-  });
 
   // Restore auth session on mount
   useEffect(() => {
@@ -311,21 +252,6 @@ export const App: React.FC = () => {
       .catch(() => {});
   }, [character?.id]);
 
-  // Mount Canvas GameEngine when a character enters the world
-  useEffect(() => {
-    if (!character || !canvasRef.current) return;
-    const engine = new GameEngine(canvasRef.current, overlayCanvasRef.current);
-    engine.onHudTick = (cds) => setHudCds(cds);
-    engine.start();
-    engineRef.current = engine;
-    setRenderMode(engine.getRenderMode());
-
-    return () => {
-      engine.destroy();
-      engineRef.current = null;
-    };
-  }, [character?.id]);
-
   // Clear floating hover tooltip when modal or character switches
   useEffect(() => {
     hideSystemTooltip();
@@ -334,7 +260,7 @@ export const App: React.FC = () => {
   if (!authChecked) {
     return (
       <>
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#090d16] text-xs font-bold text-cyan-300">
+        <div className="min-h-screen w-full flex items-center justify-center bg-[#12100e] text-xs font-bold text-[#d4a853]">
           Đang kết nối Thiên Đạo Hệ Thống...
         </div>
         <SystemTooltipOverlay />
@@ -364,71 +290,13 @@ export const App: React.FC = () => {
     );
   }
 
-  const handleToggleRenderMode = () => {
-    const next: '3d' | '2d' = renderMode === '3d' ? '2d' : '3d';
-    engineRef.current?.setRenderMode(next);
-    if (engineRef.current) {
-      setRenderMode(engineRef.current.getRenderMode());
-    } else {
-      setRenderMode(next);
-    }
-  };
-
-  const handleToggleGraphicsQuality = () => {
-    const next: 'high' | 'medium' = graphicsQuality === 'high' ? 'medium' : 'high';
-    engineRef.current?.setGraphicsQuality(next);
-    if (engineRef.current) {
-      setGraphicsQuality(engineRef.current.getGraphicsQuality());
-    } else {
-      setGraphicsQuality(next);
-    }
-  };
-
   return (
-    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#12110f] touch-none-game">
-      <canvas ref={canvasRef} className="block h-full w-full cursor-crosshair touch-none-game" />
-      <canvas ref={overlayCanvasRef} className="pointer-events-none absolute inset-0 h-full w-full" />
+    <div className="relative min-h-screen w-full bg-[#12100e]">
+      <NumericDashboard />
 
-      <GameHUD
-        hudCds={hudCds}
-        renderMode={renderMode}
-        onToggleRenderMode={handleToggleRenderMode}
-        graphicsQuality={graphicsQuality}
-        onToggleGraphicsQuality={handleToggleGraphicsQuality}
-        mobileControls={mobileControls}
-        onToggleMobileControls={() => setMobileControls((v) => !v)}
-        onBeginAim={(slot) => engineRef.current?.beginAimSlot(slot)}
-        onReleaseAim={(slot) => engineRef.current?.releaseAimSlot(slot)}
-        onCancelAim={() => engineRef.current?.cancelAim()}
-        onCapture={() => engineRef.current?.triggerCapture()}
-        onAppraise={() => engineRef.current?.triggerAppraisal()}
-        onClearAppraised={() => engineRef.current?.clearAppraisedTarget()}
-        onDash={() => engineRef.current?.triggerDash()}
-        onQuickSurvival={(slot) => engineRef.current?.useQuickSurvivalSlot(slot)}
-        onSleepOvernight={() => engineRef.current?.sleepUntilNextMorning()}
-        onManualAction={(kind) => engineRef.current?.triggerManualSurvivalAction(kind)}
-        onCancelManualAction={() => engineRef.current?.cancelManualAction('Đã hủy thao tác')}
-      />
-
-      {mobileControls && (
-        <MobileControls
-          hudCds={hudCds}
-          onMove={(dx, dy) => engineRef.current?.setTouchMoveVector(dx, dy)}
-          onAttackHeld={(held) => engineRef.current?.setTouchAttackHeld(held)}
-          onCastSkill={(slot) => engineRef.current?.castMobileSkill(slot)}
-          onDash={() => engineRef.current?.triggerDash()}
-          onInteract={() => engineRef.current?.triggerInteract()}
-          onAppraise={() => engineRef.current?.triggerAppraisal()}
-          onCapture={() => engineRef.current?.triggerCapture()}
-          onQuickSurvival={(slot) => engineRef.current?.useQuickSurvivalSlot(slot)}
-          onZoom={(delta) => engineRef.current?.adjustZoomBy(delta)}
-        />
-      )}
-
-      <WorldChat compactMobile={mobileControls} />
+      <WorldChat compactMobile={false} />
 
       <Suspense fallback={null}>
-        {activeModal === 'house' && engineRef.current && <HouseInterior engine={engineRef.current} />}
         {activeModal === 'system' && <SystemPanel />}
         {activeModal === 'inventory' && <InventoryPanel />}
         {activeModal === 'pets' && <PetPanel />}
@@ -437,16 +305,7 @@ export const App: React.FC = () => {
         {activeModal === 'craft' && <CraftPanel />}
         {activeModal === 'market' && <MarketPanel />}
         {activeModal === 'pvp' && <PvpPanel />}
-        {activeModal === 'rift' && (
-          <RiftModal
-            playerPos={
-              hudCds.playerPos ??
-              (hudCds.worldInfo
-                ? { x: hudCds.worldInfo.playerX, y: hudCds.worldInfo.playerY }
-                : null)
-            }
-          />
-        )}
+        {activeModal === 'rift' && <RiftModal />}
         {activeModal === 'guild' && <AdventurerGuildPanel />}
         {activeModal === 'faction' && <FactionCityPanel />}
         {activeModal === 'leaderboard' && <LeaderboardModal />}

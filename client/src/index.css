@@ -24,8 +24,9 @@
     font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
     background-color: var(--bg-deep);
     color: var(--text-primary);
-    overflow: hidden;
-    overscroll-behavior: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;

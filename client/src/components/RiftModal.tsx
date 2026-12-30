@@ -1,15 +1,15 @@
-import { WorldAtlas } from './WorldAtlas';
 import React, { useMemo, useState } from 'react';
 import { DUNGEONS } from '../../../shared/dungeons';
 import { getDungeonEntryFee, getTeleportFee, scaleStrictGoldReward } from '../../../shared/economyConfig';
+import { MONSTERS } from '../../../shared/monsters';
+import { TOWN_STATIONS, WILD_DEPTH_TIERS } from '../../../shared/numericCombat';
 import { RANK_META } from '../../../shared/ranks';
 import { getMapItemIdForZone, getRealmForZone, REALM_ORDER, REALMS } from '../../../shared/realms';
 import { checkZoneAccess, RACES, ZONE_ENTRY_GATES } from '../../../shared/races';
 import { canAccessWorldService } from '../../../shared/worldInteraction';
 import { isTutorialFinished, TUTORIAL_QUESTS } from '../../../shared/progression';
-import { HUB_STATIONS, OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
+import { OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
 import type { RealmId } from '../../../shared/types';
-import { generateZoneLayout } from '../engine/ProceduralMap';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
@@ -17,11 +17,7 @@ import { RankBadge } from './RankBadge';
 type RiftTab = 'tactical' | 'world' | 'dungeon' | 'rift';
 type RealmFilter = 'all' | RealmId;
 
-interface Props {
-  playerPos?: { x: number; y: number } | null;
-}
-
-export const RiftModal: React.FC<Props> = ({ playerPos }) => {
+export const RiftModal: React.FC = () => {
   const char = useGameStore((s) => s.character);
   const store = useGameStore();
   const showFull = useShowFullDetails();
@@ -29,10 +25,16 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
   const [realmFilter, setRealmFilter] = useState<RealmFilter>('all');
 
   const currentZone = char?.currentZone ?? 'open_world';
-  const tacticalLayout = useMemo(
-    () => generateZoneLayout(currentZone, char?.riftFloor ?? 1, store.worldSeed),
-    [currentZone, char?.riftFloor, store.worldSeed]
-  );
+  const zoneMeta = ZONES[currentZone];
+  const currentRealm = REALMS[getRealmForZone(currentZone)];
+  const zoneMonsters = useMemo(() => {
+    const key =
+      currentZone === 'hub' || currentZone === 'pvp_arena' || currentZone === 'dungeon'
+        ? 'forest'
+        : currentZone;
+    const matched = MONSTERS.filter((m) => m.zone === key);
+    return matched.length > 0 ? matched : MONSTERS.filter((m) => m.zone === 'forest');
+  }, [currentZone]);
 
   if (!char) return null;
 
@@ -42,14 +44,13 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
   });
 
   const hasCurrentZoneMap =
-    !ZONES[currentZone]?.isOpenWorld || Boolean(char.unlockedMaps?.includes(currentZone));
+    !zoneMeta?.isOpenWorld || Boolean(char.unlockedMaps?.includes(currentZone));
   const portalAccess = canAccessWorldService('rift', store.nearbyInteraction, store.adminGodMode);
-  const svgScale = Math.max(0.28, tacticalLayout.width / 10000);
 
   return (
     <ModalShell
-      title="Bản Đồ Vạn Giới, Giới Vực & Phó Bản"
-      subtitle="Luôn mở được bản đồ [B] ở mọi nơi • Truyền tống cần đứng cạnh Cổng Dịch Chuyển [F] và trả phí Linh Thạch"
+      title="Số Hóa Vùng Đất, 7 Giới Vực & Phó Bản"
+      subtitle="Luôn tra cứu số liệu vùng [B] • Dịch chuyển cần chọn trạm Cổng Truyền Tống tại Thành Trì và trả phí Linh Thạch"
       accent="#d4a853"
     >
       {!isTutorialFinished(char.tutorial) && !store.adminGodMode && (
@@ -131,7 +132,6 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
       {/* TAB 1: OPEN WORLD MAPS BY 7 REALMS */}
       {tab === 'world' && (
         <div>
-          {realmFilter === 'all' && <WorldAtlas current={currentZone} />}
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -278,212 +278,119 @@ export const RiftModal: React.FC<Props> = ({ playerPos }) => {
         </div>
       )}
 
-      {/* TAB 1B: TACTICAL MAP SVG PREVIEW FOR CURRENT ZONE */}
+      {/* TAB 1B: DIGITIZED ZONE TELEMETRY TABLE */}
       {tab === 'tactical' && (
-        <div className="space-y-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/35 bg-slate-950 p-3">
+        <div className="space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d4a853]/35 bg-[#161412] p-3.5">
             <div>
-              <span className="font-extrabold text-cyan-300">
-                {ZONES[currentZone].icon} {ZONES[currentZone].name}
-              </span>
-              <span className="ml-2 text-slate-400">
-                ({tacticalLayout.width}×{tacticalLayout.height} • {REALMS[tacticalLayout.realm].name})
-              </span>
+              <div className="text-sm font-bold text-[#f5f2eb]">
+                {zoneMeta.icon} {zoneMeta.name}
+                <span className="ml-2 text-xs font-normal text-[#aba294]">
+                  {currentRealm.icon} {currentRealm.name}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-3 font-mono-num text-[11px] text-[#d6cfc3]">
+                <span>Cấp khuyến nghị: <b className="text-[#d4a853]">Lv.{zoneMeta.minLevel}+</b></span>
+                <span>Hệ số nguy hiểm: <b className="text-[#e5484d]">x{(zoneMeta.baseThreat ?? 1).toFixed(2)}</b></span>
+                <span>Hiệu ứng vùng: <b className="text-[#fca5a5]">{currentRealm.hazardLabel}</b></span>
+              </div>
             </div>
             {!hasCurrentZoneMap ? (
               <button
                 onClick={() => store.buyWorldMap(getMapItemIdForZone(currentZone))}
-                className="rounded-xl bg-amber-400 px-3.5 py-1.5 font-extrabold text-slate-950 cursor-pointer"
+                className="rounded-lg bg-[#d4a853] px-3.5 py-1.5 font-bold text-[#12100e] cursor-pointer"
               >
-                🗺️ Mua Bản Đồ Vùng Này (Xóa Sương Mù)
+                Mua Dữ Liệu Bản Đồ (Gỡ Sương Mù)
               </button>
             ) : (
-              <span className="rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-3 py-1 font-bold text-emerald-300">
-                ✓ Bản Đồ Đã Đồng Bộ Toàn Diện
+              <span className="rounded-lg border border-[#4cc38a]/50 bg-[#4cc38a]/15 px-3 py-1 font-bold text-[#86efac]">
+                ✓ Đã giải mã đầy đủ thông số
               </span>
             )}
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl border border-cyan-500/40 bg-slate-950 p-2">
-            <svg viewBox={`0 0 ${tacticalLayout.width} ${tacticalLayout.height}`} className="w-full h-[380px] rounded-xl bg-[#070d19]">
-              {/* Biome patches */}
-              {tacticalLayout.biomePatches?.map((bp, i) => (
-                <circle key={i} cx={bp.x} cy={bp.y} r={bp.radius} fill={bp.color} stroke={bp.strokeColor} strokeOpacity={0.35} strokeWidth={12} />
-              ))}
-
-              {/* Winding Roads */}
-              {tacticalLayout.roads?.map((rd) => (
-                <polyline
-                  key={rd.id}
-                  fill="none"
-                  stroke={rd.color}
-                  strokeWidth={rd.width}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeOpacity={0.78}
-                  points={rd.points.map((p) => `${p.x},${p.y}`).join(' ')}
-                />
-              ))}
-
-              {/* Portals */}
-              {tacticalLayout.worldPortals?.map((wp) => (
-                <g key={wp.id}>
-                  <circle cx={wp.x} cy={wp.y} r={95} fill={wp.color} fillOpacity={0.35} stroke="#ffffff" strokeWidth={18} />
-                  {hasCurrentZoneMap && (
-                    <text x={wp.x} y={wp.y - 130} textAnchor="middle" fill="#e2e8f0" fontSize={190} fontWeight="bold">
-                      {wp.icon} {ZONES[wp.targetZone].name}
-                    </text>
-                  )}
-                </g>
-              ))}
-
-              {/* 5 Settlements (Capital / Towns / Outposts) */}
-              {tacticalLayout.settlements?.map((stl) => {
-                const disc = char.discoveredSettlements?.includes(stl.id) || stl.tier === 'capital';
-                if (!hasCurrentZoneMap && !disc) return null;
-                return (
-                  <g key={stl.id}>
-                    <circle
-                      cx={stl.x}
-                      cy={stl.y}
-                      r={stl.tier === 'capital' ? 240 : stl.tier === 'town' ? 165 : 115}
-                      fill={stl.tier === 'capital' ? '#4ade80' : '#facc15'}
-                      fillOpacity={0.28}
-                      stroke="#ffffff"
-                      strokeWidth={22}
-                    />
-                    <text x={stl.x} y={stl.y - 260} textAnchor="middle" fill="#fde68a" fontSize={210} fontWeight="bold">
-                      {stl.tier === 'capital' ? '🏰' : stl.tier === 'town' ? '🏘️' : '⛺'} {stl.name}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Treasure Marker */}
-              {char.activeTreasureMarker && char.activeTreasureMarker.zone === currentZone && (
-                <text x={char.activeTreasureMarker.x} y={char.activeTreasureMarker.y} textAnchor="middle" fontSize={280}>
-                  ❌
-                </text>
-              )}
-
-              {/* Vạn Giới Thành (Hub) layout stations & avenues */}
-              {currentZone === 'hub' && (
-                <g>
-                  <rect
-                    x={140}
-                    y={140}
-                    width={tacticalLayout.width - 280}
-                    height={tacticalLayout.height - 280}
-                    rx={60}
-                    fill="#141820"
-                    fillOpacity={0.65}
-                    stroke="#d4a853"
-                    strokeOpacity={0.35}
-                    strokeWidth={14}
-                  />
-                  <line
-                    x1={180}
-                    y1={tacticalLayout.height / 2}
-                    x2={tacticalLayout.width - 180}
-                    y2={tacticalLayout.height / 2}
-                    stroke="#3a3329"
-                    strokeWidth={75}
-                    strokeLinecap="round"
-                  />
-                  <line
-                    x1={tacticalLayout.width / 2}
-                    y1={180}
-                    x2={tacticalLayout.width / 2}
-                    y2={tacticalLayout.height - 180}
-                    stroke="#3a3329"
-                    strokeWidth={75}
-                    strokeLinecap="round"
-                  />
-                  {HUB_STATIONS.filter(st => st.id !== 'home').map((st) => (
-                    <g key={`${st.id}-${st.x}-${st.y}`}>
-                      <circle
-                        cx={st.x}
-                        cy={st.y}
-                        r={Math.max(48, Math.round(st.radius * 0.85))}
-                        fill={st.color}
-                        fillOpacity={0.25}
-                        stroke={st.color}
-                        strokeWidth={10}
-                      />
-                      <text x={st.x} y={st.y + 18} textAnchor="middle" fontSize={72}>
-                        {st.icon}
-                      </text>
-                      <text
-                        x={st.x}
-                        y={st.y - Math.max(66, Math.round(st.radius * 0.95))}
-                        textAnchor="middle"
-                        fill="#efe9de"
-                        fontSize={62}
-                        fontWeight="bold"
-                      >
-                        {st.label.replace(/\s*\[[A-Z0-9]+\]\s*$/i, '')}
-                      </text>
-                    </g>
+          <div className="rounded-xl border border-[rgba(239,233,222,0.1)] bg-[#161412] p-3.5">
+            <h3 className="mb-2.5 text-xs font-bold text-[#d4a853]">Bảng Xác Suất Chiều Sâu Dã Ngoại</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left font-mono-num text-[11px]">
+                <thead className="border-b border-[rgba(239,233,222,0.1)] text-[#aba294]">
+                  <tr>
+                    <th className="py-1.5 pr-3">Tầng Độ Sâu</th>
+                    <th className="py-1.5 pr-3">Khoảng Cách</th>
+                    <th className="py-1.5 pr-3">Hạng</th>
+                    <th className="py-1.5 pr-3">Chạm Trán</th>
+                    <th className="py-1.5 pr-3">Tinh Anh</th>
+                    <th className="py-1.5 pr-3">Boss</th>
+                    <th className="py-1.5 pr-3">Sự Kiện</th>
+                    <th className="py-1.5">Thưởng</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[rgba(239,233,222,0.06)] text-[#f5f2eb]">
+                  {WILD_DEPTH_TIERS.map((d) => (
+                    <tr key={d.id}>
+                      <td className="py-2 pr-3 font-sans font-semibold">{d.label}</td>
+                      <td className="py-2 pr-3 text-[#d6cfc3]">{d.meters}m</td>
+                      <td className="py-2 pr-3 text-[#d4a853]">{d.rankRange}</td>
+                      <td className="py-2 pr-3 text-[#fca5a5]">{d.monsterChancePct}%</td>
+                      <td className="py-2 pr-3 text-[#fdba74]">{d.eliteChancePct}%</td>
+                      <td className="py-2 pr-3 text-[#e5484d]">{d.bossChancePct}%</td>
+                      <td className="py-2 pr-3 text-[#7dd3fc]">{d.eventChancePct}%</td>
+                      <td className="py-2 text-[#4cc38a]">x{d.rewardMult.toFixed(2)}</td>
+                    </tr>
                   ))}
-                </g>
-              )}
-
-              {/* Fog overlay if map not bought yet */}
-              {!hasCurrentZoneMap && (
-                <rect x={0} y={0} width={tacticalLayout.width} height={tacticalLayout.height} fill="rgba(2, 6, 23, 0.72)" />
-              )}
-
-              {/* Live Player Marker (always visible even under fog-of-war and in Hub) */}
-              {playerPos && (
-                <g>
-                  <circle
-                    cx={playerPos.x}
-                    cy={playerPos.y}
-                    r={Math.round(220 * svgScale)}
-                    fill="#d4a853"
-                    fillOpacity={0.22}
-                    stroke="#d4a853"
-                    strokeWidth={Math.max(8, Math.round(24 * svgScale))}
-                  />
-                  <circle
-                    cx={playerPos.x}
-                    cy={playerPos.y}
-                    r={Math.round(95 * svgScale)}
-                    fill="#ef4444"
-                    stroke="#ffffff"
-                    strokeWidth={Math.max(8, Math.round(24 * svgScale))}
-                  />
-                  <text
-                    x={playerPos.x}
-                    y={playerPos.y - Math.round(250 * svgScale)}
-                    textAnchor="middle"
-                    fill="#fde68a"
-                    fontSize={Math.max(68, Math.round(220 * svgScale))}
-                    fontWeight="bold"
-                  >
-                    📍 Bạn ({playerPos.x}, {playerPos.y})
-                  </text>
-                </g>
-              )}
-            </svg>
-
-            {!hasCurrentZoneMap && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-6">
-                <div className="text-3xl mb-2">🌫️</div>
-                <div className="text-sm font-bold text-[#d4a853]">Khu vực này đang bị Sương Mù che phủ!</div>
-                <div className="mt-1 text-[11px] text-[#c4bdb2]">
-                  Bạn vẫn thấy tọa độ của mình (📍). Tới NPC Thương Hội [M] → Bản Đồ để mua bản đồ vùng này và lộ diện 5 Thành Trì & Đường Mòn.
-                </div>
-              </div>
-            )}
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#c4bdb2] px-1">
-            <span>📍 Vị trí của bạn</span>
-            <span>🏰 Đại Thành</span>
-            <span>🏘️ Thị Trấn</span>
-            <span>⛺ Tiền Đồn</span>
-            <span>🌀 Cổng Chuyển Vùng</span>
+          <div className="rounded-xl border border-[rgba(239,233,222,0.1)] bg-[#161412] p-3.5">
+            <h3 className="mb-2.5 text-xs font-bold text-[#d4a853]">
+              Danh Sách Quái Vật Trong Vùng ({zoneMonsters.length})
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left font-mono-num text-[11px]">
+                <thead className="border-b border-[rgba(239,233,222,0.1)] text-[#aba294]">
+                  <tr>
+                    <th className="py-1.5 pr-3">Sinh Vật</th>
+                    <th className="py-1.5 pr-3">Loại</th>
+                    <th className="py-1.5 pr-3">HP gốc</th>
+                    <th className="py-1.5 pr-3">ATK / DEF</th>
+                    <th className="py-1.5 pr-3">EXP</th>
+                    <th className="py-1.5">Linh Thạch</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[rgba(239,233,222,0.06)] text-[#f5f2eb]">
+                  {zoneMonsters.map((m) => (
+                    <tr key={m.id}>
+                      <td className="py-1.5 pr-3 font-sans font-medium" style={{ color: hasCurrentZoneMap ? m.color : '#aba294' }}>
+                        {hasCurrentZoneMap ? m.name : 'Sinh vật chưa rõ (Cần Bản Đồ)'}
+                      </td>
+                      <td className="py-1.5 pr-3 text-[#d6cfc3]">
+                        {m.isBoss ? 'Boss' : m.isElite ? 'Tinh Anh' : 'Thường'}
+                      </td>
+                      <td className="py-1.5 pr-3">{hasCurrentZoneMap ? m.maxHp : '???'}</td>
+                      <td className="py-1.5 pr-3">{hasCurrentZoneMap ? `${m.atk} / ${m.def}` : '?? / ??'}</td>
+                      <td className="py-1.5 pr-3 text-[#7dd3fc]">{hasCurrentZoneMap ? m.expReward : '???'}</td>
+                      <td className="py-1.5 text-[#d4a853]">
+                        {hasCurrentZoneMap ? `${m.goldReward[0]}–${m.goldReward[1]}` : '???'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[rgba(239,233,222,0.1)] bg-[#161412] p-3.5">
+            <h3 className="mb-2 text-xs font-bold text-[#d4a853]">Danh Bạ Trạm NPC Thành Trì ({TOWN_STATIONS.length})</h3>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {TOWN_STATIONS.map((st) => (
+                <div key={st.id} className="rounded-lg border border-[rgba(239,233,222,0.08)] bg-[#1d1a17] px-2.5 py-2">
+                  <div className="font-semibold text-[#f5f2eb]">{st.icon} {st.label}</div>
+                  <div className="mt-0.5 text-[11px] text-[#aba294]">{st.shortDesc}</div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

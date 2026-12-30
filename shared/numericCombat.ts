@@ -1,0 +1,1281 @@
+import type {
+  CharacterState,
+  DerivedStats,
+  ItemInstance,
+  MonsterSpecies,
+  PetInstance,
+  RankTier,
+  SkillDef,
+  WorldServiceId,
+  ZoneId,
+} from './types';
+import { MONSTERS, createCapturedPet } from './monsters';
+import { createStaticItem, generateRandomEquipment } from './items';
+import { RANK_META, RANK_ORDER, rankToLegacyRarity } from './ranks';
+import { computeCarryWeight } from './survival';
+import { computeDistanceThreat, ZONES } from './zones';
+import { getEffectiveSkillMpCost } from './alchemy';
+import { SYSTEM_MAP } from './systems';
+
+export interface RngRollRecord {
+  label: string;
+  formula: string;
+  rolled: number;
+  target?: number;
+  success?: boolean;
+  detail?: string;
+}
+
+export type EnemyIntentKind = 'attack' | 'heavy' | 'bleed_claw' | 'poison_spit' | 'guard' | 'charge';
+
+export interface NumericEnemyStatus {
+  kind: 'burn' | 'poison' | 'bleed' | 'stun' | 'slow';
+  turns: number;
+  potency: number;
+}
+
+export interface NumericEnemy {
+  uid: string;
+  speciesId: string;
+  name: string;
+  obscuredName: string;
+  level: number;
+  rank: RankTier;
+  isBoss: boolean;
+  isElite: boolean;
+  isTraining: boolean;
+  isPvp?: boolean;
+  maxHp: number;
+  hp: number;
+  atk: number;
+  def: number;
+  speed: number;
+  captureBaseRate: number;
+  expReward: number;
+  goldRange: [number, number];
+  drops: MonsterSpecies['drops'];
+  appraised: boolean;
+  intent: EnemyIntentKind;
+  intentMult: number;
+  statuses: NumericEnemyStatus[];
+  color: string;
+  description: string;
+}
+
+export interface GroundLootEntry {
+  uid: string;
+  kind: 'item' | 'gold';
+  label: string;
+  item?: ItemInstance;
+  goldAmount?: number;
+  rarityColor: string;
+}
+
+export interface NumericCombatLogEntry {
+  id: string;
+  ts: number;
+  gameClock: string;
+  category: 'combat' | 'rng' | 'survival' | 'loot' | 'system' | 'explore';
+  title: string;
+  summary: string;
+  rolls: RngRollRecord[];
+  tone: 'neutral' | 'good' | 'crit' | 'warn' | 'danger';
+}
+
+export type WildDepthId = 'tutorial' | 'outskirts' | 'deep_wild' | 'abyss';
+
+export interface WildDepthTier {
+  id: WildDepthId;
+  label: string;
+  meters: number;
+  rankRange: string;
+  threatMult: number;
+  rewardMult: number;
+  requiresTutorialDone: boolean;
+  monsterChancePct: number;
+  eliteChancePct: number;
+  bossChancePct: number;
+  eventChancePct: number;
+  desc: string;
+}
+
+export const WILD_DEPTH_TIERS: WildDepthTier[] = [
+  {
+    id: 'tutorial',
+    label: 'Vành Đai Tân Thủ',
+    meters: 250,
+    rankRange: 'F – D',
+    threatMult: 0.78,
+    rewardMult: 0.9,
+    requiresTutorialDone: false,
+    monsterChancePct: 58,
+    eliteChancePct: 4,
+    bossChancePct: 0,
+    eventChancePct: 42,
+    desc: 'Khu vực sát cổng thành, thích hợp dò tìm tài nguyên và luyện tập lệnh chiến đấu.',
+  },
+  {
+    id: 'outskirts',
+    label: 'Rừng Ven & Bãi Đá',
+    meters: 1200,
+    rankRange: 'D – B',
+    threatMult: 1.15,
+    rewardMult: 1.3,
+    requiresTutorialDone: true,
+    monsterChancePct: 68,
+    eliteChancePct: 16,
+    bossChancePct: 4,
+    eventChancePct: 32,
+    desc: 'Yêu thú hoang dã tuần tra thành bầy. Cần chuẩn bị băng gạc và lương thực.',
+  },
+  {
+    id: 'deep_wild',
+    label: 'Hoang Dã Sâu',
+    meters: 3000,
+    rankRange: 'B – S',
+    threatMult: 1.72,
+    rewardMult: 2.05,
+    requiresTutorialDone: true,
+    monsterChancePct: 76,
+    eliteChancePct: 28,
+    bossChancePct: 10,
+    eventChancePct: 24,
+    desc: 'Mật độ sát khí dày đặc, dễ dính vết thương sâu và nhiễm trùng nếu bất cẩn.',
+  },
+  {
+    id: 'abyss',
+    label: 'Tuyệt Địa Cấm Khu',
+    meters: 6500,
+    rankRange: 'S – SSS',
+    threatMult: 2.55,
+    rewardMult: 3.35,
+    requiresTutorialDone: true,
+    monsterChancePct: 84,
+    eliteChancePct: 42,
+    bossChancePct: 22,
+    eventChancePct: 16,
+    desc: 'Vùng đất tử thần chỉ dành cho cường giả. Rơi rương và trang bị phẩm cấp cao.',
+  },
+];
+
+export type TownStationId =
+  | 'npc_market'
+  | 'npc_craft'
+  | 'npc_guild'
+  | 'npc_mentor'
+  | 'npc_farm'
+  | 'npc_pvp'
+  | 'npc_faction'
+  | 'npc_rift'
+  | 'npc_inn';
+
+export type TownStationModal =
+  | 'market'
+  | 'craft'
+  | 'guild'
+  | 'inventory'
+  | 'farm'
+  | 'pvp'
+  | 'faction'
+  | 'rift'
+  | null;
+
+export interface TownStationDef {
+  id: TownStationId;
+  label: string;
+  shortDesc: string;
+  icon: string;
+  color: string;
+  services: WorldServiceId[];
+  modal: TownStationModal;
+  openMentorTab?: boolean;
+}
+
+export const TOWN_STATIONS: TownStationDef[] = [
+  {
+    id: 'npc_market',
+    label: 'Thương Hội Vạn Giới',
+    shortDesc: 'Mua bán nhu yếu phẩm, bản đồ, chợ đen & đấu giá.',
+    icon: '🏪',
+    color: '#d4a853',
+    services: ['market', 'angler_service'],
+    modal: 'market',
+  },
+  {
+    id: 'npc_craft',
+    label: 'Lò Rèn & Đan Đỉnh',
+    shortDesc: 'Rèn vũ khí, luyện đan dược, cường hóa trang bị.',
+    icon: '⚒️',
+    color: '#f97316',
+    services: ['craft', 'angler_service'],
+    modal: 'craft',
+  },
+  {
+    id: 'npc_guild',
+    label: 'Công Hội Mạo Hiểm',
+    shortDesc: 'Nhận nhiệm vụ ngày/tháng & đổi bùa hộ mệnh.',
+    icon: '📜',
+    color: '#38bdf8',
+    services: ['guild', 'tamer_service'],
+    modal: 'guild',
+  },
+  {
+    id: 'npc_mentor',
+    label: 'Sư Phụ Võ Đạo',
+    shortDesc: 'Học chiêu thức, nâng Cây Kỹ Năng & chuyển nghề.',
+    icon: '🧙',
+    color: '#a78bfa',
+    services: ['mentor', 'tamer_service', 'angler_service'],
+    modal: 'inventory',
+    openMentorTab: true,
+  },
+  {
+    id: 'npc_farm',
+    label: 'Linh Điền Canh Tác',
+    shortDesc: 'Gieo hạt, tưới nước, bón phân và thu hoạch thảo dược.',
+    icon: '🌾',
+    color: '#4cc38a',
+    services: ['farm'],
+    modal: 'farm',
+  },
+  {
+    id: 'npc_pvp',
+    label: 'Đài Luận Võ PvP',
+    shortDesc: 'Ghép trận PvP live, đấu Shadow & BXH Elo.',
+    icon: '⚔️',
+    color: '#e5484d',
+    services: ['pvp'],
+    modal: 'pvp',
+  },
+  {
+    id: 'npc_faction',
+    label: 'Bang Hội & Thành Trì',
+    shortDesc: 'Quản lý bang hội, thuế thành, tổ đội & áp tiêu.',
+    icon: '🏰',
+    color: '#f59e0b',
+    services: ['faction'],
+    modal: 'faction',
+  },
+  {
+    id: 'npc_rift',
+    label: 'Cổng Truyền Tống',
+    shortDesc: 'Di chuyển giữa 7 Giới Vực, Dungeon & Bí Cảnh.',
+    icon: '🌀',
+    color: '#c084fc',
+    services: ['rift'],
+    modal: 'rift',
+  },
+  {
+    id: 'npc_inn',
+    label: 'Quán Trọ & Nhà Nghỉ',
+    shortDesc: 'Sưởi ấm bếp lửa, nghỉ hồi sức & ngủ qua đêm.',
+    icon: '🏠',
+    color: '#34d399',
+    services: [],
+    modal: null,
+  },
+];
+
+export const ENEMY_INTENT_META: Record<EnemyIntentKind, { label: string; rough: string; mult: number; icon: string }> = {
+  attack: { label: 'Tấn công thường', rough: 'Công kích', mult: 1.0, icon: '⚔️' },
+  heavy: { label: 'Trọng kích mạnh', rough: 'Tụ lực nặng', mult: 1.45, icon: '💥' },
+  bleed_claw: { label: 'Cào rách da', rough: 'Đòn sắc bén', mult: 1.05, icon: '🩸' },
+  poison_spit: { label: 'Phun độc tố', rough: 'Khí độc', mult: 0.9, icon: '☠️' },
+  guard: { label: 'Phòng thủ cứng', rough: 'Thu mình', mult: 0, icon: '🛡️' },
+  charge: { label: 'Lao thẳng húc', rough: 'Bạo kích lao', mult: 1.32, icon: '💢' },
+};
+
+export interface AttackPreview {
+  hitChancePct: number;
+  critChancePct: number;
+  critMult: number;
+  minDmg: number;
+  maxDmg: number;
+  staminaCost: number;
+  mpCost: number;
+  isAoE: boolean;
+  isSupport: boolean;
+  turnCooldown: number;
+}
+
+export interface WildEventOutcome {
+  id: 'wild_chest' | 'herb_wood_cache' | 'spring_water' | 'ambush_trap' | 'wandering_peddler' | 'calm_rest';
+  title: string;
+  desc: string;
+  goldDelta?: number;
+  hpDelta?: number;
+  staminaDelta?: number;
+  bleedDelta?: number;
+  items?: ItemInstance[];
+}
+
+export interface EncounterRollResult {
+  kind: 'combat' | 'event';
+  enemies?: NumericEnemy[];
+  event?: WildEventOutcome;
+  rolls: RngRollRecord[];
+}
+
+export type PlayerCommandKind = 'basic_attack' | 'skill' | 'system_skill' | 'defend' | 'appraise' | 'capture' | 'flee';
+
+export interface PlayerCommandResult {
+  enemies: NumericEnemy[];
+  playerDelta: {
+    hp: number;
+    mp: number;
+    stamina: number;
+    defendBuff: boolean;
+    shieldHp: number;
+  };
+  escaped: boolean;
+  capturedPet?: PetInstance;
+  defeatedEnemies: NumericEnemy[];
+  rolls: RngRollRecord[];
+  logSummary: string;
+  tone: NumericCombatLogEntry['tone'];
+  turnCooldownSet?: number;
+  didCrit: boolean;
+}
+
+export interface EnemyTurnResult {
+  enemies: NumericEnemy[];
+  playerHpLoss: number;
+  playerStaminaDelta: number;
+  woundProcs: {
+    bleedDelta: number;
+    infectionDelta: number;
+    painDelta: number;
+    fracture: boolean;
+  };
+  dodges: number;
+  defeatedByDot: NumericEnemy[];
+  defeatedByPet: NumericEnemy[];
+  rolls: RngRollRecord[];
+  summaryLines: string[];
+  tone: NumericCombatLogEntry['tone'];
+}
+
+export function rollInt(min: number, max: number, rng: () => number = Math.random): number {
+  const lo = Math.ceil(Math.min(min, max));
+  const hi = Math.floor(Math.max(min, max));
+  if (hi <= lo) return lo;
+  return lo + Math.floor(Math.max(0, Math.min(0.999999, rng())) * (hi - lo + 1));
+}
+
+export function rollD100(rng: () => number = Math.random): number {
+  return rollInt(1, 100, rng);
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function pickRankForThreat(level: number, isElite: boolean, isBoss: boolean, rng: () => number): RankTier {
+  const baseIdx = isBoss
+    ? Math.min(RANK_ORDER.length - 1, Math.floor(level / 22) + 3)
+    : isElite
+      ? Math.min(RANK_ORDER.length - 1, Math.floor(level / 26) + 2)
+      : Math.min(RANK_ORDER.length - 2, Math.floor(level / 32));
+  const shift = rng() > 0.78 ? 1 : 0;
+  return RANK_ORDER[clamp(baseIdx + shift, 0, RANK_ORDER.length - 1)];
+}
+
+function rollEnemyIntent(species: { isBoss?: boolean; behavior: MonsterSpecies['behavior'] }, rng: () => number): EnemyIntentKind {
+  const r = rollD100(rng);
+  if (species.isBoss) {
+    if (r <= 25) return 'heavy';
+    if (r <= 45) return 'bleed_claw';
+    if (r <= 62) return 'poison_spit';
+    if (r <= 74) return 'guard';
+    return 'charge';
+  }
+  if (species.behavior === 'ranged') {
+    if (r <= 32) return 'poison_spit';
+    if (r <= 48) return 'guard';
+    return 'attack';
+  }
+  if (species.behavior === 'charger' || species.behavior === 'exploder') {
+    if (r <= 38) return 'charge';
+    if (r <= 58) return 'bleed_claw';
+    return 'attack';
+  }
+  if (r <= 22) return 'bleed_claw';
+  if (r <= 34) return 'heavy';
+  if (r <= 46) return 'guard';
+  return 'attack';
+}
+
+function buildEnemyFromSpecies(
+  species: MonsterSpecies,
+  level: number,
+  threatMult: number,
+  opts: { isTraining?: boolean; rank?: RankTier; rng?: () => number } = {}
+): NumericEnemy {
+  const rng = opts.rng ?? Math.random;
+  const isBoss = Boolean(species.isBoss);
+  const isElite = Boolean(species.isElite);
+  const rank = opts.rank ?? pickRankForThreat(level, isElite, isBoss, rng);
+  const lvlScale = 1 + Math.max(0, level - 1) * 0.085;
+  const rankPower = Math.max(0.75, Math.min(2.8, 0.8 + RANK_ORDER.indexOf(rank) * 0.22));
+  const variance = 0.92 + rng() * 0.16;
+  const mult = threatMult * lvlScale * (opts.isTraining ? 0.55 : rankPower * 0.72) * variance;
+  const maxHp = Math.max(opts.isTraining ? 55 : 42, Math.round(species.maxHp * mult));
+  const atk = Math.max(opts.isTraining ? 5 : 6, Math.round(species.atk * Math.pow(mult, 0.72)));
+  const def = Math.max(1, Math.round(species.def * Math.pow(mult, 0.65)));
+  const intent = rollEnemyIntent(species, rng);
+  const goldLo = Math.max(4, Math.round(species.goldReward[0] * threatMult));
+  const goldHi = Math.max(goldLo + 2, Math.round(species.goldReward[1] * threatMult));
+
+  return {
+    uid: `en_${Date.now()}_${rollInt(1000, 99999, rng)}`,
+    speciesId: species.id,
+    name: species.name,
+    obscuredName: isBoss ? 'Sinh Vật Cực Nguy Hiểm' : isElite ? 'Dị Thú Bí Ẩn' : 'Sinh Vật Chưa Thẩm Định',
+    level,
+    rank,
+    isBoss,
+    isElite,
+    isTraining: Boolean(opts.isTraining),
+    maxHp,
+    hp: maxHp,
+    atk,
+    def,
+    speed: Math.max(50, species.speed),
+    captureBaseRate: species.captureBaseRate,
+    expReward: Math.max(8, Math.round(species.expReward * (opts.isTraining ? 0.45 : threatMult * 0.9))),
+    goldRange: [goldLo, goldHi],
+    drops: species.drops,
+    appraised: Boolean(opts.isTraining),
+    intent,
+    intentMult: ENEMY_INTENT_META[intent].mult,
+    statuses: [],
+    color: species.color,
+    description: species.description,
+  };
+}
+
+function getZoneSpeciesPool(zoneId: ZoneId): MonsterSpecies[] {
+  const effectiveZone =
+    zoneId === 'hub' || zoneId === 'pvp_arena' || zoneId === 'dungeon' ? 'forest' : zoneId;
+  const matched = MONSTERS.filter((m) => m.zone === effectiveZone);
+  if (matched.length > 0) return matched;
+  return MONSTERS.filter((m) => m.zone === 'forest');
+}
+
+export function spawnTrainingEncounter(rng: () => number = Math.random): NumericEnemy[] {
+  const dummy: NumericEnemy = {
+    uid: `en_train_${Date.now()}_${rollInt(100, 999, rng)}`,
+    speciesId: 'slime_linh_khi',
+    name: 'Mộc Nhân & Sói Non Tập Sự',
+    obscuredName: 'Bia Tập Luyện',
+    level: 1,
+    rank: 'F',
+    isBoss: false,
+    isElite: false,
+    isTraining: true,
+    maxHp: 110,
+    hp: 110,
+    atk: 6,
+    def: 2,
+    speed: 70,
+    captureBaseRate: 0,
+    expReward: 24,
+    goldRange: [8, 16],
+    drops: [{ templateId: 'mat_yeu_thu_nhuc', chance: 0.85 }],
+    appraised: true,
+    intent: 'attack',
+    intentMult: 0.85,
+    statuses: [],
+    color: '#4cc38a',
+    description: 'Mục tiêu an toàn sát cổng thành để luyện tập chỉ định đòn đánh, kỹ năng và thể lực.',
+  };
+  return [dummy];
+}
+
+export function spawnZoneBossEncounter(
+  zoneId: ZoneId,
+  charLevel: number,
+  rng: () => number = Math.random
+): NumericEnemy {
+  const pool = getZoneSpeciesPool(zoneId);
+  const bossSpecies = pool.find((m) => m.isBoss) ?? pool[pool.length - 1] ?? MONSTERS[0];
+  const zoneMeta = ZONES[zoneId];
+  const threat = Math.max(1.25, (zoneMeta?.baseThreat ?? 1) * 1.45);
+  const bossLvl = Math.max(charLevel + 2, zoneMeta?.minLevel ?? 5);
+  return buildEnemyFromSpecies(bossSpecies, bossLvl, threat, { rng });
+}
+
+export function spawnPvpEnemyFromSession(pvp: {
+  opponentName: string;
+  opponentLevel: number;
+  opponentMaxHp: number;
+  opponentHp: number;
+  opponentPowerScore: number;
+}): NumericEnemy {
+  const maxHp = Math.max(120, Math.round(pvp.opponentMaxHp || 240));
+  const estAtk = Math.max(14, Math.round(Math.sqrt(Math.max(100, pvp.opponentPowerScore)) * 1.25));
+  const estDef = Math.max(6, Math.round(estAtk * 0.42));
+  return {
+    uid: `pvp_enemy_${Date.now()}`,
+    speciesId: 'pvp_rival',
+    name: pvp.opponentName,
+    obscuredName: 'Đối Thủ Luận Võ',
+    level: Math.max(1, pvp.opponentLevel),
+    rank: pvp.opponentLevel >= 40 ? 'S' : pvp.opponentLevel >= 20 ? 'A' : 'B',
+    isBoss: false,
+    isElite: true,
+    isTraining: false,
+    isPvp: true,
+    maxHp,
+    hp: Math.max(1, Math.min(maxHp, Math.round(pvp.opponentHp || maxHp))),
+    atk: estAtk,
+    def: estDef,
+    speed: 120,
+    captureBaseRate: 0,
+    expReward: 120 + pvp.opponentLevel * 12,
+    goldRange: [45, 95],
+    drops: [],
+    appraised: true,
+    intent: 'attack',
+    intentMult: 1.0,
+    statuses: [],
+    color: '#e5484d',
+    description: 'Cao thủ đang giao đấu tại Đài Luận Võ Vạn Giới.',
+  };
+}
+
+export function rollWildEncounter(
+  zoneId: ZoneId,
+  depthTier: WildDepthTier,
+  charLevel: number,
+  isNight: boolean,
+  rng: () => number = Math.random
+): EncounterRollResult {
+  const rolls: RngRollRecord[] = [];
+  const encounterRoll = rollD100(rng);
+  const nightBonus = isNight ? 10 : 0;
+  const threshold = clamp(depthTier.monsterChancePct + nightBonus, 30, 95);
+  const isCombat = encounterRoll <= threshold;
+
+  rolls.push({
+    label: 'Loại chạm trán',
+    formula: `1d100 ≤ ${threshold}%${isNight ? ' (Đêm +10%)' : ''}`,
+    rolled: encounterRoll,
+    target: threshold,
+    success: isCombat,
+    detail: isCombat ? 'Chạm trán yêu thú' : 'Sự kiện dã ngoại',
+  });
+
+  if (!isCombat) {
+    const evRoll = rollD100(rng);
+    rolls.push({
+      label: 'Bảng sự kiện',
+      formula: '1d100',
+      rolled: evRoll,
+    });
+    if (evRoll <= 22) {
+      const gold = rollInt(18, Math.round(45 * depthTier.rewardMult), rng);
+      const item = createStaticItem('bandage_cloth', 1);
+      return {
+        kind: 'event',
+        event: {
+          id: 'wild_chest',
+          title: 'Hành Nang Bị Bỏ Quên',
+          desc: `Bạn lục soát đống đổ nát và tìm thấy ${gold} Linh Thạch cùng 1 Vải Băng Sạch.`,
+          goldDelta: gold,
+          items: [item],
+        },
+        rolls,
+      };
+    }
+    if (evRoll <= 48) {
+      const wood = createStaticItem('firewood_bundle', rollInt(1, 2, rng));
+      const meat = createStaticItem('mat_yeu_thu_nhuc', 1);
+      return {
+        kind: 'event',
+        event: {
+          id: 'herb_wood_cache',
+          title: 'Bụi Củi Khô & Dấu Thú',
+          desc: `Nhặt được ${wood.quantity} Bó Củi Khô và 1 Thịt Yêu Thú còn tươi.`,
+          items: [wood, meat],
+        },
+        rolls,
+      };
+    }
+    if (evRoll <= 68) {
+      const water = createStaticItem('raw_water_flask', 2);
+      return {
+        kind: 'event',
+        event: {
+          id: 'spring_water',
+          title: 'Mạch Suối Ngầm',
+          desc: 'Tìm thấy dòng nước mát giữa rừng đá. Múc được 2 bình Nước Suối Chưa Đun (cần đun sôi trước khi uống!).',
+          items: [water],
+          staminaDelta: 12,
+        },
+        rolls,
+      };
+    }
+    if (evRoll <= 84) {
+      const dmg = rollInt(8, Math.round(18 * depthTier.threatMult), rng);
+      const bleed = rollInt(6, 15, rng);
+      rolls.push({
+        label: 'Sát thương bẫy',
+        formula: `8–${Math.round(18 * depthTier.threatMult)}`,
+        rolled: dmg,
+        detail: `+${bleed} chảy máu`,
+      });
+      return {
+        kind: 'event',
+        event: {
+          id: 'ambush_trap',
+          title: 'Giẫm Phải Bẫy Gai Độc!',
+          desc: `Không để ý dưới chân, bạn mất ${dmg} HP và bị rách da (+${bleed} độ chảy máu). Hãy băng bó sớm!`,
+          hpDelta: -dmg,
+          bleedDelta: bleed,
+        },
+        rolls,
+      };
+    }
+    if (evRoll <= 94) {
+      const gold = rollInt(12, Math.round(28 * depthTier.rewardMult), rng);
+      return {
+        kind: 'event',
+        event: {
+          id: 'wandering_peddler',
+          title: 'Hành Thương Lạc Đường',
+          desc: `Một lái buôn tặng bạn ${gold} Linh Thạch để cảm ơn vì đã chỉ lối về thành.`,
+          goldDelta: gold,
+        },
+        rolls,
+      };
+    }
+    return {
+      kind: 'event',
+      event: {
+        id: 'calm_rest',
+        title: 'Khoảng Trống Yên Tĩnh',
+        desc: 'Không có quái thú xuất hiện. Bạn tranh thủ thở lấy hơi (+18 Thể lực).',
+        staminaDelta: 18,
+      },
+      rolls,
+    };
+  }
+
+  const pool = getZoneSpeciesPool(zoneId);
+  const normals = pool.filter((m) => !m.isBoss && !m.isElite);
+  const elites = pool.filter((m) => m.isElite);
+  const bosses = pool.filter((m) => m.isBoss);
+  const zoneMeta = ZONES[zoneId];
+  const distInfo = computeDistanceThreat(depthTier.meters * 2, 13000, zoneMeta?.baseThreat ?? 1);
+  const threatMult = Math.max(0.7, depthTier.threatMult * (isNight ? 1.18 : 1.0) * (zoneMeta?.baseThreat ?? 1) * 0.72);
+
+  const packRoll = rollD100(rng);
+  const packSize =
+    depthTier.id === 'tutorial'
+      ? packRoll <= 82
+        ? 1
+        : 2
+      : packRoll <= 48
+        ? 1
+        : packRoll <= 84
+          ? 2
+          : 3;
+
+  const bossRoll = rollD100(rng);
+  const spawnBoss = depthTier.bossChancePct > 0 && bosses.length > 0 && bossRoll <= depthTier.bossChancePct;
+  rolls.push({
+    label: 'Cấp độ bầy quái',
+    formula: `1d100 (${packSize} mục tiêu${spawnBoss ? ', Có Boss!' : ''})`,
+    rolled: spawnBoss ? bossRoll : packRoll,
+    target: spawnBoss ? depthTier.bossChancePct : undefined,
+    success: spawnBoss || undefined,
+  });
+
+  const enemies: NumericEnemy[] = [];
+  if (spawnBoss) {
+    const bLvl = Math.max(charLevel + 1, distInfo.monsterLevel + 1);
+    enemies.push(buildEnemyFromSpecies(bosses[0], bLvl, threatMult * 1.1, { rng }));
+  } else {
+    for (let i = 0; i < packSize; i++) {
+      const eRoll = rollD100(rng);
+      const isElite = elites.length > 0 && eRoll <= depthTier.eliteChancePct;
+      const list = isElite ? elites : normals.length > 0 ? normals : pool;
+      const species = list[rollInt(0, list.length - 1, rng)];
+      const lvl = Math.max(1, Math.min(9999, Math.round(Math.max(charLevel - 1, distInfo.monsterLevel) + rollInt(-1, 2, rng))));
+      enemies.push(buildEnemyFromSpecies(species, lvl, threatMult, { rng }));
+    }
+  }
+
+  return { kind: 'combat', enemies, rolls };
+}
+
+export function getSkillTurnCooldown(skill: SkillDef): number {
+  return clamp(Math.ceil((skill.cooldown || 3) / 2.2), 1, 8);
+}
+
+export function isSkillSupport(skill: SkillDef): boolean {
+  return (
+    skill.behavior === 'shield_reflect' ||
+    skill.behavior === 'buff_pets' ||
+    skill.behavior === 'formation' ||
+    skill.behavior === 'blink'
+  );
+}
+
+export function isSkillAoE(skill: SkillDef): boolean {
+  return (
+    skill.behavior === 'aoe_self' ||
+    skill.behavior === 'aoe_cursor' ||
+    skill.behavior === 'meteor_rain' ||
+    skill.behavior === 'blood_nova' ||
+    skill.behavior === 'chain_lightning' ||
+    skill.behavior === 'black_hole' ||
+    skill.behavior === 'multi_shot'
+  );
+}
+
+export function computePlayerAttackPreview(
+  char: CharacterState,
+  derived: DerivedStats,
+  target: NumericEnemy | null,
+  skillDef?: SkillDef | null
+): AttackPreview {
+  const agi = char.baseStats?.agi ?? 10;
+  const luk = char.baseStats?.luk ?? 10;
+  const enemySpeed = target?.speed ?? 100;
+  const enemyDef = target?.def ?? 5;
+  const support = Boolean(skillDef && isSkillSupport(skillDef));
+  const aoe = Boolean(skillDef && isSkillAoE(skillDef));
+  const hitChancePct = support ? 100 : clamp(Math.round(84 + (agi - enemySpeed * 0.25) * 0.35 + luk * 0.15), 55, 98);
+  const critChancePct = clamp(Math.round((derived.critRate ?? 0.08) * 100), 3, 95);
+  const critMult = Number(Math.max(1.3, derived.critMult ?? 1.5).toFixed(2));
+  const staminaCost = skillDef ? 5 : 8;
+  const mpCost = skillDef ? getEffectiveSkillMpCost(skillDef.mpCost, derived.mpCostMult ?? 1) : 0;
+  const turnCooldown = skillDef ? getSkillTurnCooldown(skillDef) : 0;
+
+  let baseAttack = derived.physAtk;
+  let scale = 1.0;
+  if (skillDef) {
+    scale = Math.max(0.55, skillDef.powerScale);
+    if (skillDef.scalingStat === 'int' || skillDef.scalingStat === 'spi') {
+      baseAttack = derived.magAtk;
+    } else if (skillDef.scalingStat === 'hybrid') {
+      baseAttack = (derived.physAtk + derived.magAtk) * 0.62;
+    }
+  }
+  const rawMid = Math.max(6, baseAttack * scale - enemyDef * 0.55);
+  const minDmg = support ? 0 : Math.max(3, Math.round(rawMid * 0.85));
+  const maxDmg = support ? 0 : Math.max(minDmg + 2, Math.round(rawMid * 1.15));
+
+  return {
+    hitChancePct,
+    critChancePct,
+    critMult,
+    minDmg,
+    maxDmg,
+    staminaCost,
+    mpCost,
+    isAoE: aoe,
+    isSupport: support,
+    turnCooldown,
+  };
+}
+
+export function resolvePlayerCommand(params: {
+  command: PlayerCommandKind;
+  char: CharacterState;
+  derived: DerivedStats;
+  enemies: NumericEnemy[];
+  targetUid: string | null;
+  skillDef?: SkillDef | null;
+  stamina: number;
+  isOverloaded: boolean;
+  rng?: () => number;
+}): PlayerCommandResult {
+  const rng = params.rng ?? Math.random;
+  const enemies = params.enemies.map((e) => ({ ...e, statuses: e.statuses.map((s) => ({ ...s })) }));
+  const rolls: RngRollRecord[] = [];
+  const living = enemies.filter((e) => e.hp > 0);
+  const target = living.find((e) => e.uid === params.targetUid) ?? living[0] ?? null;
+
+  const baseResult: PlayerCommandResult = {
+    enemies,
+    playerDelta: { hp: 0, mp: 0, stamina: 0, defendBuff: false, shieldHp: 0 },
+    escaped: false,
+    defeatedEnemies: [],
+    rolls,
+    logSummary: '',
+    tone: 'neutral',
+    didCrit: false,
+  };
+
+  if (params.command === 'defend') {
+    baseResult.playerDelta.stamina = 18;
+    baseResult.playerDelta.defendBuff = true;
+    baseResult.playerDelta.shieldHp = Math.max(12, Math.round(params.derived.maxHp * 0.08));
+    rolls.push({
+      label: 'Phòng thủ chủ động',
+      formula: '+45% DEF, +25% Né',
+      rolled: baseResult.playerDelta.shieldHp,
+      detail: 'Tạo lá chắn tạm',
+    });
+    baseResult.logSummary = `Bạn dựng thế phòng thủ (+${baseResult.playerDelta.shieldHp} khiên tạm, +18 Thể lực).`;
+    baseResult.tone = 'good';
+    return baseResult;
+  }
+
+  if (params.command === 'flee') {
+    const agi = params.char.baseStats?.agi ?? 10;
+    const chance = clamp(
+      Math.round(52 + agi * 0.65 + (params.stamina < 20 ? -18 : 0) + (params.isOverloaded ? -20 : 0)),
+      20,
+      92
+    );
+    const rolled = rollD100(rng);
+    const ok = rolled <= chance;
+    rolls.push({ label: 'Xúc xắc rút lui', formula: `1d100 ≤ ${chance}%`, rolled, target: chance, success: ok });
+    baseResult.playerDelta.stamina = -10;
+    baseResult.escaped = ok;
+    baseResult.logSummary = ok ? 'Bạn thoát khỏi vòng vây an toàn!' : 'Rút lui thất bại! Kẻ địch áp sát đánh trả.';
+    baseResult.tone = ok ? 'good' : 'warn';
+    return baseResult;
+  }
+
+  if (params.command === 'appraise') {
+    if (!target) {
+      baseResult.logSummary = 'Không có mục tiêu để thẩm định.';
+      return baseResult;
+    }
+    target.appraised = true;
+    rolls.push({
+      label: 'Thẩm định',
+      formula: '100% Thành công',
+      rolled: 100,
+      success: true,
+      detail: `${target.name} • Lv.${target.level} [${target.rank}]`,
+    });
+    baseResult.logSummary = `Đã giải mã ${target.name} (HP ${target.hp}/${target.maxHp} • ATK ${target.atk} • DEF ${target.def}).`;
+    baseResult.tone = 'good';
+    return baseResult;
+  }
+
+  if (params.command === 'capture') {
+    if (!target || target.isPvp || target.isTraining || target.captureBaseRate <= 0) {
+      baseResult.logSummary = 'Mục tiêu này không thể thu phục làm Linh Thú.';
+      baseResult.tone = 'warn';
+      return baseResult;
+    }
+    const missingPct = 1 - target.hp / Math.max(1, target.maxHp);
+    const chance = clamp(Math.round((target.captureBaseRate + missingPct * 0.45 + (params.derived.captureBonus ?? 0)) * 100), 8, 92);
+    const rolled = rollD100(rng);
+    const ok = rolled <= chance;
+    rolls.push({ label: 'Thu phục Linh Thú', formula: `1d100 ≤ ${chance}%`, rolled, target: chance, success: ok });
+    baseResult.playerDelta.stamina = -12;
+    if (ok) {
+      const species = MONSTERS.find((m) => m.id === target.speciesId) ?? MONSTERS[0];
+      const pet = createCapturedPet(species, 0, target.rank);
+      target.hp = 0;
+      baseResult.capturedPet = pet;
+      baseResult.logSummary = `Thu phục thành công ${pet.name} (Hạng ${pet.rank ?? 'D'})!`;
+      baseResult.tone = 'crit';
+    } else {
+      baseResult.logSummary = `Ngự Thú Hoàn bật ra! Thu phục ${target.appraised ? target.name : target.obscuredName} thất bại.`;
+      baseResult.tone = 'warn';
+    }
+    return baseResult;
+  }
+
+  if (params.command === 'system_skill') {
+    const sysDef = SYSTEM_MAP[params.char.systemId];
+    const mpCost = Math.max(8, Math.round((sysDef?.activeMpCost ?? 18) * (params.derived.mpCostMult ?? 1)));
+    const cdTurns = clamp(Math.ceil((sysDef?.activeCooldown ?? 18) / 5), 2, 6);
+    baseResult.playerDelta.mp = -mpCost;
+    baseResult.playerDelta.stamina = -6;
+    baseResult.turnCooldownSet = cdTurns;
+
+    const healAmt = Math.round(params.derived.maxHp * 0.14);
+    baseResult.playerDelta.hp += healAmt;
+    let totalDmg = 0;
+    for (const enemy of living) {
+      const minD = Math.max(12, Math.round((params.derived.physAtk + params.derived.magAtk) * 0.92 - enemy.def * 0.35));
+      const maxD = Math.max(minD + 6, Math.round(minD * 1.28));
+      const dmg = rollInt(minD, maxD, rng);
+      enemy.hp = Math.max(0, enemy.hp - dmg);
+      totalDmg += dmg;
+      if (enemy.hp <= 0) baseResult.defeatedEnemies.push(enemy);
+    }
+    rolls.push({
+      label: sysDef?.activeSkillName ?? 'Tuyệt Kỹ Hệ Thống',
+      formula: `Toàn mục tiêu • Hồi ${healAmt} HP`,
+      rolled: totalDmg,
+      success: true,
+      detail: `CD ${cdTurns} lượt`,
+    });
+    baseResult.logSummary = `Kích hoạt [${sysDef?.activeSkillName ?? 'Tuyệt Kỹ Hệ Thống'}] gây ${totalDmg} sát thương lên ${living.length} mục tiêu và hồi ${healAmt} HP!`;
+    baseResult.tone = 'crit';
+    return baseResult;
+  }
+
+  // basic_attack or skill
+  const preview = computePlayerAttackPreview(params.char, params.derived, target, params.command === 'skill' ? params.skillDef : null);
+  baseResult.playerDelta.stamina = -preview.staminaCost;
+  baseResult.playerDelta.mp = -preview.mpCost;
+  if (params.command === 'skill' && params.skillDef) {
+    baseResult.turnCooldownSet = preview.turnCooldown;
+  }
+
+  if (params.command === 'skill' && params.skillDef && preview.isSupport) {
+    const shield = Math.max(20, Math.round(params.derived.maxHp * 0.2));
+    const heal = Math.round(params.derived.maxHp * 0.12);
+    baseResult.playerDelta.shieldHp = shield;
+    baseResult.playerDelta.hp += heal;
+    baseResult.playerDelta.defendBuff = true;
+    rolls.push({
+      label: params.skillDef.name,
+      formula: 'Hỗ trợ / Hộ thể',
+      rolled: shield,
+      success: true,
+      detail: `+${heal} HP, +${shield} Khiên`,
+    });
+    baseResult.logSummary = `Thi triển [${params.skillDef.name}]: hồi ${heal} HP và tạo ${shield} khiên hộ thể.`;
+    baseResult.tone = 'good';
+    return baseResult;
+  }
+
+  if (!target) {
+    baseResult.logSummary = 'Không còn mục tiêu sống.';
+    return baseResult;
+  }
+
+  const targets = preview.isAoE ? living : [target];
+  let totalDmg = 0;
+  let anyCrit = false;
+  let anyHit = false;
+  const label = params.command === 'skill' && params.skillDef ? params.skillDef.name : 'Đánh Thường';
+
+  for (const t of targets) {
+    const tPrev = computePlayerAttackPreview(params.char, params.derived, t, params.command === 'skill' ? params.skillDef : null);
+    const hitRoll = rollD100(rng);
+    const isHit = hitRoll <= tPrev.hitChancePct;
+    rolls.push({
+      label: `Chính xác (${t.appraised ? t.name : t.obscuredName})`,
+      formula: `1d100 ≤ ${tPrev.hitChancePct}%`,
+      rolled: hitRoll,
+      target: tPrev.hitChancePct,
+      success: isHit,
+    });
+    if (!isHit) continue;
+    anyHit = true;
+
+    const critRoll = rollD100(rng);
+    const isCrit = critRoll <= tPrev.critChancePct;
+    if (isCrit) anyCrit = true;
+
+    const baseRoll = rollInt(tPrev.minDmg, tPrev.maxDmg, rng);
+    const finalDmg = Math.max(1, Math.round(baseRoll * (isCrit ? tPrev.critMult : 1)));
+    t.hp = Math.max(0, t.hp - finalDmg);
+    totalDmg += finalDmg;
+
+    rolls.push({
+      label: isCrit ? `BẠO KÍCH x${tPrev.critMult}` : 'Sát thương',
+      formula: `${tPrev.minDmg}–${tPrev.maxDmg}${isCrit ? ` (1d100=${critRoll} ≤ ${tPrev.critChancePct}%)` : ''}`,
+      rolled: finalDmg,
+      success: isCrit || undefined,
+    });
+
+    if (params.derived.lifesteal > 0) {
+      const leach = Math.round(finalDmg * params.derived.lifesteal);
+      if (leach > 0) baseResult.playerDelta.hp += leach;
+    }
+
+    if (t.hp > 0 && params.command === 'skill' && params.skillDef?.statusEffect) {
+      const effRoll = rollD100(rng);
+      const effChance = params.skillDef.statusEffect === 'stun' ? 35 : 55;
+      const effOk = effRoll <= effChance;
+      rolls.push({
+        label: `Hiệu ứng ${params.skillDef.statusEffect}`,
+        formula: `1d100 ≤ ${effChance}%`,
+        rolled: effRoll,
+        target: effChance,
+        success: effOk,
+      });
+      if (effOk) {
+        t.statuses.push({
+          kind: params.skillDef.statusEffect,
+          turns: params.skillDef.statusEffect === 'stun' ? 1 : 3,
+          potency: Math.max(4, Math.round(finalDmg * 0.18)),
+        });
+      }
+    }
+
+    if (t.hp <= 0) {
+      baseResult.defeatedEnemies.push(t);
+    }
+  }
+
+  baseResult.didCrit = anyCrit;
+  if (!anyHit) {
+    baseResult.logSummary = `[${label}] trượt mục tiêu!`;
+    baseResult.tone = 'warn';
+  } else {
+    baseResult.logSummary = `[${label}] gây tổng cộng ${totalDmg} sát thương${anyCrit ? ' (BẠO KÍCH!)' : ''}${baseResult.defeatedEnemies.length > 0 ? ` — hạ ${baseResult.defeatedEnemies.length} mục tiêu!` : ''}`;
+    baseResult.tone = anyCrit ? 'crit' : 'good';
+  }
+
+  return baseResult;
+}
+
+export function resolveEnemyAndPetTurn(params: {
+  char: CharacterState;
+  derived: DerivedStats;
+  enemies: NumericEnemy[];
+  defendBuff: boolean;
+  shieldHp: number;
+  isNight: boolean;
+  rng?: () => number;
+}): EnemyTurnResult {
+  const rng = params.rng ?? Math.random;
+  const enemies = params.enemies.map((e) => ({ ...e, statuses: e.statuses.map((s) => ({ ...s })) }));
+  const rolls: RngRollRecord[] = [];
+  const summaryLines: string[] = [];
+  const defeatedByDot: NumericEnemy[] = [];
+  const defeatedByPet: NumericEnemy[] = [];
+  let playerHpLoss = 0;
+  let playerStaminaDelta = 0;
+  let dodges = 0;
+  let remainShield = Math.max(0, params.shieldHp);
+  const woundProcs = { bleedDelta: 0, infectionDelta: 0, painDelta: 0, fracture: false };
+
+  // 1. Active pets support
+  const activePets = (params.char.pets ?? []).filter((p) => p.active);
+  for (const pet of activePets) {
+    const target = enemies.find((e) => e.hp > 0);
+    if (!target) break;
+    const hitRoll = rollD100(rng);
+    const hitOk = hitRoll <= 82;
+    const rawMin = Math.max(4, Math.round(pet.atk * (params.derived.petPowerMult ?? 1) * 0.85));
+    const rawMax = Math.max(rawMin + 2, Math.round(rawMin * 1.25));
+    const dmg = hitOk ? Math.max(1, rollInt(rawMin, rawMax, rng) - Math.round(target.def * 0.3)) : 0;
+    if (hitOk) {
+      target.hp = Math.max(0, target.hp - dmg);
+      if (target.hp <= 0) defeatedByPet.push(target);
+      summaryLines.push(`🐾 ${pet.name} đánh ${target.appraised ? target.name : target.obscuredName}: ${dmg} DMG.`);
+    }
+    rolls.push({
+      label: `Thú: ${pet.name}`,
+      formula: `1d100 ≤ 82%`,
+      rolled: hitRoll,
+      target: 82,
+      success: hitOk,
+      detail: hitOk ? `${dmg} DMG` : 'Trượt',
+    });
+  }
+
+  // 2. DoT & enemy actions
+  const dodgeChancePct = clamp(
+    Math.round((params.derived.dodgeRate ?? 0.05) * 100) + (params.defendBuff ? 25 : 0),
+    3,
+    78
+  );
+  const effectiveDef = Math.round(params.derived.defense * (params.defendBuff ? 1.45 : 1));
+
+  for (const enemy of enemies) {
+    if (enemy.hp <= 0) continue;
+    let stunned = false;
+    const nextStatuses: NumericEnemyStatus[] = [];
+    for (const st of enemy.statuses) {
+      if (st.kind === 'stun') {
+        stunned = true;
+        summaryLines.push(`⚡ ${enemy.appraised ? enemy.name : enemy.obscuredName} bị choáng, mất lượt!`);
+      } else if (st.kind === 'burn' || st.kind === 'poison' || st.kind === 'bleed') {
+        enemy.hp = Math.max(0, enemy.hp - st.potency);
+        rolls.push({
+          label: `DoT ${st.kind}`,
+          formula: enemy.appraised ? enemy.name : enemy.obscuredName,
+          rolled: st.potency,
+        });
+      }
+      if (st.turns - 1 > 0) {
+        nextStatuses.push({ ...st, turns: st.turns - 1 });
+      }
+    }
+    enemy.statuses = nextStatuses;
+    if (enemy.hp <= 0) {
+      defeatedByDot.push(enemy);
+      continue;
+    }
+
+    if (stunned) {
+      enemy.intent = rollEnemyIntent({ isBoss: enemy.isBoss, behavior: 'chaser' }, rng);
+      enemy.intentMult = ENEMY_INTENT_META[enemy.intent].mult;
+      continue;
+    }
+
+    if (enemy.intent === 'guard') {
+      summaryLines.push(`🛡️ ${enemy.appraised ? enemy.name : enemy.obscuredName} thu mình phòng thủ.`);
+      enemy.intent = rollEnemyIntent({ isBoss: enemy.isBoss, behavior: 'chaser' }, rng);
+      enemy.intentMult = ENEMY_INTENT_META[enemy.intent].mult;
+      continue;
+    }
+
+    const dodgeRoll = rollD100(rng);
+    const dodged = dodgeRoll <= dodgeChancePct;
+    const displayName = enemy.appraised ? enemy.name : enemy.obscuredName;
+    if (dodged) {
+      dodges++;
+      playerStaminaDelta += 4;
+      rolls.push({
+        label: `Né đòn (${displayName})`,
+        formula: `1d100 ≤ ${dodgeChancePct}%`,
+        rolled: dodgeRoll,
+        target: dodgeChancePct,
+        success: true,
+      });
+      summaryLines.push(`💨 Bạn né gọn đòn [${ENEMY_INTENT_META[enemy.intent].label}] của ${displayName}!`);
+    } else {
+      const nightMult = params.isNight && !enemy.isTraining ? 1.12 : 1.0;
+      const raw = enemy.atk * Math.max(0.8, enemy.intentMult) * nightMult;
+      const rolledDmg = rollInt(Math.max(2, Math.round(raw * 0.85)), Math.max(4, Math.round(raw * 1.15)), rng);
+      const afterDef = Math.max(1, Math.round(rolledDmg - effectiveDef * 0.55));
+      const absorbed = Math.min(remainShield, afterDef);
+      remainShield -= absorbed;
+      const netLoss = Math.max(0, afterDef - absorbed);
+      playerHpLoss += netLoss;
+      rolls.push({
+        label: `${displayName} đánh`,
+        formula: `Gốc ${rolledDmg} - Giáp ${Math.round(effectiveDef * 0.55)}${absorbed > 0 ? ` - Khiên ${absorbed}` : ''}`,
+        rolled: netLoss,
+        success: false,
+      });
+      summaryLines.push(`🩸 ${displayName} gây ${netLoss} HP${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}.`);
+
+      // Hardcore Project Zomboid wound chance rolls (disabled on training dummy)
+      if (!enemy.isTraining && netLoss > 0) {
+        const woundRoll = rollD100(rng);
+        const bleedChance = enemy.intent === 'bleed_claw' ? 48 : enemy.isBoss ? 34 : 20;
+        if (woundRoll <= bleedChance) {
+          const bAdd = enemy.intent === 'bleed_claw' ? 14 : 9;
+          woundProcs.bleedDelta += bAdd;
+          woundProcs.painDelta += 10;
+          rolls.push({
+            label: 'Rách da / Chảy máu',
+            formula: `1d100 ≤ ${bleedChance}%`,
+            rolled: woundRoll,
+            target: bleedChance,
+            success: true,
+            detail: `+${bAdd} chảy máu`,
+          });
+        }
+        if (enemy.intent === 'poison_spit') {
+          const infRoll = rollD100(rng);
+          if (infRoll <= 42) {
+            woundProcs.infectionDelta += 16;
+            rolls.push({
+              label: 'Nhiễm trùng độc tố',
+              formula: '1d100 ≤ 42%',
+              rolled: infRoll,
+              target: 42,
+              success: true,
+              detail: '+16 nhiễm trùng',
+            });
+          }
+        }
+        if (enemy.intent === 'heavy' || enemy.intent === 'charge') {
+          const fracRoll = rollD100(rng);
+          if (fracRoll <= 14) {
+            woundProcs.fracture = true;
+            woundProcs.painDelta += 18;
+            rolls.push({
+              label: 'Rạn xương / Chấn thương nặng',
+              formula: '1d100 ≤ 14%',
+              rolled: fracRoll,
+              target: 14,
+              success: true,
+            });
+          }
+        }
+      }
+    }
+
+    // Roll next turn intent
+    enemy.intent = rollEnemyIntent({ isBoss: enemy.isBoss, behavior: enemy.isBoss ? 'boss' : 'chaser' }, rng);
+    enemy.intentMult = ENEMY_INTENT_META[enemy.intent].mult;
+  }
+
+  return {
+    enemies,
+    playerHpLoss,
+    playerStaminaDelta,
+    woundProcs,
+    dodges,
+    defeatedByDot,
+    defeatedByPet,
+    rolls,
+    summaryLines,
+    tone: woundProcs.fracture || woundProcs.bleedDelta > 0 || playerHpLoss > params.derived.maxHp * 0.25 ? 'danger' : playerHpLoss > 0 ? 'warn' : 'good',
+  };
+}
+
+export function rollEnemyLootDrops(
+  enemy: NumericEnemy,
+  rewardMult: number,
+  luckStat: number,
+  rng: () => number = Math.random
+): { loot: GroundLootEntry[]; rolls: RngRollRecord[] } {
+  const loot: GroundLootEntry[] = [];
+  const rolls: RngRollRecord[] = [];
+  const goldAmt = Math.max(2, Math.round(rollInt(enemy.goldRange[0], enemy.goldRange[1], rng) * Math.max(0.6, rewardMult)));
+
+  loot.push({
+    uid: `loot_g_${Date.now()}_${rollInt(1000, 99999, rng)}`,
+    kind: 'gold',
+    label: `${goldAmt} Linh Thạch`,
+    goldAmount: goldAmt,
+    rarityColor: '#d4a853',
+  });
+  rolls.push({ label: `Rơi Linh Thạch (${enemy.name})`, formula: `${enemy.goldRange[0]}–${enemy.goldRange[1]} x${rewardMult.toFixed(1)}`, rolled: goldAmt });
+
+  const luckBonus = clamp(luckStat * 0.0025, 0, 0.28);
+  for (const drop of enemy.drops) {
+    const chancePct = clamp(Math.round((drop.chance + luckBonus) * 100), 5, 98);
+    const r = rollD100(rng);
+    const ok = r <= chancePct;
+    if (ok) {
+      const item = createStaticItem(drop.templateId, 1);
+      loot.push({
+        uid: `loot_i_${Date.now()}_${rollInt(1000, 99999, rng)}`,
+        kind: 'item',
+        label: item.name,
+        item,
+        rarityColor: item.color,
+      });
+    }
+    rolls.push({ label: `Tỷ lệ rơi (${drop.templateId})`, formula: `1d100 ≤ ${chancePct}%`, rolled: r, target: chancePct, success: ok });
+  }
+
+  // Random equipment roll for non-training enemies
+  if (!enemy.isTraining && !enemy.isPvp) {
+    const eqChance = enemy.isBoss ? 88 : enemy.isElite ? 44 : 16;
+    const eqRoll = rollD100(rng);
+    const eqOk = eqRoll <= eqChance;
+    rolls.push({ label: 'Rơi Trang Bị', formula: `1d100 ≤ ${eqChance}%`, rolled: eqRoll, target: eqChance, success: eqOk });
+    if (eqOk) {
+      const eq = generateRandomEquipment({
+        level: Math.max(1, enemy.level),
+        rank: enemy.rank,
+        rarity: rankToLegacyRarity(enemy.rank),
+        luk: luckStat,
+      });
+      loot.push({
+        uid: `loot_eq_${Date.now()}_${rollInt(1000, 99999, rng)}`,
+        kind: 'item',
+        label: `${eq.name} [${RANK_META[eq.rank ?? 'D'].tier}]`,
+        item: eq,
+        rarityColor: eq.color,
+      });
+    }
+  }
+
+  return { loot, rolls };
+}

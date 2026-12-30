@@ -67,6 +67,15 @@ import { checkProfessionRequirement, PROFESSIONS } from '../../shared/profession
 import { TITLES } from '../../shared/titles';
 import { getNextTutorialQuest, HIDDEN_QUESTS, isTutorialFinished, TUTORIAL_QUESTS } from '../../shared/progression';
 import { computeCarryWeight, computeSurvivalMoodles, MANUAL_ACTION_META } from '../../shared/survival';
+import {
+  computePlayerAttackPreview,
+  resolveEnemyAndPetTurn,
+  resolvePlayerCommand,
+  rollEnemyLootDrops,
+  rollWildEncounter,
+  TOWN_STATIONS,
+  WILD_DEPTH_TIERS,
+} from '../../shared/numericCombat';
 import { checkZoneAccess, PASS_ITEMS, RACE_ORDER, RACES, rollRandomRace } from '../../shared/races';
 import { getAllRngTierReports, getCoinFlipStats } from '../../shared/rngStats';
 import { SKILL_TREE_BRANCH_ORDER, SKILL_TREE_NODES } from '../../shared/skillTree';
@@ -1143,6 +1152,71 @@ async function runSmokeTest() {
     assert.ok(cw.weight > 0 && cw.maxWeight > 0, 'Carry weight & capacity are positive for starter kit');
     const moodles = computeSurvivalMoodles(maleChar, mDerived);
     assert.ok(moodles.some((m) => m.id === 'bleed'), 'Starter bleeding moodle is detected');
+
+    // Pure-UI Numeric Combat & RNG assertions
+    assert.equal(WILD_DEPTH_TIERS.length, 4, 'Expected 4 digitized wild depth tiers');
+    assert.equal(TOWN_STATIONS.length, 9, 'Expected 9 digitized town NPC stations');
+    const encRes = rollWildEncounter('open_world', WILD_DEPTH_TIERS[0], 1, false, () => 0.1);
+    assert.equal(encRes.kind, 'combat', 'Deterministic low roll triggers combat encounter');
+    assert.ok(encRes.enemies && encRes.enemies.length >= 1, 'Combat encounter spawns at least 1 numeric enemy');
+    assert.ok(encRes.rolls.length >= 1, 'Encounter emits explicit RNG roll records');
+
+    const numEnemy = encRes.enemies[0];
+    const numPreview = computePlayerAttackPreview(maleChar, mDerived, numEnemy, null);
+    assert.ok(numPreview.hitChancePct >= 1 && numPreview.hitChancePct <= 100, 'Attack preview hitChancePct is 1..100');
+    assert.ok(numPreview.minDmg <= numPreview.maxDmg && numPreview.minDmg >= 1, 'Attack preview damage range is valid');
+
+    const appraiseRes = resolvePlayerCommand({
+      command: 'appraise',
+      char: maleChar,
+      derived: mDerived,
+      enemies: encRes.enemies,
+      targetUid: numEnemy.uid,
+      stamina: 100,
+      isOverloaded: false,
+      rng: () => 0.25,
+    });
+    assert.equal(appraiseRes.enemies[0].appraised, true, 'Appraise command flips target.appraised to true');
+
+    const atkRes = resolvePlayerCommand({
+      command: 'basic_attack',
+      char: maleChar,
+      derived: mDerived,
+      enemies: appraiseRes.enemies,
+      targetUid: numEnemy.uid,
+      stamina: 100,
+      isOverloaded: false,
+      rng: () => 0.25,
+    });
+    assert.equal(atkRes.playerDelta.stamina, -8, 'Basic attack deducts 8 stamina');
+    assert.ok(atkRes.rolls.length >= 2, 'Basic attack emits hit & damage RNG rolls');
+
+    const defRes = resolvePlayerCommand({
+      command: 'defend',
+      char: maleChar,
+      derived: mDerived,
+      enemies: atkRes.enemies,
+      targetUid: numEnemy.uid,
+      stamina: 50,
+      isOverloaded: false,
+      rng: () => 0.5,
+    });
+    assert.equal(defRes.playerDelta.stamina, 18, 'Defend restores +18 stamina');
+    assert.equal(defRes.playerDelta.defendBuff, true, 'Defend enables defendBuff');
+
+    const eTurnRes = resolveEnemyAndPetTurn({
+      char: maleChar,
+      derived: mDerived,
+      enemies: defRes.enemies.map((e) => ({ ...e, hp: Math.max(10, e.hp) })),
+      defendBuff: true,
+      shieldHp: defRes.playerDelta.shieldHp,
+      isNight: false,
+      rng: () => 0.45,
+    });
+    assert.ok(eTurnRes.rolls.length >= 1, 'Enemy counter-turn emits explicit RNG roll records');
+
+    const dropRes = rollEnemyLootDrops(numEnemy, 1.0, 10, () => 0.15);
+    assert.ok(dropRes.loot.length >= 1 && dropRes.rolls.length >= 1, 'Enemy loot roll emits ground loot & rolls');
 
     const lowProfCheck = checkProfessionRequirement(normalChar, 'blacksmith');
     assert.equal(lowProfCheck.ok, false, 'Low base stats cannot unlock blacksmith profession');

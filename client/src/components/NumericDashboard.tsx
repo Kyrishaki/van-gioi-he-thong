@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Backpack,
+  Bot,
   Building2,
   Compass,
   Crown,
@@ -15,7 +16,9 @@ import {
   LayoutGrid,
   LogOut,
   MessageSquare,
+  Pause,
   PawPrint,
+  Play,
   ScrollText,
   Send,
   Shield,
@@ -30,6 +33,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import {
+  AUTO_PILOT_DELAY_MS,
+  DEFAULT_AUTO_PILOT_CONFIG,
+  decideAutoPilotAction,
+  type AutoPilotConfig,
+  type AutoPilotSpeed,
+} from '../../../shared/autoPilot';
 import type { ItemInstance } from '../../../shared/types';
 import {
   computePlayerAttackPreview,
@@ -192,6 +202,45 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const [logs, setLogs] = useState<NumericCombatLogEntry[]>([]);
   const [sessionStats, setSessionStats] = useState({ rolls: 0, crits: 0, kills: 0 });
+  const [autoPilot, setAutoPilot] = useState<AutoPilotConfig>(() => {
+    try {
+      const raw = localStorage.getItem('vg_autopilot_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AutoPilotConfig>;
+        return {
+          ...DEFAULT_AUTO_PILOT_CONFIG,
+          speed: parsed.speed === 1 || parsed.speed === 2 || parsed.speed === 3 ? parsed.speed : 1,
+          useSkills: typeof parsed.useSkills === 'boolean' ? parsed.useSkills : true,
+          autoCapture: typeof parsed.autoCapture === 'boolean' ? parsed.autoCapture : false,
+          challengeBoss: typeof parsed.challengeBoss === 'boolean' ? parsed.challengeBoss : false,
+          autoFleeLowHp: typeof parsed.autoFleeLowHp === 'boolean' ? parsed.autoFleeLowHp : true,
+          enabled: false,
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return { ...DEFAULT_AUTO_PILOT_CONFIG };
+  });
+  const [autoStatus, setAutoStatus] = useState<string>('');
+  const [autoActionCount, setAutoActionCount] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'vg_autopilot_v1',
+        JSON.stringify({
+          speed: autoPilot.speed,
+          useSkills: autoPilot.useSkills,
+          autoCapture: autoPilot.autoCapture,
+          challengeBoss: autoPilot.challengeBoss,
+          autoFleeLowHp: autoPilot.autoFleeLowHp,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [autoPilot.speed, autoPilot.useSkills, autoPilot.autoCapture, autoPilot.challengeBoss, autoPilot.autoFleeLowHp]);
 
   const selectedDepth = useMemo(
     () => WILD_DEPTH_TIERS.find((d) => d.id === selectedDepthId) ?? WILD_DEPTH_TIERS[0],
@@ -318,15 +367,15 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     s.useItem(item.uid);
   }, []);
 
-  const handleQuickRest = () => {
+  const handleQuickRest = useCallback(() => {
     if (!char || !derived) return;
     store.updateCharacter((prev) => ({ ...prev, hp: derived.maxHp, mp: derived.maxMp }));
     sfx.playSystemDing?.();
     triggerFx({ kind: 'rest', label: '+HP · +MP' });
     appendLog({ category: 'survival', title: 'Hồi đầy HP / MP', summary: '', rolls: [], tone: 'good' });
-  };
+  }, [char, derived, store, triggerFx, appendLog]);
 
-  const handleExplore = () => {
+  const handleExplore = useCallback(() => {
     if (!char || !derived || enemies.some((e) => e.hp > 0)) return;
     setLastLootSummary(null);
     const res = rollWildEncounter(char.currentZone, selectedDepth, char.level, false);
@@ -358,9 +407,9 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       sfx.playSystemDing?.();
       appendLog({ category: 'combat', title: `Gặp ${res.enemies.length} quái`, summary: '', rolls: res.rolls, tone: 'warn' });
     }
-  };
+  }, [char, derived, enemies, selectedDepth, store, triggerFx, appendLog]);
 
-  const handleChallengeZoneBoss = () => {
+  const handleChallengeZoneBoss = useCallback(() => {
     if (!char || enemies.some((e) => e.hp > 0)) return;
     setLastLootSummary(null);
     const boss = spawnZoneBossEncounter(char.currentZone, char.level);
@@ -371,7 +420,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     setShieldHp(0);
     setLastTelemetry({ title: 'Boss vùng', summary: boss.name, rolls: [], tone: 'danger' });
     appendLog({ category: 'combat', title: `Boss · ${boss.name}`, summary: '', rolls: [], tone: 'danger' });
-  };
+  }, [char, enemies, appendLog]);
 
   const handleHitWorldBoss = async () => {
     if (!char || !derived || !worldBoss || worldBoss.hp <= 0) return;
@@ -473,7 +522,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   );
 
   const executeCommand = useCallback(
-    (command: PlayerCommandKind, skillSlotIdx?: 0 | 1 | 2 | 3) => {
+    (command: PlayerCommandKind, skillSlotIdx?: 0 | 1 | 2 | 3, targetUidOverride?: string) => {
       if (!char || !derived || combatBusy) return;
       const alive = enemies.filter((e) => e.hp > 0);
       if (alive.length === 0) return;
@@ -494,7 +543,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         char,
         derived,
         enemies,
-        targetUid: selectedEnemyUid,
+        targetUid: targetUidOverride ?? selectedEnemyUid,
         skillDef,
         stamina: 100,
         isOverloaded: false,
@@ -645,6 +694,67 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     [char, derived, combatBusy, enemies, skillTurnCds, systemTurnCd, selectedEnemyUid, appendLog, turnNumber, defendBuff, shieldHp, processDefeatedEnemies, store, triggerFx]
   );
 
+  // Smart Auto-Pilot Bot loop
+  useEffect(() => {
+    if (!autoPilot.enabled || !char || !derived) return;
+    if (char.isDead) {
+      setAutoPilot((p) => ({ ...p, enabled: false }));
+      setAutoStatus('Đã dừng (nhân vật gục)');
+      store.pushToast('Auto-Pilot tạm dừng', 'Nhân vật đã gục', 'warn');
+      return;
+    }
+    if (activeModal !== null || combatBusy) return;
+
+    const timer = window.setTimeout(() => {
+      const decision = decideAutoPilotAction({
+        config: autoPilot,
+        char,
+        derived,
+        enemies,
+        skillTurnCds,
+        systemTurnCd,
+        hpPotCount,
+        mpPotCount,
+        inPvp: Boolean(activePvp),
+        inDungeon: Boolean(activeDungeon && !activeDungeon.cleared),
+      });
+      setAutoStatus(decision.reason);
+      if (decision.kind !== 'idle') {
+        setAutoActionCount((n) => n + 1);
+      }
+      if (decision.kind === 'rest') handleQuickRest();
+      else if (decision.kind === 'explore') handleExplore();
+      else if (decision.kind === 'boss') handleChallengeZoneBoss();
+      else if (decision.kind === 'potion_hp') useQuickPotion('hp');
+      else if (decision.kind === 'potion_mp') useQuickPotion('mp');
+      else if (decision.kind === 'command') {
+        if (decision.targetUid) setSelectedEnemyUid(decision.targetUid);
+        executeCommand(decision.command, decision.skillSlot, decision.targetUid);
+      }
+    }, AUTO_PILOT_DELAY_MS[autoPilot.speed]);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    autoPilot,
+    char,
+    derived,
+    activeModal,
+    combatBusy,
+    enemies,
+    skillTurnCds,
+    systemTurnCd,
+    hpPotCount,
+    mpPotCount,
+    activePvp,
+    activeDungeon,
+    handleQuickRest,
+    handleExplore,
+    handleChallengeZoneBoss,
+    useQuickPotion,
+    executeCommand,
+    store,
+  ]);
+
   const navigate = useCallback((id: ModalId) => {
     store.setActiveModal(id);
     setMobileTab('play');
@@ -656,6 +766,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const tag = el?.tagName ?? '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement)?.isContentEditable) return;
       if (e.key === 'F1') { e.preventDefault(); store.toggleHotkeysModal(); return; }
+      if (e.key === 'F8') { e.preventDefault(); setAutoPilot((p) => ({ ...p, enabled: !p.enabled })); return; }
       if (e.key === 'F9' && authUser?.role === 'admin') { e.preventDefault(); navigate(activeModal === 'admin' ? null : 'admin'); return; }
       if (e.key === 'Escape') {
         if (drawerOpenLg) return setDrawerOpenLg(false);
@@ -865,6 +976,85 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
             <Compass className="h-3.5 w-3.5 stroke-[1.5]" />
             <span>Đổi Map</span>
           </button>
+        </div>
+      </section>
+
+      {/* Auto-Pilot Bot Control Strip */}
+      <section className={`flex flex-wrap items-center justify-between gap-2 rounded-[12px] border px-3.5 py-2.5 transition-colors ${
+        autoPilot.enabled
+          ? 'border-[#3ea875]/45 bg-[#121916]'
+          : 'border-[rgba(244,242,238,0.08)] bg-[#161619]'
+      }`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setAutoPilot((p) => ({ ...p, enabled: !p.enabled }))}
+            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+              autoPilot.enabled
+                ? 'bg-[#3ea875] text-[#0c120f] hover:bg-[#4ec088]'
+                : 'border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] text-[#f4f2ee] hover:border-[#d4a853]/60'
+            }`}
+          >
+            {autoPilot.enabled ? <Pause className="h-3.5 w-3.5 stroke-[2]" /> : <Bot className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />}
+            <span>{autoPilot.enabled ? 'Auto-Pilot: BẬT' : 'Auto-Pilot: TẮT'}</span>
+            <span className={`rounded px-1 py-0.5 text-[10px] font-mono-num ${
+              autoPilot.enabled ? 'bg-black/20 text-[#0c120f]' : 'bg-[#2a2a30] text-[#b5b0a6]'
+            }`}>F8</span>
+          </button>
+
+          <div className="inline-flex rounded-[7px] bg-[#0f0f11] p-0.5 border border-[rgba(244,242,238,0.08)]">
+            {([1, 2, 3] as AutoPilotSpeed[]).map((spd) => (
+              <button
+                key={spd}
+                onClick={() => setAutoPilot((p) => ({ ...p, speed: spd }))}
+                className={`rounded-[5px] px-2 py-1 text-[11px] font-mono-num font-medium cursor-pointer ${
+                  autoPilot.speed === spd
+                    ? 'bg-[#26262b] text-[#d4a853]'
+                    : 'text-[#7c776e] hover:text-[#f4f2ee]'
+                }`}
+              >
+                {spd}x
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {([
+              { key: 'useSkills', label: 'Chiêu' },
+              { key: 'autoCapture', label: 'Bắt thú' },
+              { key: 'challengeBoss', label: 'Boss' },
+              { key: 'autoFleeLowHp', label: 'An toàn' },
+            ] as const).map((opt) => {
+              const active = autoPilot[opt.key];
+              return (
+                <button
+                  key={opt.key}
+                  onClick={() => setAutoPilot((p) => ({ ...p, [opt.key]: !p[opt.key] }))}
+                  className={`rounded-[6px] border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
+                    active
+                      ? 'border-[#d4a853]/45 bg-[#201d17] text-[#e9cb87]'
+                      : 'border-[rgba(244,242,238,0.08)] bg-[#141417] text-[#7c776e] hover:text-[#f4f2ee]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 font-mono-num text-[11px]">
+          {autoPilot.enabled ? (
+            <>
+              <span className="h-2 w-2 rounded-full bg-[#3ea875] animate-pulse" />
+              <span className="text-[#3ea875] max-w-[200px] truncate">{autoStatus || 'Đang chạy'}</span>
+              <span className="text-[#7c776e]">· {autoActionCount} lượt</span>
+            </>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[#7c776e]">
+              <Play className="h-3 w-3 stroke-[1.5]" />
+              <span>Bot tự dò & đánh</span>
+            </span>
+          )}
         </div>
       </section>
 
@@ -1220,6 +1410,17 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
             <span className="rounded-[4px] bg-[#1e1e22] px-1.5 py-0.5 font-mono-num text-[11px] text-[#d4a853]">
               Lv.{char.level}
             </span>
+            {autoPilot.enabled && (
+              <button
+                onClick={() => setAutoPilot((p) => ({ ...p, enabled: false }))}
+                title="Nhấn để tắt Auto-Pilot [F8]"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[#3ea875]/45 bg-[#121e18] px-2 py-0.5 text-[11px] font-medium text-[#3ea875] cursor-pointer hover:bg-[#17281f]"
+              >
+                <Bot className="h-3 w-3 stroke-[1.8]" />
+                <span className="font-mono-num">Auto {autoPilot.speed}x</span>
+                {activeModal !== null && <span className="text-[#d4a853]">· Tạm dừng</span>}
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-xs">
@@ -1293,12 +1494,20 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       {/* Main Workspace */}
       <main className="mx-auto w-full max-w-[1600px] flex-1 lg:overflow-hidden px-4 pt-4 pb-20 lg:pb-4">
-        <div className="hidden xl:grid xl:grid-cols-[216px_minmax(0,1fr)_316px] gap-4 h-full">
+        <div
+          className={`hidden xl:grid gap-4 h-full ${
+            activeModal === 'rift'
+              ? 'xl:grid-cols-[216px_minmax(0,1fr)]'
+              : 'xl:grid-cols-[216px_minmax(0,1fr)_316px]'
+          }`}
+        >
           <aside className="h-full overflow-y-auto pr-1">{sidebarContent}</aside>
           <div className="h-full overflow-y-auto pr-1">
             {activeModal === null ? combatHomeContent : renderPage(activeModal)}
           </div>
-          <div className="h-full overflow-hidden">{rightPanel}</div>
+          {activeModal !== 'rift' && (
+            <div className="h-full overflow-hidden">{rightPanel}</div>
+          )}
         </div>
 
         <div className="hidden lg:grid xl:hidden lg:grid-cols-[208px_minmax(0,1fr)] gap-4 h-full relative">

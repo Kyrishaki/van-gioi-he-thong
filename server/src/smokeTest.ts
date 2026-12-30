@@ -76,6 +76,7 @@ import {
   TOWN_STATIONS,
   WILD_DEPTH_TIERS,
 } from '../../shared/numericCombat';
+import { decideAutoPilotAction, DEFAULT_AUTO_PILOT_CONFIG } from '../../shared/autoPilot';
 import { checkZoneAccess, PASS_ITEMS, RACE_ORDER, RACES, rollRandomRace } from '../../shared/races';
 import { getAllRngTierReports, getCoinFlipStats } from '../../shared/rngStats';
 import { SKILL_TREE_BRANCH_ORDER, SKILL_TREE_NODES } from '../../shared/skillTree';
@@ -1535,6 +1536,151 @@ async function runSmokeTest() {
     assert.ok(getDungeonEntryFee('SSS') > getDungeonEntryFee('F'));
     const ss = formatSpiritStones(102500).breakdown;
     assert.ok(ss.includes('Thượng') && ss.includes('Trung') && ss.includes('Hạ'), 'Spirit stone breakdown');
+
+    // Auto-Pilot decision engine checks
+    const apChar = buildNewCharacterState({
+      id: 'smoke_autopilot_bot',
+      name: 'BotTester',
+      systemId: SYSTEMS[0].id,
+      avatar: { cloakColor: '#3b82f6', trimColor: '#d4a853', auraColor: '#38bdf8' },
+      coinRolls: baseRoll,
+      talents: [],
+    });
+    const apDerived = computeDerivedStats(apChar);
+    apChar.hp = Math.round(apDerived.maxHp * 0.4);
+    apChar.mp = apDerived.maxMp;
+    assert.equal(
+      decideAutoPilotAction({
+        config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true },
+        char: apChar,
+        derived: apDerived,
+        enemies: [],
+        skillTurnCds: [0, 0, 0, 0],
+        systemTurnCd: 0,
+        hpPotCount: 0,
+        mpPotCount: 0,
+        inPvp: false,
+        inDungeon: false,
+      }).kind,
+      'rest',
+      'Auto-Pilot rests out of combat when HP is below threshold'
+    );
+
+    apChar.hp = apDerived.maxHp;
+    assert.equal(
+      decideAutoPilotAction({
+        config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true },
+        char: apChar,
+        derived: apDerived,
+        enemies: [],
+        skillTurnCds: [0, 0, 0, 0],
+        systemTurnCd: 0,
+        hpPotCount: 0,
+        mpPotCount: 0,
+        inPvp: false,
+        inDungeon: false,
+      }).kind,
+      'explore',
+      'Auto-Pilot explores when healthy'
+    );
+    assert.equal(
+      decideAutoPilotAction({
+        config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, challengeBoss: true },
+        char: apChar,
+        derived: apDerived,
+        enemies: [],
+        skillTurnCds: [0, 0, 0, 0],
+        systemTurnCd: 0,
+        hpPotCount: 0,
+        mpPotCount: 0,
+        inPvp: false,
+        inDungeon: false,
+      }).kind,
+      'boss',
+      'Auto-Pilot challenges Boss when challengeBoss is enabled'
+    );
+
+    const apEnemy = rollWildEncounter('open_world', WILD_DEPTH_TIERS[0], 1, false, () => 0.1).enemies![0];
+    apChar.hp = Math.round(apDerived.maxHp * 0.2);
+    assert.equal(
+      decideAutoPilotAction({
+        config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true },
+        char: apChar,
+        derived: apDerived,
+        enemies: [apEnemy],
+        skillTurnCds: [0, 0, 0, 0],
+        systemTurnCd: 0,
+        hpPotCount: 2,
+        mpPotCount: 0,
+        inPvp: false,
+        inDungeon: false,
+      }).kind,
+      'potion_hp',
+      'Auto-Pilot uses HP potion when HP < 35%'
+    );
+    const fleeDecision = decideAutoPilotAction({
+      config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoFleeLowHp: true },
+      char: apChar,
+      derived: apDerived,
+      enemies: [apEnemy],
+      skillTurnCds: [0, 0, 0, 0],
+      systemTurnCd: 0,
+      hpPotCount: 0,
+      mpPotCount: 0,
+      inPvp: false,
+      inDungeon: false,
+    });
+    assert.equal(fleeDecision.kind, 'command');
+    assert.equal(fleeDecision.command, 'flee', 'Auto-Pilot flees at critical HP when no potion');
+    const defendDecision = decideAutoPilotAction({
+      config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoFleeLowHp: false },
+      char: apChar,
+      derived: apDerived,
+      enemies: [apEnemy],
+      skillTurnCds: [0, 0, 0, 0],
+      systemTurnCd: 0,
+      hpPotCount: 0,
+      mpPotCount: 0,
+      inPvp: false,
+      inDungeon: false,
+    });
+    assert.equal(defendDecision.kind, 'command');
+    assert.equal(defendDecision.command, 'defend', 'Auto-Pilot defends at critical HP when autoFleeLowHp is off');
+
+    apChar.hp = apDerived.maxHp;
+    const lowCapEnemy = { ...apEnemy, hp: Math.max(1, Math.round(apEnemy.maxHp * 0.2)), captureBaseRate: 0.55 };
+    const capDecision = decideAutoPilotAction({
+      config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoCapture: true },
+      char: apChar,
+      derived: apDerived,
+      enemies: [lowCapEnemy],
+      skillTurnCds: [0, 0, 0, 0],
+      systemTurnCd: 0,
+      hpPotCount: 0,
+      mpPotCount: 0,
+      inPvp: false,
+      inDungeon: false,
+    });
+    assert.equal(capDecision.kind, 'command');
+    assert.equal(capDecision.command, 'capture', 'Auto-Pilot captures weak enemy when autoCapture is enabled');
+
+    apChar.isDead = true;
+    assert.equal(
+      decideAutoPilotAction({
+        config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true },
+        char: apChar,
+        derived: apDerived,
+        enemies: [apEnemy],
+        skillTurnCds: [0, 0, 0, 0],
+        systemTurnCd: 0,
+        hpPotCount: 0,
+        mpPotCount: 0,
+        inPvp: false,
+        inDungeon: false,
+      }).kind,
+      'idle',
+      'Auto-Pilot stops when character is dead'
+    );
 
     console.log('[SMOKE] ALL CHECKS PASSED SUCCESSFULLY!');
   } finally {

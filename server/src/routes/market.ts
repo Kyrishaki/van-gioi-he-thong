@@ -7,9 +7,11 @@ import { MARKET_STALL_METAS, resolveMarketStallMeta, STREET_STALL_KINDS } from '
 import {
   buildItemInstanceFromCatalog,
   canInventoryFitItem,
+  consumeRegionalStock,
   findStallCatalogItem,
   getBlackMarketState,
   getNpcMarketState,
+  getRegionalRemainingStock,
   getStallCatalog,
   MAX_INVENTORY_SLOTS,
   MAX_PURCHASE_QUANTITY,
@@ -68,26 +70,36 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
     return trimmed.length > 0 ? trimmed.slice(0, 128) : null;
   };
 
-  router.get('/stalls', (_req, res) => {
+  router.get('/stalls', (req, res) => {
+    const zone = typeof req.query.zone === 'string' && req.query.zone.trim() ? req.query.zone.trim() : 'open_world';
     const stalls = [...STREET_STALL_KINDS, 'general' as const].map((kind) => ({
       stall: MARKET_STALL_METAS[kind],
-      items: getStallCatalog(kind),
+      items: getStallCatalog(kind).map((it) => {
+        const st = getRegionalRemainingStock(zone, it.itemId);
+        return { ...it, remainingStock: st.remaining, dailyLimit: st.limit };
+      }),
     }));
     res.json({
+      zone,
       stalls,
       maxInventorySlots: MAX_INVENTORY_SLOTS,
     });
   });
 
   router.get('/stalls/:stallKind', (req, res) => {
+    const zone = typeof req.query.zone === 'string' && req.query.zone.trim() ? req.query.zone.trim() : 'open_world';
     const paramStallKind = typeof req.params.stallKind === 'string' ? req.params.stallKind : undefined;
     const stallMeta = resolveMarketStallMeta({
       stallKind: paramStallKind,
       stallId: typeof req.query.stallId === 'string' ? req.query.stallId : undefined,
     });
     res.json({
+      zone,
       stall: stallMeta,
-      items: getStallCatalog(stallMeta.stallKind),
+      items: getStallCatalog(stallMeta.stallKind).map((it) => {
+        const st = getRegionalRemainingStock(zone, it.itemId);
+        return { ...it, remainingStock: st.remaining, dailyLimit: st.limit };
+      }),
       maxInventorySlots: MAX_INVENTORY_SLOTS,
     });
   });
@@ -157,6 +169,18 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
       if (charState.isDead) {
         db.exec('ROLLBACK');
         res.status(400).json({ error: 'Nhân vật đã tử vong, không thể giao dịch.' });
+        return;
+      }
+
+      const marketZone = charState.currentZone || 'open_world';
+      const stockCheck = getRegionalRemainingStock(marketZone, itemDef.itemId);
+      if (stockCheck.remaining < quantity) {
+        db.exec('ROLLBACK');
+        res.status(409).json({
+          error: `Chợ khu vực này chỉ còn ${stockCheck.remaining}/${stockCheck.limit} "${itemDef.name}" hôm nay. Hãy đổi vùng hoặc chờ ngày mới!`,
+          remainingStock: stockCheck.remaining,
+          dailyLimit: stockCheck.limit,
+        });
         return;
       }
 
@@ -247,8 +271,13 @@ export function createMarketRouter(db: DatabaseSync, broadcaster: MarketBroadcas
         charId
       );
 
+      const stockAfter = consumeRegionalStock(marketZone, itemDef.itemId, quantity);
+
       const responsePayload = {
         ok: true,
+        zone: marketZone,
+        remainingStock: stockAfter.remaining,
+        dailyLimit: stockAfter.limit,
         stallId: stallMeta.stallId,
         stallKind: stallMeta.stallKind,
         stallLabel: stallMeta.label,

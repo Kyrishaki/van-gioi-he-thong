@@ -736,6 +736,55 @@ export function isSkillAoE(skill: SkillDef): boolean {
   );
 }
 
+export interface PlayerInjuryPenalties {
+  fleePenaltyPct: number;
+  dodgePenaltyPct: number;
+  hitPenaltyPct: number;
+  atkMult: number;
+  turnBleedDmg: number;
+  activeLabels: Array<{ id: string; label: string; penalty: string; severity: 'warn' | 'danger' }>;
+}
+
+export function getPlayerInjuryPenalties(char: CharacterState, now = Date.now()): PlayerInjuryPenalties {
+  const surv = char.survival;
+  let fleePenaltyPct = 0;
+  let dodgePenaltyPct = 0;
+  let hitPenaltyPct = 0;
+  let atkMult = 1;
+  let turnBleedDmg = 0;
+  const activeLabels: PlayerInjuryPenalties['activeLabels'] = [];
+
+  if (!surv) {
+    return { fleePenaltyPct, dodgePenaltyPct, hitPenaltyPct, atkMult, turnBleedDmg, activeLabels };
+  }
+
+  if (surv.fracture) {
+    fleePenaltyPct += 30;
+    dodgePenaltyPct += 12;
+    activeLabels.push({ id: 'fracture', label: 'Gãy chân', penalty: '-30% Chạy · -12% Né', severity: 'danger' });
+  }
+  const bleed = surv.bleedSeverity ?? 0;
+  if (bleed > 0 && (surv.bandagedUntil ?? 0) <= now) {
+    const dmg = Math.max(4, Math.round(bleed * 0.45));
+    turnBleedDmg += dmg;
+    activeLabels.push({ id: 'bleed', label: `Chảy máu (${Math.round(bleed)}%)`, penalty: `-${dmg} HP/lượt`, severity: 'danger' });
+  }
+  const infection = surv.infectionLevel ?? 0;
+  if (infection >= 15) {
+    hitPenaltyPct += 15;
+    const dmg = Math.max(3, Math.round(infection * 0.25));
+    turnBleedDmg += dmg;
+    activeLabels.push({ id: 'infection', label: `Nhiễm độc (${Math.round(infection)}%)`, penalty: `-15% Trúng · -${dmg} HP/lượt`, severity: 'danger' });
+  }
+  const pain = surv.painLevel ?? 0;
+  if (pain >= 20) {
+    atkMult = 0.88;
+    activeLabels.push({ id: 'pain', label: `Đau nhức (${Math.round(pain)}%)`, penalty: '-12% Sát thương', severity: 'warn' });
+  }
+
+  return { fleePenaltyPct, dodgePenaltyPct, hitPenaltyPct, atkMult, turnBleedDmg, activeLabels };
+}
+
 export function computePlayerAttackPreview(
   char: CharacterState,
   derived: DerivedStats,
@@ -748,7 +797,10 @@ export function computePlayerAttackPreview(
   const enemyDef = target?.def ?? 5;
   const support = Boolean(skillDef && isSkillSupport(skillDef));
   const aoe = Boolean(skillDef && isSkillAoE(skillDef));
-  const hitChancePct = support ? 100 : clamp(Math.round(84 + (agi - enemySpeed * 0.25) * 0.35 + luk * 0.15), 55, 98);
+  const inj = getPlayerInjuryPenalties(char);
+  const hitChancePct = support
+    ? 100
+    : clamp(Math.round(84 + (agi - enemySpeed * 0.25) * 0.35 + luk * 0.15 - inj.hitPenaltyPct), 40, 98);
   const critChancePct = clamp(Math.round((derived.critRate ?? 0.08) * 100), 3, 95);
   const critMult = Number(Math.max(1.3, derived.critMult ?? 1.5).toFixed(2));
   const staminaCost = skillDef ? 5 : 8;
@@ -765,7 +817,7 @@ export function computePlayerAttackPreview(
       baseAttack = (derived.physAtk + derived.magAtk) * 0.62;
     }
   }
-  const rawMid = Math.max(6, baseAttack * scale - enemyDef * 0.55);
+  const rawMid = Math.max(6, baseAttack * scale * inj.atkMult - enemyDef * 0.55);
   const minDmg = support ? 0 : Math.max(3, Math.round(rawMid * 0.85));
   const maxDmg = support ? 0 : Math.max(minDmg + 2, Math.round(rawMid * 1.15));
 
@@ -828,9 +880,16 @@ export function resolvePlayerCommand(params: {
 
   if (params.command === 'flee') {
     const agi = params.char.baseStats?.agi ?? 10;
+    const inj = getPlayerInjuryPenalties(params.char);
     const chance = clamp(
-      Math.round(52 + agi * 0.65 + (params.stamina < 20 ? -18 : 0) + (params.isOverloaded ? -20 : 0)),
-      20,
+      Math.round(
+        52 +
+          agi * 0.65 +
+          (params.stamina < 20 ? -18 : 0) +
+          (params.isOverloaded ? -20 : 0) -
+          inj.fleePenaltyPct
+      ),
+      15,
       92
     );
     const rolled = rollD100(rng);
@@ -1078,12 +1137,17 @@ export function resolveEnemyAndPetTurn(params: {
     });
   }
 
-  // 2. DoT & enemy actions
+  // 2. DoT & enemy actions (with player injury penalties & enemy wound procs)
+  const inj = getPlayerInjuryPenalties(params.char);
   const dodgeChancePct = clamp(
-    Math.round((params.derived.dodgeRate ?? 0.05) * 100) + (params.defendBuff ? 25 : 0),
+    Math.round((params.derived.dodgeRate ?? 0.05) * 100) + (params.defendBuff ? 25 : 0) - inj.dodgePenaltyPct,
     3,
     78
   );
+  if (inj.turnBleedDmg > 0) {
+    playerHpLoss += inj.turnBleedDmg;
+    summaryLines.push(`Chấn thương mất ${inj.turnBleedDmg} HP`);
+  }
   const effectiveDef = Math.round(params.derived.defense * (params.defendBuff ? 1.45 : 1));
 
   for (const enemy of enemies) {
@@ -1155,6 +1219,25 @@ export function resolveEnemyAndPetTurn(params: {
         success: false,
       });
       summaryLines.push(`${displayName} gây ${netLoss} HP${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}`);
+
+      // Inflict realistic combat injuries/debuffs when unblocked hit connects
+      if (netLoss > 0 && !enemy.isTraining) {
+        const wRoll = rollD100(rng);
+        if ((enemy.intent === 'heavy' || enemy.intent === 'charge') && wRoll <= 28) {
+          woundProcs.fracture = true;
+          woundProcs.painDelta += 22;
+          summaryLines.push('Chấn thương: Gãy chân (-30% Chạy, -12% Né)');
+        } else if (enemy.intent === 'bleed_claw' && wRoll <= 45) {
+          woundProcs.bleedDelta += 25;
+          summaryLines.push('Chấn thương: Chảy máu');
+        } else if (enemy.intent === 'poison_spit' && wRoll <= 45) {
+          woundProcs.infectionDelta += 22;
+          summaryLines.push('Chấn thương: Nhiễm độc (-15% Trúng)');
+        } else if (wRoll <= 14) {
+          woundProcs.painDelta += 16;
+          summaryLines.push('Chấn thương: Đau nhức (-12% Sát thương)');
+        }
+      }
     }
 
     // Roll next turn intent

@@ -236,11 +236,17 @@ export const OverviewWorldMap: React.FC = () => {
     setSelectedZone(currentZone);
   }, [currentZone, handleResetView]);
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.14 : -0.14;
-    setZoom((z) => clampZoom(z + delta));
-  };
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.14 : -0.14;
+      setZoom((z) => clampZoom(z + delta));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -368,7 +374,6 @@ export const OverviewWorldMap: React.FC = () => {
       {/* Giant Pannable / Zoomable Cartographic Map Viewport */}
       <div
         ref={viewportRef}
-        onWheel={handleWheel}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}

@@ -48,11 +48,15 @@ import {
   FISHING_LURES,
   FISHING_RODS,
   FISHING_SPOTS,
+  getDailyAutoFishStatus,
   getFishingLocationForZone,
   getSystemOfficialPrice,
+  MAX_DAILY_AUTO_FISH,
   rollFishingCatch,
   validateFishingCast,
 } from '../../shared/fishing';
+import { BEGINNER_GUIDE_STEPS } from '../../shared/guideSteps';
+import { consumeRegionalStock, getRegionalRemainingStock } from './economy';
 import { applyFeedPet, drainPetHunger, getPetHungerStatus } from '../../shared/pets';
 import { evaluatePlantingSuitability } from '../../shared/farming';
 import { RANK_ORDER } from '../../shared/ranks';
@@ -84,6 +88,7 @@ import {
 import { computeCarryWeight, computeSurvivalMoodles, MANUAL_ACTION_META } from '../../shared/survival';
 import {
   computePlayerAttackPreview,
+  getPlayerInjuryPenalties,
   resolveEnemyAndPetTurn,
   resolvePlayerCommand,
   rollEnemyLootDrops,
@@ -412,12 +417,16 @@ async function runSmokeTest() {
     assert.equal(bmRes.status, 200, 'Black Market endpoint must return 200');
     const bmJson = (await bmRes.json()) as {
       wantedCategories: string[];
+      baseMultiplier: number;
       hotMultiplier: number;
+      riskChance: number;
       contrabandOffers: unknown[];
     };
     assert.ok(bmJson.wantedCategories.length >= 2, 'Black market must have >= 2 hot categories');
-    assert.ok(bmJson.hotMultiplier >= 1.7, 'Black market hotMultiplier must be >= 1.7');
-    assert.ok(bmJson.contrabandOffers.length >= 5, 'Black market must offer >= 5 contraband items');
+    assert.equal(bmJson.baseMultiplier, 1.0, 'Black market has 0% spread (baseMultiplier === 1.0)');
+    assert.equal(bmJson.hotMultiplier, 1.35, 'Black market hotMultiplier must be 1.35');
+    assert.equal(bmJson.riskChance, 0, 'Black market has no patrol risk/fine');
+    assert.equal(bmJson.contrabandOffers.length, 0, 'Black market is strictly sell-only');
 
     // 3. Seeded characters & leaderboard
     const lbRes = await fetch(`${base}/api/leaderboard`);
@@ -1819,6 +1828,85 @@ async function runSmokeTest() {
     assert.equal(getFarmPlotUnlockFee(6), 180);
     assert.equal(getFarmPlotUnlockFee(9), 320);
     assert.equal(getFarmPlotUnlockFee(14), 550);
+
+    // Injury penalties (fracture / infection / pain)
+    const injChar = {
+      ...apChar,
+      survival: {
+        ...ensureCalendarSurvival(apChar.survival),
+        fracture: true,
+        infectionLevel: 40,
+        painLevel: 30,
+        bleedSeverity: 0,
+        bandagedUntil: 0,
+      },
+    };
+    const inj = getPlayerInjuryPenalties(injChar);
+    assert.equal(inj.fleePenaltyPct, 30, 'Fracture applies -30% flee penalty');
+    assert.equal(inj.dodgePenaltyPct, 12, 'Fracture applies -12% dodge penalty');
+    assert.equal(inj.hitPenaltyPct, 15, 'Infection applies -15% hit penalty');
+    assert.equal(inj.atkMult, 0.88, 'Pain applies -12% ATK multiplier');
+
+    // Daily 50 auto-fish limit & next-day reset
+    assert.equal(getDailyAutoFishStatus(undefined).remaining, MAX_DAILY_AUTO_FISH, 'Fresh fishing gets 50 auto attempts');
+    const todaySt = getDailyAutoFishStatus({
+      dailyAutoDate: new Date().toISOString().slice(0, 10),
+      dailyAutoCount: 50,
+    });
+    assert.equal(todaySt.remaining, 0, 'Exhausted today auto-fish returns 0 remaining');
+    const oldDaySt = getDailyAutoFishStatus({
+      dailyAutoDate: '2020-01-01',
+      dailyAutoCount: 50,
+    });
+    assert.equal(oldDaySt.remaining, MAX_DAILY_AUTO_FISH, 'Different date resets daily auto-fish cap');
+
+    // Modular Auto-Pilot decisions
+    const baseCtx = {
+      char: apChar,
+      derived: apDerived,
+      enemies: [],
+      skillTurnCds: [0, 0, 0, 0] as [number, number, number, number],
+      systemTurnCd: 0,
+      hpPotCount: 2,
+      mpPotCount: 2,
+      inPvp: false,
+      inDungeon: false,
+    };
+    apChar.hp = apDerived.maxHp;
+    apChar.mp = apDerived.maxMp;
+    apChar.stamina = apDerived.maxStamina || 100;
+    assert.equal(
+      decideAutoPilotAction({ ...baseCtx, config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoCombat: false, autoFarm: true }, hasFarmWork: true }).kind,
+      'auto_farm',
+      'Modular auto-pilot picks auto_farm'
+    );
+    assert.equal(
+      decideAutoPilotAction({ ...baseCtx, config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoCombat: false, autoFish: true }, canAutoFish: true }).kind,
+      'auto_fish',
+      'Modular auto-pilot picks auto_fish'
+    );
+    assert.equal(
+      decideAutoPilotAction({ ...baseCtx, config: { ...DEFAULT_AUTO_PILOT_CONFIG, enabled: true, autoCombat: false, autoTrade: true }, hasTradeItems: true }).kind,
+      'auto_trade',
+      'Modular auto-pilot picks auto_trade'
+    );
+
+    // Regional daily stock isolation across zones
+    const stockItemId = 'pot_hp_small';
+    const zABefore = getRegionalRemainingStock('forest', stockItemId);
+    const zBBefore = getRegionalRemainingStock('glacier', stockItemId);
+    assert.ok(zABefore.remaining >= 2, 'Forest has daily stock');
+    const consumed = consumeRegionalStock('forest', stockItemId, 2);
+    assert.equal(consumed.ok, true, 'Consuming 2 in forest succeeds');
+    assert.equal(consumed.remaining, zABefore.remaining - 2, 'Consume returns updated remaining stock');
+    assert.equal(getRegionalRemainingStock('forest', stockItemId).remaining, zABefore.remaining - 2, 'Forest stock decremented');
+    assert.equal(getRegionalRemainingStock('glacier', stockItemId).remaining, zBBefore.remaining, 'Glacier stock unaffected');
+
+    // Step-by-step beginner guide integrity (8 parts)
+    assert.equal(BEGINNER_GUIDE_STEPS.length, 8, 'Expected 8 beginner guide parts');
+    for (const st of BEGINNER_GUIDE_STEPS) {
+      assert.ok(st.title.trim().length > 0 && st.summary.trim().length > 0 && st.bullets.length >= 3, `Guide part ${st.part} complete`);
+    }
 
     console.log('[SMOKE] ALL CHECKS PASSED SUCCESSFULLY!');
   } finally {

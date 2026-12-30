@@ -13,6 +13,11 @@ export const AUTO_PILOT_DELAY_MS: Record<AutoPilotSpeed, number> = {
 export interface AutoPilotConfig {
   enabled: boolean;
   speed: AutoPilotSpeed;
+  autoCombat: boolean;
+  autoFish: boolean;
+  autoFarm: boolean;
+  autoCraft: boolean;
+  autoTrade: boolean;
   useSkills: boolean;
   autoCapture: boolean;
   challengeBoss: boolean;
@@ -23,6 +28,11 @@ export interface AutoPilotConfig {
 export const DEFAULT_AUTO_PILOT_CONFIG: AutoPilotConfig = {
   enabled: false,
   speed: 1,
+  autoCombat: true,
+  autoFish: false,
+  autoFarm: false,
+  autoCraft: false,
+  autoTrade: false,
   useSkills: true,
   autoCapture: false,
   challengeBoss: false,
@@ -34,6 +44,10 @@ export type AutoPilotDecision =
   | { kind: 'rest'; reason: string }
   | { kind: 'explore'; reason: string }
   | { kind: 'boss'; reason: string }
+  | { kind: 'auto_fish'; reason: string }
+  | { kind: 'auto_farm'; reason: string }
+  | { kind: 'auto_craft'; reason: string }
+  | { kind: 'auto_trade'; reason: string }
   | { kind: 'potion_hp'; reason: string }
   | { kind: 'potion_mp'; reason: string }
   | { kind: 'idle'; reason: string }
@@ -56,6 +70,10 @@ export interface AutoPilotContext {
   mpPotCount: number;
   inPvp: boolean;
   inDungeon: boolean;
+  canAutoFish?: boolean;
+  hasFarmWork?: boolean;
+  canAutoCraft?: boolean;
+  hasTradeItems?: boolean;
 }
 
 function computeCaptureChance(enemy: NumericEnemy, derived: DerivedStats): number {
@@ -64,7 +82,22 @@ function computeCaptureChance(enemy: NumericEnemy, derived: DerivedStats): numbe
 }
 
 export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision {
-  const { config, char, derived, enemies, skillTurnCds, systemTurnCd, hpPotCount, mpPotCount, inPvp, inDungeon } = ctx;
+  const {
+    config,
+    char,
+    derived,
+    enemies,
+    skillTurnCds,
+    systemTurnCd,
+    hpPotCount,
+    mpPotCount,
+    inPvp,
+    inDungeon,
+    canAutoFish,
+    hasFarmWork,
+    canAutoCraft,
+    hasTradeItems,
+  } = ctx;
 
   if (char.isDead) {
     return { kind: 'idle', reason: 'Nhân vật đã gục' };
@@ -72,19 +105,34 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
 
   const hpPct = (char.hp / Math.max(1, derived.maxHp)) * 100;
   const mpPct = (char.mp / Math.max(1, derived.maxMp)) * 100;
+  const stamPct = (char.stamina / Math.max(1, derived.maxStamina || 100)) * 100;
   const alive = enemies.filter((e) => e.hp > 0);
 
   if (alive.length === 0) {
-    if (hpPct < config.restBelowHpPct || mpPct < 30) {
-      return { kind: 'rest', reason: 'Hồi đầy HP/MP' };
+    if (hpPct < config.restBelowHpPct || mpPct < 30 || stamPct < 20) {
+      return { kind: 'rest', reason: 'Hồi đầy HP/MP/TL' };
     }
-    if (config.challengeBoss && !inDungeon && !inPvp) {
-      return { kind: 'boss', reason: 'Khiêu chiến Boss vùng' };
+    if (config.autoFarm && hasFarmWork) {
+      return { kind: 'auto_farm', reason: 'Tự chăm sóc Linh điền' };
     }
-    return { kind: 'explore', reason: 'Dò tìm (1d100)' };
+    if (config.autoTrade && hasTradeItems) {
+      return { kind: 'auto_trade', reason: 'Tự bán hàng tại Chợ Đen' };
+    }
+    if (config.autoCraft && canAutoCraft) {
+      return { kind: 'auto_craft', reason: 'Tự luyện đan hồi huyết' };
+    }
+    if (config.autoFish && canAutoFish) {
+      return { kind: 'auto_fish', reason: 'Tự động câu cá' };
+    }
+    if (config.autoCombat) {
+      if (config.challengeBoss && !inDungeon && !inPvp) {
+        return { kind: 'boss', reason: 'Khiêu chiến Boss vùng' };
+      }
+      return { kind: 'explore', reason: 'Dò tìm (1d100)' };
+    }
+    return { kind: 'idle', reason: 'Đang chờ tác vụ' };
   }
 
-  // Pick focus target: captureable low-HP target if autoCapture is on, else lowest HP (tie-break highest ATK)
   const capturable =
     config.autoCapture && !inPvp
       ? alive.find(
@@ -102,7 +150,6 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
       return b.atk - a.atk;
     })[0];
 
-  // Survival first
   if (hpPct < 35 && hpPotCount > 0) {
     return { kind: 'potion_hp', reason: 'Uống đan hồi HP' };
   }
@@ -113,7 +160,6 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
     return { kind: 'command', command: 'defend', targetUid: target.uid, reason: 'HP thấp — phòng thủ' };
   }
 
-  // Auto-Capture
   if (capturable) {
     const pct = Math.round(computeCaptureChance(capturable, derived) * 100);
     return {
@@ -124,12 +170,10 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
     };
   }
 
-  // MP Potion when low and skills enabled
   if (config.useSkills && mpPct < 20 && mpPotCount > 0) {
     return { kind: 'potion_mp', reason: 'Uống đan hồi MP' };
   }
 
-  // System active skill [Z]
   if (
     config.useSkills &&
     systemTurnCd === 0 &&
@@ -138,7 +182,6 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
     return { kind: 'command', command: 'system_skill', targetUid: target.uid, reason: 'Tuyệt kỹ Hệ thống' };
   }
 
-  // Equipped skills [Q/E/R/T]
   if (config.useSkills) {
     const basicPrev = computePlayerAttackPreview(char, derived, target, null);
     const basicAvg = (basicPrev.minDmg + basicPrev.maxDmg) / 2;
@@ -171,30 +214,13 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
 
     if (hpPct < 60 && bestSupportSlot !== null) {
       const skName = SKILL_MAP[char.equippedSkills[bestSupportSlot]!]?.name ?? 'Hỗ trợ';
-      return {
-        kind: 'command',
-        command: 'skill',
-        skillSlot: bestSupportSlot,
-        targetUid: target.uid,
-        reason: `Tung ${skName}`,
-      };
+      return { kind: 'command', command: 'skill', skillSlot: bestSupportSlot, targetUid: target.uid, reason: `Tung ${skName}` };
     }
 
     if (bestDmgSlot !== null) {
-      return {
-        kind: 'command',
-        command: 'skill',
-        skillSlot: bestDmgSlot,
-        targetUid: target.uid,
-        reason: `Tung ${bestDmgName}`,
-      };
+      return { kind: 'command', command: 'skill', skillSlot: bestDmgSlot, targetUid: target.uid, reason: `Tung ${bestDmgName}` };
     }
   }
 
-  return {
-    kind: 'command',
-    command: 'basic_attack',
-    targetUid: target.uid,
-    reason: `Đánh ${target.name}`,
-  };
+  return { kind: 'command', command: 'basic_attack', targetUid: target.uid, reason: `Đánh ${target.name}` };
 }

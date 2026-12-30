@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Backpack,
+  BookOpen,
   Bot,
   Building2,
   Compass,
@@ -26,6 +28,7 @@ import {
   Shield,
   Sparkles,
   Sprout,
+  Stethoscope,
   Store,
   Swords,
   Trophy,
@@ -46,6 +49,7 @@ import type { ItemInstance } from '../../../shared/types';
 import {
   computePlayerAttackPreview,
   ENEMY_INTENT_META,
+  getPlayerInjuryPenalties,
   type NumericCombatLogEntry,
   type NumericEnemy,
   type PlayerCommandKind,
@@ -61,6 +65,11 @@ import {
   WILD_DEPTH_TIERS,
   type WildDepthTier,
 } from '../../../shared/numericCombat';
+import {
+  FISHING_BAITS,
+  getDailyAutoFishStatus,
+  getFishingLocationForZone,
+} from '../../../shared/fishing';
 import { SKILL_MAP } from '../../../shared/skills';
 import {
   getLockedFeatureUnlockGuide,
@@ -81,7 +90,9 @@ import { sfx } from '../audio/sfx';
 import { type ModalId, useGameStore } from '../store/useGameStore';
 import { RankBadge } from './RankBadge';
 import { ActionStage, type ActionVisualEvent } from './ActionStage';
+import { BeginnerGuide } from './BeginnerGuide';
 import { CurrencyBadge } from './CurrencyBadge';
+import { DiceRollSpinner } from './DiceRollSpinner';
 
 type RightTab = 'log' | 'chat';
 type MobileTab = 'play' | 'menu' | 'log';
@@ -121,43 +132,6 @@ const IntentIcon: React.FC<{ kind: string }> = ({ kind }) => {
     case 'charge': return <Footprints className={cls} />;
     default: return <Swords className={cls} />;
   }
-};
-
-const ProbabilityGauge: React.FC<{ roll: RngRollRecord }> = ({ roll }) => {
-  const hasTarget = typeof roll.target === 'number' && roll.formula.includes('1d100');
-  const clampedTarget = hasTarget ? Math.max(0, Math.min(100, roll.target!)) : 0;
-  const clampedRolled = Math.max(0, Math.min(100, roll.rolled));
-  const toneColor =
-    roll.success === true ? '#3ea875' : roll.success === false ? '#dc4c4c' : '#d4a853';
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-        <span className="text-[#b5b0a6]">{roll.label}</span>
-        <span className="font-mono-num font-medium" style={{ color: toneColor }}>
-          1d100 = {roll.rolled}
-          {hasTarget ? ` ≤ ${roll.target}%` : ''}
-          {roll.success === true ? ' · Đạt' : roll.success === false ? ' · Trượt' : ''}
-        </span>
-      </div>
-      {hasTarget && (
-        <div className="relative h-2 w-full rounded-[4px] bg-[#0f0f11] border border-[rgba(244,242,238,0.08)]">
-          <div
-            className="absolute inset-y-0 left-0 rounded-l-[3px] bg-[rgba(212,168,83,0.22)]"
-            style={{ width: `${clampedTarget}%` }}
-          />
-          <div
-            className="absolute -top-0.5 -bottom-0.5 w-px bg-[#d4a853]"
-            style={{ left: `${clampedTarget}%` }}
-          />
-          <div
-            className="absolute -top-1 h-4 w-1.5 -translate-x-1/2 rounded-[2px]"
-            style={{ left: `${clampedRolled}%`, backgroundColor: toneColor }}
-          />
-        </div>
-      )}
-    </div>
-  );
 };
 
 interface Props {
@@ -205,6 +179,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     gold: number;
     items: string[];
   } | null>(null);
+  const [rollSeq, setRollSeq] = useState(0);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [actionFx, setActionFx] = useState<ActionVisualEvent | null>(null);
   const fxIdRef = useRef(1);
   const triggerFx = useCallback((fx: Omit<ActionVisualEvent, 'id'>) => {
@@ -223,6 +199,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         return {
           ...DEFAULT_AUTO_PILOT_CONFIG,
           speed: parsed.speed === 1 || parsed.speed === 2 || parsed.speed === 3 ? parsed.speed : 1,
+          autoCombat: typeof parsed.autoCombat === 'boolean' ? parsed.autoCombat : true,
+          autoFish: typeof parsed.autoFish === 'boolean' ? parsed.autoFish : false,
+          autoFarm: typeof parsed.autoFarm === 'boolean' ? parsed.autoFarm : false,
+          autoCraft: typeof parsed.autoCraft === 'boolean' ? parsed.autoCraft : false,
+          autoTrade: typeof parsed.autoTrade === 'boolean' ? parsed.autoTrade : false,
           useSkills: typeof parsed.useSkills === 'boolean' ? parsed.useSkills : true,
           autoCapture: typeof parsed.autoCapture === 'boolean' ? parsed.autoCapture : false,
           challengeBoss: typeof parsed.challengeBoss === 'boolean' ? parsed.challengeBoss : false,
@@ -244,6 +225,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         'vg_autopilot_v1',
         JSON.stringify({
           speed: autoPilot.speed,
+          autoCombat: autoPilot.autoCombat,
+          autoFish: autoPilot.autoFish,
+          autoFarm: autoPilot.autoFarm,
+          autoCraft: autoPilot.autoCraft,
+          autoTrade: autoPilot.autoTrade,
           useSkills: autoPilot.useSkills,
           autoCapture: autoPilot.autoCapture,
           challengeBoss: autoPilot.challengeBoss,
@@ -253,7 +239,45 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     } catch {
       // ignore storage errors
     }
-  }, [autoPilot.speed, autoPilot.useSkills, autoPilot.autoCapture, autoPilot.challengeBoss, autoPilot.autoFleeLowHp]);
+  }, [
+    autoPilot.speed,
+    autoPilot.autoCombat,
+    autoPilot.autoFish,
+    autoPilot.autoFarm,
+    autoPilot.autoCraft,
+    autoPilot.autoTrade,
+    autoPilot.useSkills,
+    autoPilot.autoCapture,
+    autoPilot.challengeBoss,
+    autoPilot.autoFleeLowHp,
+  ]);
+
+  useEffect(() => {
+    if (!char) return;
+    try {
+      const key = `vg_guide_seen_v1:${char.id}`;
+      const seen = localStorage.getItem(key);
+      if (!seen && char.level <= 1 && (char.kills ?? 0) === 0) {
+        setGuideOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [char?.id]);
+
+  const handleCloseGuide = useCallback(
+    (markCompleted = true) => {
+      if (markCompleted && char) {
+        try {
+          localStorage.setItem(`vg_guide_seen_v1:${char.id}`, '1');
+        } catch {
+          // ignore
+        }
+      }
+      setGuideOpen(false);
+    },
+    [char]
+  );
 
   const selectedDepth = useMemo(
     () => WILD_DEPTH_TIERS.find((d) => d.id === selectedDepthId) ?? WILD_DEPTH_TIERS[0],
@@ -382,10 +406,15 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const handleQuickRest = useCallback(() => {
     if (!char || !derived) return;
-    store.updateCharacter((prev) => ({ ...prev, hp: derived.maxHp, mp: derived.maxMp }));
+    store.updateCharacter((prev) => ({
+      ...prev,
+      hp: derived.maxHp,
+      mp: derived.maxMp,
+      stamina: derived.maxStamina,
+    }));
     sfx.playSystemDing?.();
-    triggerFx({ kind: 'rest', label: '+HP · +MP' });
-    appendLog({ category: 'survival', title: 'Hồi đầy HP / MP', summary: '', rolls: [], tone: 'good' });
+    triggerFx({ kind: 'rest', label: '+HP · +MP · +TL' });
+    appendLog({ category: 'survival', title: 'Hồi đầy HP / MP / Thể lực', summary: '', rolls: [], tone: 'good' });
   }, [char, derived, store, triggerFx, appendLog]);
 
   const handleExplore = useCallback(() => {
@@ -413,6 +442,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           rolls: fateRolls,
           tone: 'crit',
         });
+        setRollSeq((n) => n + 1);
         appendLog({
           category: 'explore',
           title: `Cơ duyên · ${fateHit.milestone.fateTitle}`,
@@ -434,6 +464,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       }
       triggerFx({ kind: 'explore', label: ev.title, success: !(ev.hpDelta && ev.hpDelta < 0) });
       setLastTelemetry({ title: ev.title, summary: ev.desc, rolls: res.rolls, tone: ev.hpDelta && ev.hpDelta < 0 ? 'danger' : 'good' });
+      setRollSeq((n) => n + 1);
       appendLog({ category: 'explore', title: ev.title, summary: ev.desc, rolls: res.rolls, tone: ev.hpDelta && ev.hpDelta < 0 ? 'danger' : 'good' });
       return;
     }
@@ -447,6 +478,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       setSystemTurnCd(0);
       triggerFx({ kind: 'explore', label: `Gặp ${res.enemies.length} quái` });
       setLastTelemetry({ title: DEPTH_SHORT_LABEL[selectedDepth.id], summary: `${res.enemies.length} quái`, rolls: res.rolls, tone: 'warn' });
+      setRollSeq((n) => n + 1);
       sfx.playSystemDing?.();
       appendLog({ category: 'combat', title: `Gặp ${res.enemies.length} quái`, summary: '', rolls: res.rolls, tone: 'warn' });
     }
@@ -483,6 +515,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const rolls = [{ label: 'Bạo kích', formula: `1d100 ≤ ${critPct}%`, rolled: r, target: critPct, success: isCrit }];
       triggerFx({ kind: 'attack', isCrit, label: isCrit ? `BẠO -${dmg}` : `-${dmg}` });
       setLastTelemetry({ title: 'World Boss', summary: `${dmg.toLocaleString()} DMG`, rolls, tone: isCrit ? 'crit' : 'good' });
+      setRollSeq((n) => n + 1);
       appendLog({ category: 'combat', title: `World Boss · ${dmg.toLocaleString()} DMG`, summary: '', rolls, tone: isCrit ? 'crit' : 'good' });
     } catch {
       store.pushToast('Lỗi kết nối', 'Thử lại sau', 'warn');
@@ -516,6 +549,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       if (totalExp > 0) {
         const expRes = applyExpGain(c.level, c.exp, c.expToNext || computeNextLevelExp(c.level), totalExp);
+        const bossDefeatedCount = defeated.filter((d) => d.isBoss).length;
         s.updateCharacter((prev) => ({
           ...prev,
           level: Math.min(MAX_LEVEL, expRes.level),
@@ -524,6 +558,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           unspentStatPoints: prev.unspentStatPoints + expRes.gainedLevels * 5,
           skillPoints: (prev.skillPoints ?? 0) + expRes.gainedLevels,
           kills: prev.kills + defeated.length,
+          bossKills: (prev.bossKills ?? 0) + bossDefeatedCount,
         }));
         if (expRes.gainedLevels > 0) {
           sfx.playLevelUp?.();
@@ -614,6 +649,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       }
 
       setLastTelemetry({ title: `Lượt ${turnNumber}`, summary: res.logSummary, rolls: res.rolls, tone: res.tone });
+      setRollSeq((n) => n + 1);
       appendLog({
         category: command === 'capture' ? 'rng' : 'combat',
         title: `Lượt ${turnNumber}`,
@@ -715,6 +751,10 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         }
       }
 
+      if (eTurn.woundProcs && (eTurn.woundProcs.fracture || eTurn.woundProcs.bleedDelta > 0 || eTurn.woundProcs.infectionDelta > 0 || eTurn.woundProcs.painDelta > 0)) {
+        store.applyCombatWounds(eTurn.woundProcs);
+      }
+
       if (eTurn.summaryLines.length > 0) {
         appendLog({
           category: 'combat',
@@ -740,8 +780,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const isAdminBypass = Boolean(store.adminBypassGates && authUser?.role === 'admin');
   const autoPilotUnlocked = char ? isFeatureUnlocked(char, 'auto_pilot', isAdminBypass) : false;
+  const fishingUnlocked = char ? isFeatureUnlocked(char, 'fishing', isAdminBypass) : false;
+  const farmUnlocked = char ? isFeatureUnlocked(char, 'farm', isAdminBypass) : false;
+  const craftUnlocked = char ? isFeatureUnlocked(char, 'craft', isAdminBypass) : false;
 
-  // Smart Auto-Pilot Bot loop
+  // Smart Modular Auto-Pilot Bot loop
   useEffect(() => {
     if (!autoPilot.enabled || !autoPilotUnlocked || !char || !derived) return;
     if (char.isDead) {
@@ -751,6 +794,31 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       return;
     }
     if (activeModal !== null || combatBusy) return;
+
+    const fishLoc = getFishingLocationForZone(char.currentZone);
+    const autoFishSt = getDailyAutoFishStatus(char.fishing);
+    const firstAvailBait = FISHING_BAITS.find((b) => store.countTemplateInInventory(b.templateId) > 0);
+    const hasRod = store.countTemplateInInventory('tool_fishing_rod') > 0 || (char.fishing?.rodRank ?? 'F') !== 'F';
+    const canAutoFish =
+      fishingUnlocked &&
+      fishLoc.canFish &&
+      hasRod &&
+      Boolean(firstAvailBait) &&
+      autoFishSt.remaining > 0 &&
+      (char.stamina ?? 0) >= 12;
+
+    const now = Date.now();
+    const hasSeedInBag = char.inventory.some((i) => i.category === 'seed' && i.quantity > 0);
+    const hasHoe = store.countTemplateInInventory('tool_farm_hoe') > 0;
+    const hasFarmWork =
+      farmUnlocked &&
+      (char.farm?.plots ?? []).some((p) => {
+        if (!p.unlocked) return false;
+        if (!p.seedId) return hasSeedInBag && hasHoe;
+        return Boolean(p.ready || now >= p.plantedAt + p.growDurationMs || !p.watered);
+      });
+    const canAutoCraft = craftUnlocked && store.countTemplateInInventory('mat_thao_duoc') >= 2 && hpPotCount < 5;
+    const hasTradeItems = char.inventory.some((i) => i.category === 'fish' || i.category === 'crop');
 
     const timer = window.setTimeout(() => {
       const decision = decideAutoPilotAction({
@@ -764,6 +832,10 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         mpPotCount,
         inPvp: Boolean(activePvp),
         inDungeon: Boolean(activeDungeon && !activeDungeon.cleared),
+        canAutoFish,
+        hasFarmWork,
+        canAutoCraft,
+        hasTradeItems,
       });
       setAutoStatus(decision.reason);
       if (decision.kind !== 'idle') {
@@ -772,7 +844,49 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       if (decision.kind === 'rest') handleQuickRest();
       else if (decision.kind === 'explore') handleExplore();
       else if (decision.kind === 'boss') handleChallengeZoneBoss();
-      else if (decision.kind === 'potion_hp') useQuickPotion('hp');
+      else if (decision.kind === 'auto_fish') {
+        const spot = fishLoc.allowedSpotIds[0] ?? 'calm_lake';
+        const caught = store.completeFishingCatch({
+          spotId: spot,
+          mode: 'bait',
+          baitId: firstAvailBait?.templateId ?? 'bait_worm',
+          lureId: null,
+          manualBonus: false,
+        });
+        const rolled = caught ? 1 + Math.floor(Math.random() * 70) : 71 + Math.floor(Math.random() * 30);
+        setLastTelemetry({
+          title: caught ? `Auto Câu cá · ${caught.fishName}` : 'Auto Câu cá trượt',
+          summary: caught ? `Còn ${Math.max(0, autoFishSt.remaining - 1)}/50 lượt tự động hôm nay` : 'Cá thoát câu',
+          rolls: [{ label: 'Tự động câu (1d100)', formula: '1d100 ≤ 70%', rolled, target: 70, success: Boolean(caught) }],
+          tone: caught ? 'good' : 'warn',
+        });
+        setRollSeq((n) => n + 1);
+        appendLog({
+          category: 'loot',
+          title: caught ? `Auto Câu · ${caught.fishName}` : 'Auto Câu trượt',
+          summary: `Lượt ${autoFishSt.used + 1}/50 hôm nay`,
+          rolls: [],
+          tone: caught ? 'good' : 'warn',
+        });
+      } else if (decision.kind === 'auto_farm') {
+        const msg = store.runAutoFarmStep();
+        if (msg) {
+          triggerFx({ kind: 'explore', label: msg, success: true });
+          appendLog({ category: 'survival', title: `Auto Trồng · ${msg}`, summary: '', rolls: [], tone: 'good' });
+        }
+      } else if (decision.kind === 'auto_craft') {
+        const msg = store.runAutoCraftStep();
+        if (msg) {
+          triggerFx({ kind: 'rest', label: msg });
+          appendLog({ category: 'survival', title: `Auto Chế · ${msg}`, summary: '', rolls: [], tone: 'good' });
+        }
+      } else if (decision.kind === 'auto_trade') {
+        const msg = store.runAutoTradeStep();
+        if (msg) {
+          triggerFx({ kind: 'explore', label: msg, success: true });
+          appendLog({ category: 'loot', title: `Auto Bán · ${msg}`, summary: 'Chợ Đen 0% thuế', rolls: [], tone: 'good' });
+        }
+      } else if (decision.kind === 'potion_hp') useQuickPotion('hp');
       else if (decision.kind === 'potion_mp') useQuickPotion('mp');
       else if (decision.kind === 'command') {
         if (decision.targetUid) setSelectedEnemyUid(decision.targetUid);
@@ -784,6 +898,9 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   }, [
     autoPilot,
     autoPilotUnlocked,
+    fishingUnlocked,
+    farmUnlocked,
+    craftUnlocked,
     char,
     derived,
     activeModal,
@@ -800,6 +917,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     handleChallengeZoneBoss,
     useQuickPotion,
     executeCommand,
+    appendLog,
+    triggerFx,
     store,
   ]);
 
@@ -902,6 +1021,14 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const primaryGaugeRoll = lastTelemetry?.rolls.find((r) => r.formula.includes('1d100')) ?? null;
   const activePetsCount = char.pets.filter((p) => p.active).length;
   const petsUnlocked = isFeatureUnlocked(char, 'pets', isAdminBypass);
+  const injury = getPlayerInjuryPenalties(char);
+  const liveFleePct = Math.min(
+    92,
+    Math.max(8, Math.round(52 + (char.baseStats?.agi ?? 10) * 0.65 - injury.fleePenaltyPct))
+  );
+  const liveDodgePct = Math.max(3, Math.round(derived.dodgeRate * 100) - injury.dodgePenaltyPct);
+  const maxStamina = Math.round(derived.maxStamina ?? 100);
+  const curStamina = Math.round(char.stamina ?? maxStamina);
   const readyMilestoneCount = PROGRESSION_MILESTONES.filter(
     (m) => getMilestoneStatus(char, m.id, isAdminBypass).ready
   ).length;
@@ -1039,23 +1166,73 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         </div>
       </nav>
 
-      {/* Compact 4-line stat block */}
-      <div className="rounded-[9px] border border-[rgba(244,242,238,0.07)] bg-[#141417] p-2.5 text-[11px] space-y-1 font-mono-num">
-        <div className="flex justify-between">
-          <span className="font-sans text-[#7c776e]">Lực chiến</span>
-          <span className="font-semibold text-[#d4a853]">{derived.powerScore.toLocaleString()}</span>
+      {/* Character Stats & Active Injuries Card */}
+      <div className="rounded-[9px] border border-[rgba(244,242,238,0.08)] bg-[#141417] p-2.5 text-[11px] space-y-1.5">
+        <div className="flex items-center justify-between text-[10px] font-medium text-[#9c968c]">
+          <span>Chỉ số nhân vật</span>
+          <span className="font-mono-num text-[#d4a853]">LC {derived.powerScore.toLocaleString()}</span>
         </div>
-        <div className="flex justify-between">
-          <span className="font-sans text-[#7c776e]">ATK / DEF</span>
-          <span className="text-[#f4f2ee]">{Math.round(derived.physAtk)} / {Math.round(derived.defense)}</span>
+        <div className="space-y-0.5 font-mono-num">
+          <div className="flex justify-between">
+            <span className="font-sans text-[#7c776e]">ATK / DEF</span>
+            <span className="text-[#f4f2ee]">
+              {Math.round(derived.physAtk * injury.atkMult)} / {Math.round(derived.defense)}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="font-sans text-[#7c776e]">INT / AGI / LUK</span>
+            <span className="text-[#e0dbd2]">
+              {Math.round(char.baseStats?.int ?? 10)} / {Math.round(char.baseStats?.agi ?? 10)} / {Math.round(char.baseStats?.luk ?? 10)}
+            </span>
+          </div>
+          <div className="flex justify-between">
+            <span className="font-sans text-[#7c776e]">Trúng / Bạo / Né</span>
+            <span className="text-[#3ea875]">
+              {basicPreview.hitChancePct}% · {Math.round(derived.critRate * 100)}% · {liveDodgePct}%
+            </span>
+          </div>
         </div>
-        <div className="flex justify-between">
-          <span className="font-sans text-[#7c776e]">Trúng / Bạo</span>
-          <span className="text-[#3ea875]">{basicPreview.hitChancePct}% · {Math.round(derived.critRate * 100)}%</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="font-sans text-[#7c776e]">Né đòn</span>
-          <span className="text-[#f4f2ee]">{Math.round(derived.dodgeRate * 100)}%</span>
+
+        <div className="border-t border-[rgba(244,242,238,0.07)] pt-1.5 space-y-1">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#9c968c]">
+              <Stethoscope className="h-3 w-3 text-[#d4a853]" />
+              <span>Chấn thương</span>
+            </span>
+            {injury.activeLabels.length > 0 && (
+              <button
+                type="button"
+                onClick={() => store.treatPlayerInjuries()}
+                className="rounded-[5px] border border-[#3ea875]/45 bg-[#121e18] px-1.5 py-0.5 text-[10px] font-medium text-[#3ea875] hover:bg-[#17281f] cursor-pointer"
+              >
+                Sơ cứu
+              </button>
+            )}
+          </div>
+          {injury.activeLabels.length === 0 ? (
+            <div className="rounded-[6px] border border-[#3ea875]/25 bg-[#121c17] px-2 py-1 text-[10px] text-[#3ea875]">
+              Thể trạng ổn định
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {injury.activeLabels.map((lbl) => (
+                <div
+                  key={lbl.id}
+                  className={`flex items-start gap-1.5 rounded-[6px] border px-2 py-1 text-[10px] ${
+                    lbl.severity === 'danger'
+                      ? 'border-[#dc4c4c]/40 bg-[#201214] text-[#fca5a5]'
+                      : 'border-[#d4a853]/40 bg-[#201c13] text-[#f0cb78]'
+                  }`}
+                >
+                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                  <div className="min-w-0 leading-tight">
+                    <div className="font-semibold truncate">{lbl.label}</div>
+                    <div className="text-[9px] opacity-85">{lbl.penalty}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -1171,6 +1348,34 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
           <div className="flex flex-wrap items-center gap-1">
             {([
+              { key: 'autoCombat', label: 'Đánh', unlocked: true },
+              { key: 'autoFish', label: 'Câu cá', unlocked: fishingUnlocked },
+              { key: 'autoFarm', label: 'Trồng', unlocked: farmUnlocked },
+              { key: 'autoCraft', label: 'Chế tạo', unlocked: craftUnlocked },
+              { key: 'autoTrade', label: 'Bán', unlocked: true },
+            ] as const).map((mod) => {
+              const active = autoPilot[mod.key] && mod.unlocked;
+              return (
+                <button
+                  key={mod.key}
+                  disabled={!mod.unlocked}
+                  title={mod.unlocked ? `Bật/tắt tự động ${mod.label}` : `Chưa mở khóa ${mod.label}`}
+                  onClick={() => setAutoPilot((p) => ({ ...p, [mod.key]: !p[mod.key] }))}
+                  className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-1 text-[11px] font-medium transition-colors ${
+                    !mod.unlocked
+                      ? 'border-[rgba(244,242,238,0.06)] bg-[#101013] text-[#5e5952] cursor-not-allowed'
+                      : active
+                        ? 'border-[#3ea875]/55 bg-[#121e18] text-[#3ea875] cursor-pointer'
+                        : 'border-[rgba(244,242,238,0.08)] bg-[#141417] text-[#8d877e] hover:text-[#f4f2ee] cursor-pointer'
+                  }`}
+                >
+                  {!mod.unlocked && <Lock className="h-2.5 w-2.5" />}
+                  <span>{mod.label}</span>
+                </button>
+              );
+            })}
+            <span className="mx-0.5 h-3.5 w-px bg-[rgba(244,242,238,0.1)]" />
+            {([
               { key: 'useSkills', label: 'Chiêu' },
               { key: 'autoCapture', label: 'Bắt thú' },
               { key: 'challengeBoss', label: 'Boss' },
@@ -1266,7 +1471,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           {lastTelemetry && (
             <div className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-2.5 py-2">
               {primaryGaugeRoll ? (
-                <ProbabilityGauge roll={primaryGaugeRoll} />
+                <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />
               ) : (
                 <div className="text-xs text-[#f4f2ee]">{lastTelemetry.summary}</div>
               )}
@@ -1336,11 +1541,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
               <button
                 onClick={() => executeCommand('flee')}
                 disabled={combatBusy}
-                className="rounded-[10px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] p-2.5 text-left hover:bg-[#232328] disabled:opacity-45 cursor-pointer space-y-0.5"
+                title={injury.fleePenaltyPct > 0 ? `Bị trừ ${injury.fleePenaltyPct}% do chấn thương` : 'Rút lui khỏi giao tranh'}
+                className={`rounded-[10px] border p-2.5 text-left hover:bg-[#232328] disabled:opacity-45 cursor-pointer space-y-0.5 ${
+                  injury.fleePenaltyPct > 0
+                    ? 'border-[#dc4c4c]/45 bg-[#1e1517]'
+                    : 'border-[rgba(244,242,238,0.12)] bg-[#1b1b1f]'
+                }`}
               >
                 <div className="text-xs font-medium text-[#f4f2ee]">Chạy</div>
-                <div className="font-mono-num text-[11px] text-[#7c776e]">
-                  {Math.min(92, Math.max(20, Math.round(52 + (char.baseStats?.agi ?? 10) * 0.65)))}%
+                <div className={`font-mono-num text-[11px] ${injury.fleePenaltyPct > 0 ? 'text-[#f87171]' : 'text-[#7c776e]'}`}>
+                  {liveFleePct}%{injury.fleePenaltyPct > 0 ? ` (-${injury.fleePenaltyPct}%)` : ''}
                 </div>
               </button>
             </div>
@@ -1458,7 +1668,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           {lastTelemetry && !lastLootSummary && (
             <div className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 space-y-2">
               <div className="text-xs font-medium text-[#f4f2ee]">{lastTelemetry.title}</div>
-              {primaryGaugeRoll && <ProbabilityGauge roll={primaryGaugeRoll} />}
+              {primaryGaugeRoll && <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />}
             </div>
           )}
         </section>
@@ -1594,14 +1804,39 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-xs">
-            <span className="inline-flex items-center gap-1 text-[#f4f2ee]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#dc4c4c]" />
-              {Math.round(char.hp)}/{Math.round(derived.maxHp)}
-            </span>
-            <span className="inline-flex items-center gap-1 text-[#f4f2ee]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#5b9bd5]" />
-              {Math.round(char.mp)}/{Math.round(derived.maxMp)}
-            </span>
+            {/* Prominent Visual Vitals Bars: HP / MP / Thể lực */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-[92px] sm:w-[108px] space-y-0.5" title="Máu (HP)">
+                <div className="flex items-center justify-between text-[10px] leading-none">
+                  <span className="font-sans font-semibold text-[#f87171]">HP</span>
+                  <span className="text-[#f4f2ee]">{Math.round(char.hp)}/{Math.round(derived.maxHp)}</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#0f0f11] border border-[rgba(220,76,76,0.28)]">
+                  <div className="h-full bg-[#dc4c4c] transition-all duration-150" style={{ width: `${pct(char.hp, derived.maxHp)}%` }} />
+                </div>
+              </div>
+
+              <div className="w-[92px] sm:w-[108px] space-y-0.5" title="Năng lượng (MP)">
+                <div className="flex items-center justify-between text-[10px] leading-none">
+                  <span className="font-sans font-semibold text-[#7db4e6]">MP</span>
+                  <span className="text-[#f4f2ee]">{Math.round(char.mp)}/{Math.round(derived.maxMp)}</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#0f0f11] border border-[rgba(91,155,213,0.28)]">
+                  <div className="h-full bg-[#5b9bd5] transition-all duration-150" style={{ width: `${pct(char.mp, derived.maxMp)}%` }} />
+                </div>
+              </div>
+
+              <div className="w-[84px] sm:w-[98px] space-y-0.5" title="Thể lực (TL)">
+                <div className="flex items-center justify-between text-[10px] leading-none">
+                  <span className="font-sans font-semibold text-[#3ea875]">TL</span>
+                  <span className="text-[#f4f2ee]">{curStamina}/{maxStamina}</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#0f0f11] border border-[rgba(62,168,117,0.28)]">
+                  <div className="h-full bg-[#3ea875] transition-all duration-150" style={{ width: `${pct(curStamina, maxStamina)}%` }} />
+                </div>
+              </div>
+            </div>
+
             <CurrencyBadge amount={char.gold} compact />
 
             <div className="flex items-center gap-1 font-sans">
@@ -1616,6 +1851,14 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                 className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#1b1b1f] px-2 py-1 text-[11px] font-medium hover:border-[#5b9bd5]/60 cursor-pointer"
               >
                 MP <span className="font-mono-num text-[#7c776e]">{mpPotCount}</span>
+              </button>
+              <button
+                onClick={() => setGuideOpen(true)}
+                title="Mở hướng dẫn từng phần cho người mới"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[#d4a853]/40 bg-[#201d17] px-2 py-1 text-[11px] font-medium text-[#d4a853] hover:bg-[#2a251c] cursor-pointer"
+              >
+                <BookOpen className="h-3.5 w-3.5 stroke-[1.6]" />
+                <span className="hidden sm:inline">Hướng dẫn</span>
               </button>
               <button
                 onClick={() => setDrawerOpenLg((v) => !v)}
@@ -1751,6 +1994,15 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </div>
         ))}
       </div>
+
+      <BeginnerGuide
+        open={guideOpen}
+        onClose={handleCloseGuide}
+        onJumpModal={(m) => {
+          handleCloseGuide(true);
+          navigate(m);
+        }}
+      />
     </div>
   );
 };

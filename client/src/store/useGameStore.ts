@@ -63,6 +63,7 @@ import {
   DEFAULT_LAND_FISHING_LOCATION,
   evaluateFishingLocation,
   FISHING_SPOTS,
+  getDailyAutoFishStatus,
   getFishingLocationForZone,
   getNextFishingRod,
   getRodForRank,
@@ -514,6 +515,11 @@ interface GameStoreState {
   claimHiddenQuestReward: (hqId: string) => void;
   claimProgressionMilestone: (milestoneId: string) => boolean;
   triggerSerendipityFate: (milestoneId: string) => boolean;
+  treatPlayerInjuries: () => void;
+  applyCombatWounds: (wounds: { bleedDelta: number; infectionDelta: number; painDelta: number; fracture: boolean }) => void;
+  runAutoFarmStep: () => string | null;
+  runAutoCraftStep: () => string | null;
+  runAutoTradeStep: () => string | null;
 }
 
 let saveTimer: number | null = null;
@@ -1895,6 +1901,26 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return null;
     }
 
+    if (!manualBonus) {
+      const autoSt = getDailyAutoFishStatus(cur.fishing);
+      if (autoSt.remaining <= 0) {
+        get().pushToast(
+          'Hết lượt tự động câu hôm nay',
+          `Đã đạt giới hạn ${autoSt.limit} lượt/ngày. Dùng Câu Tay để câu không giới hạn!`,
+          'warn'
+        );
+        return null;
+      }
+      get().updateCharacter((c) => ({
+        ...c,
+        fishing: {
+          ...(c.fishing ?? { rodRank: 'F', totalCatches: 0, caughtSpecies: [] }),
+          dailyAutoDate: autoSt.dayKey,
+          dailyAutoCount: autoSt.used + 1,
+        },
+      }));
+    }
+
     get().updateCharacter((c) => ({
       ...c,
       stamina: Math.max(0, c.stamina - staminaCost),
@@ -1935,9 +1961,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
     }
 
-    if (!manualBonus && Math.random() > 0.35) {
+    if (!manualBonus && Math.random() > 0.7) {
       sfx.playHit();
-      get().pushToast('Cá đớp mồi rồi sổng mất!', 'Đã tốn 1 mồi tươi. Hãy Câu Tay để chắc chắn dính cá hơn.', 'warn');
+      get().pushToast('Cá đớp mồi rồi sổng mất!', 'Tự động câu đạt 70% tỷ lệ — dùng Câu Tay để dễ trúng hơn.', 'warn');
       return null;
     }
 
@@ -2301,76 +2327,32 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     );
   },
 
-  sellToBlackMarket: (uid, qty, mult, riskChance) => {
+  sellToBlackMarket: (uid, qty, mult) => {
     const cur = get().character;
     if (!cur) return null;
-    const isAdminBypass = get().authUser?.role === 'admin' && get().adminBypassGates;
-    const chaTotalCheck = cur.baseStats.cha + (cur.allocatedStats?.cha ?? 0) + (cur.permBonusStats?.cha ?? 0);
-    const hasMerchant = cur.unlockedProfessions?.includes('merchant') || checkProfessionRequirement(cur, 'merchant').ok;
-    if (!isAdminBypass && !hasMerchant && chaTotalCheck < 14) {
-      get().pushToast(
-        '💰 Chợ Đen Cần Nghề Thương Gia hoặc Mị Lực!',
-        'Cần ít nhất 14 CHA hoặc mở khóa nghề Thương Gia Chợ Đen tại [I] → Danh Hiệu & Nghề!',
-        'warn'
-      );
-      return null;
-    }
     const item = cur.inventory.find((i) => i.uid === uid);
     if (!item) return null;
     const sellQty = Math.min(item.quantity, Math.max(1, qty));
-    const unitOfficial = getSystemOfficialPrice(item);
-    const gross = Math.max(5, Math.round(unitOfficial * mult * sellQty));
+    const unitPrice = Math.max(1, Math.round(item.basePrice * Math.max(1, mult)));
+    const net = Math.max(1, unitPrice * sellQty);
 
     if (!get().removeItemFromInventory(uid, sellQty)) return null;
 
-    // D20 Patrol Check! If patrol triggers, roll D20 + LUK/CHA bonus
-    const patrolTriggered = Math.random() < riskChance;
-    const luk = cur.baseStats.luk + (cur.allocatedStats?.luk ?? 0) + (cur.permBonusStats?.luk ?? 0);
-    const cha = cur.baseStats.cha + (cur.allocatedStats?.cha ?? 0) + (cur.permBonusStats?.cha ?? 0);
-    const bonus = Math.floor((luk + cha) / 14);
-    const roll = 1 + Math.floor(Math.random() * 20) + bonus;
-    const needed = 12;
-
-    let caught = false;
-    let fine = 0;
-    if (patrolTriggered && roll < needed) {
-      caught = true;
-      fine = Math.round(gross * ECONOMY_CONFIG.BLACK_MARKET_PATROL_FINE_RATE);
-    }
-
-    const net = Math.max(1, gross - fine);
-    const goldEarned = get().grantGold(net, 'Bán Chợ Đen');
+    const goldEarned = get().grantGold(net, 'Bán Chợ Đen (0% thuế)');
     sfx.playTrade();
-
-    if (caught) {
-      get().pushToast(
-        `🕵️ Tuần Tra Chợ Đen! (D20=${roll} < ${needed})`,
-        `Đóng phí hối lộ -${fine} LT, thực nhận +${goldEarned.toLocaleString()} LT!`,
-        'warn'
-      );
-    } else if (patrolTriggered) {
-      get().pushToast(
-        `🎲 Lách Luật Chợ Đen Thành Công! (D20=${roll})`,
-        `Bán ${sellQty}x ${item.name} giá x${mult} → +${goldEarned.toLocaleString()} LT!`,
-        'system'
-      );
-    } else {
-      get().pushToast(
-        `🕵️ Giao Dịch Chợ Đen x${mult}!`,
-        `Bán ${sellQty}x ${item.name} → +${goldEarned.toLocaleString()} LT!`,
-        'loot'
-      );
-    }
-    if (!caught) {
-      get().triggerHiddenQuest('hq_black_market_smuggler');
-    }
+    get().pushToast(
+      `Bán Chợ Đen (0% chênh lệch)`,
+      `Bán ${sellQty}x ${item.name} → +${goldEarned.toLocaleString()} LT`,
+      'loot'
+    );
+    get().triggerHiddenQuest('hq_black_market_smuggler');
 
     return {
-      caught,
+      caught: false,
       goldEarned,
-      roll,
-      needed,
-      fine,
+      roll: 20,
+      needed: 0,
+      fine: 0,
       itemName: item.name,
     };
   },
@@ -4782,6 +4764,131 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     );
     get().showGlobalBanner('Cơ duyên kỳ ngộ!', `${def.fateTitle} — Mở khóa ${def.featureLabel}`, 'event');
     return true;
+  },
+
+  applyCombatWounds: (wounds) => {
+    const cur = get().character;
+    if (!cur) return;
+    if (!wounds.fracture && wounds.bleedDelta <= 0 && wounds.infectionDelta <= 0 && wounds.painDelta <= 0) return;
+    const prevSurv = ensureCalendarSurvival(cur.survival);
+    const nextFracture = Boolean(prevSurv.fracture || wounds.fracture);
+    const nextBleed = Math.min(100, Math.max(0, (prevSurv.bleedSeverity ?? 0) + wounds.bleedDelta));
+    const nextInfect = Math.min(100, Math.max(0, (prevSurv.infectionLevel ?? 0) + wounds.infectionDelta));
+    const nextPain = Math.min(100, Math.max(0, (prevSurv.painLevel ?? 0) + wounds.painDelta));
+    get().updateCharacter((c) => ({
+      ...c,
+      survival: {
+        ...ensureCalendarSurvival(c.survival),
+        fracture: nextFracture,
+        bleedSeverity: nextBleed,
+        infectionLevel: nextInfect,
+        painLevel: nextPain,
+        bandagedUntil: wounds.bleedDelta > 0 ? 0 : ensureCalendarSurvival(c.survival).bandagedUntil,
+      },
+    }));
+    const alerts: string[] = [];
+    if (wounds.fracture && !prevSurv.fracture) alerts.push('Gãy chân (-30% Chạy)');
+    if (wounds.bleedDelta > 0) alerts.push('Chảy máu');
+    if (wounds.infectionDelta > 0) alerts.push('Nhiễm độc (-15% Trúng)');
+    if (alerts.length > 0) {
+      get().pushToast('Bị chấn thương!', `${alerts.join(' · ')} — Bấm Sơ cứu ở thanh trái.`, 'warn');
+    }
+  },
+
+  treatPlayerInjuries: () => {
+    const cur = get().character;
+    if (!cur) return;
+    const surv = ensureCalendarSurvival(cur.survival);
+    const hasInjury = Boolean(
+      surv.fracture || (surv.bleedSeverity ?? 0) > 0 || (surv.infectionLevel ?? 0) >= 15 || (surv.painLevel ?? 0) >= 20
+    );
+    if (!hasInjury) {
+      get().pushToast('Cơ thể khỏe mạnh', 'Không có chấn thương cần sơ cứu.', 'system');
+      return;
+    }
+    let usedText = 'Phí y quán 25 LT';
+    if (get().consumeTemplateFromInventory('bandage_cloth', 1)) {
+      usedText = 'Dùng 1 Vải Băng Sạch';
+    } else if (get().consumeTemplateFromInventory('pot_detox', 1)) {
+      usedText = 'Dùng 1 Giải Độc Đan';
+    } else if (!get().spendGold(25, 'Sơ cứu chấn thương')) {
+      return;
+    }
+    get().updateCharacter((c) => ({
+      ...c,
+      survival: {
+        ...ensureCalendarSurvival(c.survival),
+        fracture: false,
+        bleedSeverity: 0,
+        infectionLevel: 0,
+        painLevel: 0,
+        bandagedUntil: 0,
+      },
+    }));
+    sfx.playSystemDing();
+    get().pushToast('Đã sơ cứu toàn bộ', usedText, 'loot');
+  },
+
+  runAutoFarmStep: () => {
+    const cur = get().character;
+    if (!cur) return null;
+    const now = Date.now();
+    const ready = cur.farm.plots.find((p) => p.seedId && (p.ready || now >= p.plantedAt + p.growDurationMs));
+    if (ready) {
+      get().harvestPlot(ready.index);
+      return `Thu hoạch ô #${ready.index + 1}`;
+    }
+    const dry = cur.farm.plots.find((p) => p.seedId && !p.watered && !p.ready);
+    if (dry) {
+      get().waterPlot(dry.index);
+      return `Tưới ô #${dry.index + 1}`;
+    }
+    const seed = cur.inventory.find((i) => i.category === 'seed' && i.quantity > 0);
+    const hasHoe = get().countTemplateInInventory('tool_farm_hoe') > 0;
+    if (seed && hasHoe) {
+      const empty = cur.farm.plots.find(
+        (p) =>
+          p.unlocked &&
+          !p.seedId &&
+          evaluatePlantingSuitability({
+            seedId: seed.templateId,
+            plotIndex: p.index,
+            currentZone: cur.currentZone,
+            hasSeedInBag: true,
+            hasHoe: true,
+          }).allowed
+      );
+      if (empty) {
+        get().plantSeed(empty.index, seed.templateId);
+        return `Gieo ${seed.name}`;
+      }
+    }
+    return null;
+  },
+
+  runAutoCraftStep: () => {
+    const cur = get().character;
+    if (!cur) return null;
+    const herb = get().countTemplateInInventory('mat_thao_duoc');
+    if (herb >= 2) {
+      get().consumeTemplateFromInventory('mat_thao_duoc', 2);
+      get().addItemToInventory(createStaticItem('pot_hp_small', 1));
+      sfx.playForge();
+      return 'Chế tạo Hồi Huyết Đan';
+    }
+    return null;
+  },
+
+  runAutoTradeStep: () => {
+    const cur = get().character;
+    if (!cur) return null;
+    const sellable = cur.inventory.find((i) => i.category === 'fish' || i.category === 'crop');
+    if (!sellable) return null;
+    const bm = get().blackMarket;
+    const isHot = Boolean(bm?.wantedCategories.includes(sellable.category));
+    const mult = isHot ? (bm?.hotMultiplier ?? 1.35) : 1.0;
+    const res = get().sellToBlackMarket(sellable.uid, sellable.quantity, mult, 0);
+    return res ? `Bán ${sellable.name} (+${res.goldEarned} LT)` : null;
   },
 }));
 

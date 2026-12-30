@@ -136,99 +136,16 @@ export function getNpcMarketState(): NpcMarketState {
 export function refreshBlackMarket(): BlackMarketState {
   const now = Date.now();
   const picked = BLACK_MARKET_HINTS[Math.floor(Math.random() * BLACK_MARKET_HINTS.length)];
-  const hotMultiplier = Number((1.75 + Math.random() * 0.55).toFixed(2));
-  const baseMultiplier = Number((1.15 + Math.random() * 0.25).toFixed(2));
-  const riskChance = Number((0.22 + Math.random() * 0.1).toFixed(2));
-
-  const smuggledWeapon = generateRandomEquipment({
-    level: 10,
-    slot: 'weapon',
-    rank: Math.random() < 0.35 ? 'S' : 'A',
-    luk: 35,
-  });
-
-  const contrabandOffers: BlackMarketOffer[] = [
-    {
-      id: `bm_wp_${now}`,
-      kind: 'weapon',
-      item: smuggledWeapon,
-      name: `${smuggledWeapon.name} (Hàng Lậu)`,
-      icon: smuggledWeapon.icon,
-      rank: smuggledWeapon.rank ?? 'A',
-      price: Math.max(590, Math.round(smuggledWeapon.basePrice * 2.0)),
-      desc: smuggledWeapon.description,
-    },
-    {
-      id: 'bm_chest_a',
-      kind: 'static',
-      templateId: 'chest_A',
-      name: 'Rương Báu Cấp A (Lậu)',
-      icon: '👑',
-      rank: 'A',
-      price: 830,
-      desc: 'Rương lậu giá mềm hơn Thương Hội, có cơ hội nổ đồ S.',
-    },
-    {
-      id: 'bm_chest_s',
-      kind: 'static',
-      templateId: 'chest_S',
-      name: 'Rương Báu Cấp S (Cấm Tàng)',
-      icon: '💎',
-      rank: 'S',
-      price: 1570,
-      desc: 'Bảo tàng cấp S tuồn từ Bí Cảnh.',
-    },
-    {
-      id: 'bm_bait_golden',
-      kind: 'static',
-      templateId: 'bait_golden',
-      name: 'Mồi Hoàng Kim Long Vương',
-      icon: '✨',
-      rank: 'A',
-      price: 190,
-      desc: '+45 May Mắn câu Giao Long S & Côn Bằng SSS.',
-    },
-    {
-      id: 'bm_seed_huyet_long',
-      kind: 'static',
-      templateId: 'seed_huyet_long_thu',
-      name: 'Cây Giống Huyết Long Cổ Thụ',
-      icon: '🎋',
-      rank: 'A',
-      price: 260,
-      desc: 'Trồng thu Huyết Long Quả + 4 Gỗ Linh Mộc.',
-    },
-    {
-      id: 'bm_vay_long',
-      kind: 'static',
-      templateId: 'mat_vay_long_ngu',
-      name: 'Vảy Long Ngư (Xúc Tác)',
-      icon: '🐉',
-      rank: 'B',
-      price: 170,
-      desc: 'Xúc tác rèn vũ khí thêm +6% Hút Máu hoặc nâng cấp cần câu.',
-    },
-    {
-      id: 'bm_ngo_dao',
-      kind: 'static',
-      templateId: 'mat_ngo_dao',
-      name: 'Đá Ngộ Đạo (Giá Sỉ)',
-      icon: '💠',
-      rank: 'C',
-      price: 105,
-      desc: 'Tiến hóa kỹ năng F→SSS.',
-    },
-  ];
 
   currentBlackMarket = {
     updatedAt: now,
     nextRefreshAt: now + 180_000,
     wantedCategories: picked.cats,
     wantedHint: picked.hint,
-    hotMultiplier,
-    baseMultiplier,
-    riskChance,
-    contrabandOffers,
+    hotMultiplier: 1.35,
+    baseMultiplier: 1.0,
+    riskChance: 0,
+    contrabandOffers: [],
   };
   return currentBlackMarket;
 }
@@ -238,6 +155,63 @@ export function getBlackMarketState(): BlackMarketState {
     return refreshBlackMarket();
   }
   return currentBlackMarket;
+}
+
+const regionalDailyStockMap = new Map<string, number>();
+
+function stockDayKey(now = Date.now()): string {
+  const d = new Date(now);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function getRegionalDailyLimit(zoneId: string, itemId: string): number {
+  const key = `${zoneId}|${itemId}`;
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const n = Math.abs(h);
+  const def = STATIC_ITEMS[itemId];
+  if (
+    def &&
+    (def.category === 'tool' ||
+      def.category === 'lure' ||
+      def.category === 'equipment' ||
+      def.category === 'artifact' ||
+      def.category === 'pass')
+  ) {
+    return 3 + (n % 4);
+  }
+  return 12 + (n % 13);
+}
+
+export function getRegionalRemainingStock(
+  zoneId: string,
+  itemId: string,
+  now = Date.now()
+): { remaining: number; limit: number; dayKey: string } {
+  const dayKey = stockDayKey(now);
+  const limit = getRegionalDailyLimit(zoneId, itemId);
+  const k = `${dayKey}|${zoneId}|${itemId}`;
+  const used = regionalDailyStockMap.get(k) ?? 0;
+  return { remaining: Math.max(0, limit - used), limit, dayKey };
+}
+
+export function consumeRegionalStock(
+  zoneId: string,
+  itemId: string,
+  qty: number,
+  now = Date.now()
+): { ok: boolean; remaining: number; limit: number } {
+  const st = getRegionalRemainingStock(zoneId, itemId, now);
+  if (qty <= 0 || st.remaining < qty) {
+    return { ok: false, remaining: st.remaining, limit: st.limit };
+  }
+  const k = `${st.dayKey}|${zoneId}|${itemId}`;
+  const prevUsed = regionalDailyStockMap.get(k) ?? 0;
+  regionalDailyStockMap.set(k, prevUsed + qty);
+  return { ok: true, remaining: Math.max(0, st.limit - (prevUsed + qty)), limit: st.limit };
 }
 
 export const MAX_INVENTORY_SLOTS = 60;

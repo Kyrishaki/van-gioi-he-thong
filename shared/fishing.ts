@@ -242,6 +242,30 @@ export interface FishSpeciesDef {
   desc: string;
 }
 
+export const MAX_DAILY_AUTO_FISH = 50;
+
+export function getLocalDayKey(now = Date.now()): string {
+  const d = new Date(now);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getDailyAutoFishStatus(
+  fishing?: { dailyAutoDate?: string; dailyAutoCount?: number },
+  now = Date.now()
+): { used: number; limit: number; remaining: number; dayKey: string } {
+  const dayKey = getLocalDayKey(now);
+  const used = fishing?.dailyAutoDate === dayKey ? Math.max(0, Math.floor(fishing.dailyAutoCount ?? 0)) : 0;
+  return {
+    used,
+    limit: MAX_DAILY_AUTO_FISH,
+    remaining: Math.max(0, MAX_DAILY_AUTO_FISH - used),
+    dayKey,
+  };
+}
+
 export const FISHING_SPOTS: FishingSpotDef[] = [
   {
     id: 'spot_hub_lake',

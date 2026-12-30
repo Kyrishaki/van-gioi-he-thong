@@ -1,21 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Anchor, ArrowUpCircle, Compass, Fish, MapPin, ShieldAlert, ShoppingBag, Waves, Zap } from 'lucide-react';
+import { Anchor, ArrowUpCircle, Compass, Fish, Heart, MapPin, ShieldAlert, ShoppingBag, Waves, Zap } from 'lucide-react';
 import {
   FISH_SPECIES,
   FISHING_BAITS,
   FISHING_LURES,
   FISHING_SPOTS,
+  getDailyAutoFishStatus,
   getFishingLocationForZone,
   getNextFishingRod,
   getRodForRank,
+  MAX_DAILY_AUTO_FISH,
   validateFishingCast,
 } from '../../../shared/fishing';
 import { createStaticItem } from '../../../shared/items';
 import { getStrictCraftFee, getSystemSellAfterTax } from '../../../shared/economyConfig';
+import type { RngRollRecord } from '../../../shared/numericCombat';
 import { RANK_META } from '../../../shared/ranks';
 import type { ItemInstance, RankTier } from '../../../shared/types';
 import { sfx } from '../audio/sfx';
 import { useGameStore } from '../store/useGameStore';
+import { DiceRollSpinner } from './DiceRollSpinner';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
 
@@ -34,7 +38,10 @@ interface CatchResult {
 
 export const FishingPanel: React.FC = () => {
   const char = useGameStore((s) => s.character);
+  const derived = useGameStore((s) => s.derived);
   const store = useGameStore();
+  const storeRef = useRef(store);
+  storeRef.current = store;
 
   const [mode, setMode] = useState<FishingMode>('bait');
   const [spotId, setSpotId] = useState(FISHING_SPOTS[0].id);
@@ -42,10 +49,12 @@ export const FishingPanel: React.FC = () => {
   const [lureId, setLureId] = useState<string>(FISHING_LURES[0].templateId);
   const [phase, setPhase] = useState<FishPhase>('idle');
   const [lastCatch, setLastCatch] = useState<CatchResult | null>(null);
+  const [lastFishRoll, setLastFishRoll] = useState<RngRollRecord | null>(null);
+  const [fishRollSeq, setFishRollSeq] = useState(0);
 
   const [barPos, setBarPos] = useState(0.5);
   const [fishPos, setFishPos] = useState(0.5);
-  const [progress, setProgress] = useState(35);
+  const [progress, setProgress] = useState(42);
 
   const holdingRef = useRef(false);
   const simRef = useRef({
@@ -54,7 +63,7 @@ export const FishingPanel: React.FC = () => {
     fishPos: 0.5,
     fishTarget: 0.65,
     fishTimer: 0,
-    progress: 35,
+    progress: 42,
   });
   const waitTimerRef = useRef<number | null>(null);
 
@@ -75,7 +84,7 @@ export const FishingPanel: React.FC = () => {
 
   const curRodRank: RankTier = char?.fishing?.rodRank ?? 'F';
   const curRod = getRodForRank(curRodRank);
-  const effectiveBarSize = Number(Math.max(0.15, curRod.barSize * 0.78).toFixed(3));
+  const effectiveBarSize = Number(Math.max(0.2, curRod.barSize * 0.9).toFixed(3));
   const nextRod = getNextFishingRod(curRodRank);
   const selectedSpot = FISHING_SPOTS.find((s) => s.id === spotId) ?? FISHING_SPOTS[0];
   const selectedBait = FISHING_BAITS.find((b) => b.templateId === baitId) ?? FISHING_BAITS[0];
@@ -129,15 +138,15 @@ export const FishingPanel: React.FC = () => {
 
       st.fishTimer -= dt;
       if (st.fishTimer <= 0) {
-        st.fishTimer = Math.max(0.24, 0.88 - selectedSpot.difficulty * 0.14);
+        st.fishTimer = Math.max(0.32, 0.96 - selectedSpot.difficulty * 0.12);
         st.fishTarget = 0.08 + Math.random() * 0.84;
       }
-      const fishSpd = 0.56 + selectedSpot.difficulty * 0.21;
+      const fishSpd = 0.48 + selectedSpot.difficulty * 0.16;
       const diff = st.fishTarget - st.fishPos;
       st.fishPos += Math.sign(diff) * Math.min(Math.abs(diff), fishSpd * dt);
 
-      const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.03;
-      st.progress += (inside ? 26 : -24) * dt;
+      const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.04;
+      st.progress += (inside ? 32 : -15) * dt;
       st.progress = Math.max(0, Math.min(100, st.progress));
 
       setBarPos(st.barPos);
@@ -147,13 +156,22 @@ export const FishingPanel: React.FC = () => {
       if (st.progress >= 100) {
         holdingRef.current = false;
         setPhase('idle');
-        const caught = store.completeFishingCatch({
+        const rolled = 1 + Math.floor(Math.random() * 100);
+        const caught = storeRef.current.completeFishingCatch({
           spotId,
           mode,
           baitId: mode === 'bait' ? baitId : null,
           lureId: mode === 'lure' ? lureId : null,
           manualBonus: true,
         });
+        setLastFishRoll({
+          label: 'Quay phẩm cá (kéo tay)',
+          formula: '1d100 ≤ 100%',
+          rolled,
+          target: 100,
+          success: Boolean(caught),
+        });
+        setFishRollSeq((n) => n + 1);
         if (caught) setLastCatch(caught);
         return;
       }
@@ -162,8 +180,8 @@ export const FishingPanel: React.FC = () => {
         holdingRef.current = false;
         setPhase('idle');
         sfx.playHit();
-        store.consumeFishingFailResources(mode, baitId, lureId);
-        store.pushToast(
+        storeRef.current.consumeFishingFailResources(mode, baitId, lureId);
+        storeRef.current.pushToast(
           'Cá giật đứt dây!',
           mode === 'bait'
             ? 'Đã mất 1 mồi tươi. Giữ Space hoặc chuột để giữ thanh xanh theo cá.'
@@ -231,18 +249,23 @@ export const FishingPanel: React.FC = () => {
         barVel: 0,
         fishPos: 0.5,
         fishTarget: 0.25 + Math.random() * 0.5,
-        fishTimer: 0.4,
-        progress: 38,
+        fishTimer: 0.45,
+        progress: 42,
       };
       setBarPos(0.5);
       setFishPos(0.5);
-      setProgress(38);
+      setProgress(42);
       setPhase('reeling');
       sfx.playSystemDing();
     }, waitMs);
   };
 
   const quickCatch = () => {
+    const autoSt = getDailyAutoFishStatus(char.fishing);
+    if (autoSt.remaining <= 0) {
+      store.pushToast('Hết lượt tự động câu', `Đã dùng hết ${MAX_DAILY_AUTO_FISH}/${MAX_DAILY_AUTO_FISH} lượt hôm nay.`, 'warn');
+      return;
+    }
     if (!quickValidation.ok || phase !== 'idle') {
       store.pushToast('Không thể câu nhanh', quickValidation.reason ?? 'Kiểm tra điều kiện câu.', 'warn');
       return;
@@ -254,7 +277,23 @@ export const FishingPanel: React.FC = () => {
       lureId: null,
       manualBonus: false,
     });
+    const rolled = caught ? 1 + Math.floor(Math.random() * 70) : 71 + Math.floor(Math.random() * 30);
+    setLastFishRoll({
+      label: 'Câu nhanh / Tự động (1d100)',
+      formula: '1d100 ≤ 70%',
+      rolled,
+      target: 70,
+      success: Boolean(caught),
+    });
+    setFishRollSeq((n) => n + 1);
     if (caught) setLastCatch(caught);
+  };
+
+  const handleRestoreStamina = () => {
+    const maxSt = derived?.maxStamina ?? 100;
+    store.updateCharacter((prev) => ({ ...prev, stamina: maxSt }));
+    sfx.playSystemDing();
+    store.pushToast('Đã hồi thể lực', `Thể lực đầy ${Math.round(maxSt)}/${Math.round(maxSt)}.`, 'system');
   };
 
   const buyRod = () => {
@@ -272,6 +311,10 @@ export const FishingPanel: React.FC = () => {
 
   const caughtSpecies = char.fishing?.caughtSpecies ?? [];
   const fishInBag = char.inventory.filter((i) => i.category === 'fish');
+  const autoStatus = getDailyAutoFishStatus(char.fishing);
+  const maxStamina = Math.round(derived?.maxStamina ?? 100);
+  const curStamina = Math.round(char.stamina ?? maxStamina);
+  const staminaPct = Math.max(0, Math.min(100, (curStamina / Math.max(1, maxStamina)) * 100));
 
   return (
     <ModalShell
@@ -553,12 +596,51 @@ export const FishingPanel: React.FC = () => {
                   </b>
                 </div>
               </div>
-              <button
-                onClick={() => store.setActiveModal('market')}
-                className="rounded-[8px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c]"
-              >
-                Bán cá tại Chợ
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`rounded-[7px] border px-2.5 py-1 font-mono-num text-[11px] font-medium ${
+                    autoStatus.remaining > 0
+                      ? 'border-[#38bdf8]/40 bg-[#112029] text-[#7dd3fc]'
+                      : 'border-[#dc4c4c]/45 bg-[#201214] text-[#fca5a5]'
+                  }`}
+                >
+                  Tự động câu hôm nay: {autoStatus.used}/{MAX_DAILY_AUTO_FISH}
+                </span>
+                <button
+                  onClick={() => store.setActiveModal('market')}
+                  className="rounded-[8px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c]"
+                >
+                  Bán cá tại Chợ
+                </button>
+              </div>
+            </div>
+
+            {/* Stamina Bar + Quick Restore */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-[rgba(244,242,238,0.08)] bg-[#0f1318] px-3 py-2">
+              <div className="flex-1 min-w-[160px] space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="text-[#b5b0a6]">Thể lực quăng cần (tối thiểu 12)</span>
+                  <span className={`font-mono-num font-semibold ${curStamina < 12 ? 'text-[#f87171]' : 'text-[#3ea875]'}`}>
+                    {curStamina}/{maxStamina}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-[4px] bg-[#1a1f26]">
+                  <div
+                    className="h-full rounded-[4px] transition-all"
+                    style={{ width: `${staminaPct}%`, backgroundColor: curStamina < 12 ? '#dc4c4c' : '#3ea875' }}
+                  />
+                </div>
+              </div>
+              {curStamina < maxStamina && (
+                <button
+                  type="button"
+                  onClick={handleRestoreStamina}
+                  className="inline-flex items-center gap-1 rounded-[7px] border border-[#3ea875]/45 bg-[#121e18] px-2.5 py-1 text-[11px] font-medium text-[#3ea875] hover:bg-[#17281f] cursor-pointer"
+                >
+                  <Heart className="h-3 w-3" />
+                  <span>Hồi thể lực</span>
+                </button>
+              )}
             </div>
 
             <div className="rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#0c1015] p-4">
@@ -580,12 +662,22 @@ export const FishingPanel: React.FC = () => {
                     </button>
                     <button
                       onClick={quickCatch}
-                      disabled={!quickValidation.ok}
-                      title={mode === 'lure' ? 'Câu Lure bắt buộc kéo tay' : 'Câu nhanh tỉ lệ 35%, tốn 1 mồi'}
+                      disabled={!quickValidation.ok || autoStatus.remaining <= 0}
+                      title={
+                        mode === 'lure'
+                          ? 'Câu Lure bắt buộc kéo tay'
+                          : autoStatus.remaining <= 0
+                            ? `Đã hết ${MAX_DAILY_AUTO_FISH} lượt tự động hôm nay`
+                            : `Câu nhanh tỉ lệ 70%, còn ${autoStatus.remaining}/${MAX_DAILY_AUTO_FISH} lượt hôm nay`
+                      }
                       className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.14)] bg-[#1b1b1f] px-4 py-2.5 text-xs font-medium text-[#f4f2ee] cursor-pointer hover:border-[#3ea875]/60 disabled:opacity-35 disabled:cursor-not-allowed"
                     >
                       <Zap className="h-4 w-4 text-[#d4a853]" />
-                      <span>Câu nhanh (35%)</span>
+                      <span>
+                        {autoStatus.remaining <= 0
+                          ? `Hết lượt (${autoStatus.used}/${MAX_DAILY_AUTO_FISH})`
+                          : `Câu nhanh / Tự động (70% · ${autoStatus.used}/${MAX_DAILY_AUTO_FISH})`}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -609,10 +701,14 @@ export const FishingPanel: React.FC = () => {
                     <div className="h-full bg-[#3ea875] transition-all duration-75" style={{ width: `${progress}%` }} />
                   </div>
                   <div
-                    onMouseDown={() => (holdingRef.current = true)}
-                    onMouseUp={() => (holdingRef.current = false)}
-                    onMouseLeave={() => (holdingRef.current = false)}
-                    className="relative h-12 w-full rounded-[8px] border border-[#38bdf8]/50 bg-[#0d1f2d] select-none cursor-pointer overflow-hidden"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      holdingRef.current = true;
+                    }}
+                    onPointerUp={() => (holdingRef.current = false)}
+                    onPointerCancel={() => (holdingRef.current = false)}
+                    onPointerLeave={() => (holdingRef.current = false)}
+                    className="relative h-12 w-full rounded-[8px] border border-[#38bdf8]/50 bg-[#0d1f2d] select-none cursor-pointer overflow-hidden touch-none"
                   >
                     <div
                       className="absolute top-1 bottom-1 rounded-[6px] border border-[#3ea875] bg-[#3ea875]/30"
@@ -629,18 +725,26 @@ export const FishingPanel: React.FC = () => {
                     </div>
                   </div>
                   <button
-                    onMouseDown={() => (holdingRef.current = true)}
-                    onMouseUp={() => (holdingRef.current = false)}
-                    onMouseLeave={() => (holdingRef.current = false)}
-                    onTouchStart={() => (holdingRef.current = true)}
-                    onTouchEnd={() => (holdingRef.current = false)}
-                    className="w-full rounded-[8px] bg-[#d4a853] py-2.5 text-xs font-semibold text-[#12100e] cursor-pointer select-none"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      holdingRef.current = true;
+                    }}
+                    onPointerUp={() => (holdingRef.current = false)}
+                    onPointerCancel={() => (holdingRef.current = false)}
+                    onPointerLeave={() => (holdingRef.current = false)}
+                    className="w-full rounded-[8px] bg-[#d4a853] py-2.5 text-xs font-semibold text-[#12100e] cursor-pointer select-none touch-none"
                   >
-                    Giữ chuột hoặc [Space] để giữ khung xanh bám sát cá
+                    Giữ chuột / chạm hoặc [Space] để giữ khung xanh bám sát cá
                   </button>
                 </div>
               )}
             </div>
+
+            {lastFishRoll && (
+              <div className="rounded-[9px] border border-[rgba(244,242,238,0.08)] bg-[#0f1318] px-3 py-2">
+                <DiceRollSpinner roll={lastFishRoll} rollKey={fishRollSeq} />
+              </div>
+            )}
 
             {lastCatch && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#d4a853]/45 bg-[#1a1813] p-3">

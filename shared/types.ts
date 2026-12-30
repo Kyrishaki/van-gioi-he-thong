@@ -148,6 +148,8 @@ export interface SurvivalState {
   bleedSeverity?: number;
   bandagedUntil?: number;
   infectionLevel?: number;
+  painLevel?: number;
+  fracture?: boolean;
   campfireActiveUntil?: number;
   campfireX?: number;
   campfireY?: number;
@@ -820,6 +822,8 @@ export interface FishingState {
   biggestFishKg?: number;
   caughtSpecies: string[];
   lureDurability?: Record<string, number>;
+  dailyAutoDate?: string;
+  dailyAutoCount?: number;
 }
 
 export interface CharacterState {

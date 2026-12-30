@@ -124,6 +124,11 @@ export function ensureCalendarSurvival(raw?: Partial<SurvivalState>): Required<S
       typeof raw?.infectionLevel === 'number' && Number.isFinite(raw.infectionLevel)
         ? Math.max(0, Math.min(100, raw.infectionLevel))
         : 0,
+    painLevel:
+      typeof raw?.painLevel === 'number' && Number.isFinite(raw.painLevel)
+        ? Math.max(0, Math.min(100, raw.painLevel))
+        : 0,
+    fracture: Boolean(raw?.fracture),
     campfireActiveUntil:
       typeof raw?.campfireActiveUntil === 'number' && Number.isFinite(raw.campfireActiveUntil)
         ? Math.max(0, raw.campfireActiveUntil)

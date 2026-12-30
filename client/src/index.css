@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
 :root {
   --bg-deep: #12100e;
   --bg-page: #161310;
@@ -21,7 +27,7 @@
 
 @layer base {
   body {
-    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     background-color: var(--bg-deep);
     color: var(--text-primary);
     overflow-x: hidden;
@@ -33,20 +39,21 @@
   }
 
   .font-display {
-    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     letter-spacing: -0.015em;
   }
 
   .font-fantasy {
-    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.25;
   }
 
   .font-mono-num {
-    font-family: 'JetBrains Mono', 'Be Vietnam Pro', monospace;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
   }
 }
 
@@ -254,7 +261,9 @@
   justify-content: center;
   padding: 1px 5px;
   border-radius: 4px;
-  font-family: 'JetBrains Mono', 'Be Vietnam Pro', monospace;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
   font-size: 11px;
   font-weight: 500;
   color: var(--text-secondary);

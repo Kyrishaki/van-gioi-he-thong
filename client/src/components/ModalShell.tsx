@@ -1,6 +1,6 @@
 import React, { useEffect, useId } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { useGameStore } from '../store/useGameStore';
+import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 
 interface Props {
   title: string;
@@ -12,6 +12,7 @@ interface Props {
 export const ModalShell: React.FC<Props> = ({ title, subtitle, children }) => {
   const titleId = useId();
   const setActiveModal = useGameStore((s) => s.setActiveModal);
+  const showFull = useShowFullDetails();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -44,7 +45,7 @@ export const ModalShell: React.FC<Props> = ({ title, subtitle, children }) => {
           <h1 id={titleId} className="text-base font-semibold text-[#f4f2ee] leading-snug">
             {title}
           </h1>
-          {subtitle && (
+          {showFull && subtitle && (
             <p className="mt-0.5 text-xs text-[#7c776e] leading-snug">{subtitle}</p>
           )}
         </div>
@@ -54,7 +55,7 @@ export const ModalShell: React.FC<Props> = ({ title, subtitle, children }) => {
           className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-3 py-1.5 text-xs font-medium text-[#b5b0a6] hover:text-[#f4f2ee] hover:border-[#d4a853]/50 cursor-pointer shrink-0"
         >
           <ArrowLeft className="h-3.5 w-3.5 stroke-[1.5]" />
-          <span>Về chiến đấu</span>
+          <span>Chiến đấu</span>
         </button>
       </div>
 

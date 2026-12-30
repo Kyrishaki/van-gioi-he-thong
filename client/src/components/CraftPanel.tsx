@@ -58,30 +58,22 @@ export const CraftPanel: React.FC = () => {
 
   const caps = char ? getCharacterCapabilities(char, { bypassAll: adminGodMode }) : null;
   const availableStations: Array<{ id: CraftStation; label: string; icon: React.ReactNode }> = [
-    ...(caps?.alchemy.unlocked
-      ? [
-          { id: 'alchemy_prof' as const, label: 'Nghề dược & đan', icon: <FlaskConical className="h-4 w-4 stroke-[1.5]" /> },
-          { id: 'alchemy' as const, label: 'Chế mồi & phụ trợ', icon: <Wrench className="h-4 w-4 stroke-[1.5]" /> },
-          { id: 'cooking' as const, label: 'Nấu ăn & món cá', icon: <Utensils className="h-4 w-4 stroke-[1.5]" /> },
-        ]
-      : []),
-    ...(caps?.forging.unlocked
-      ? [
-          { id: 'forge' as const, label: 'Rèn vũ khí & giáp', icon: <Hammer className="h-4 w-4 stroke-[1.5]" /> },
-          { id: 'enhance' as const, label: 'Cường hóa & dung hợp', icon: <ArrowUpCircle className="h-4 w-4 stroke-[1.5]" /> },
-        ]
-      : []),
+    { id: 'alchemy_prof', label: 'Nghề dược & đan', icon: <FlaskConical className="h-4 w-4 stroke-[1.5]" /> },
+    { id: 'alchemy', label: 'Chế mồi & phụ trợ', icon: <Wrench className="h-4 w-4 stroke-[1.5]" /> },
+    { id: 'cooking', label: 'Nấu ăn & món cá', icon: <Utensils className="h-4 w-4 stroke-[1.5]" /> },
+    { id: 'forge', label: 'Rèn vũ khí & giáp', icon: <Hammer className="h-4 w-4 stroke-[1.5]" /> },
+    { id: 'enhance', label: 'Cường hóa & dung hợp', icon: <ArrowUpCircle className="h-4 w-4 stroke-[1.5]" /> },
   ];
-  const effectiveStation: CraftStation | null =
-    availableStations.find((t) => t.id === station)?.id ?? availableStations[0]?.id ?? null;
+  const effectiveStation: CraftStation =
+    availableStations.find((t) => t.id === station)?.id ?? availableStations[0].id;
 
   useEffect(() => {
-    if (effectiveStation && effectiveStation !== station) {
+    if (effectiveStation !== station) {
       setStation(effectiveStation);
     }
   }, [effectiveStation, station]);
 
-  if (!char || !caps || !effectiveStation) return null;
+  if (!char || !caps) return null;
 
   const catalysts = char.inventory.filter((i) => CATALYST_IDS.includes(i.templateId));
   const equipsInBag = char.inventory.filter((i) => i.category === 'equipment');

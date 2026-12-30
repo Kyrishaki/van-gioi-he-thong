@@ -55,47 +55,70 @@ export const FarmPanel: React.FC = () => {
       subtitle={`Thời tiết: ${char.farm.weather} · Tốc độ x${derived.farmSpeedMult} · Gỗ Linh Mộc: ${woodCount}`}
       accent="#3ea875"
     >
-      {/* Climate & Tool Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-3.5 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <CloudSun className="h-4 w-4 text-[#d4a853]" />
+      {/* Climate, Tool & Bulk Actions Strip (single tight row) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <CloudSun className="h-3.5 w-3.5 text-[#d4a853] shrink-0" />
           <span className="text-[#b5b0a6]">
-            Khí hậu: <b className="text-[#f4f2ee]">{currentZoneName}</b>
+            <b className="text-[#f4f2ee]">{currentZoneName}</b>
           </span>
           {climateSeeds.length > 0 && (
-            <span className="text-[11px] text-[#3ea875]">
-              (+25% tốc độ cho {climateSeeds.slice(0, 3).map((s) => s.cropName).join(', ')})
+            <span className="text-[10px] text-[#3ea875] hidden sm:inline">
+              (+25% {climateSeeds.slice(0, 2).map((s) => s.cropName).join(', ')})
             </span>
           )}
+          {hasHoe ? (
+            <span className="rounded bg-[#122019] border border-[#3ea875]/35 px-1.5 py-0.5 text-[10px] text-[#3ea875]">
+              Cuốc OK
+            </span>
+          ) : (
+            <button
+              onClick={buyHoe}
+              className="inline-flex items-center gap-1 rounded bg-[#f4f2ee] px-2 py-0.5 text-[10px] font-semibold text-[#0f0f11] cursor-pointer"
+            >
+              <ShoppingBag className="h-3 w-3" />
+              <span>Mua Cuốc (55)</span>
+            </button>
+          )}
         </div>
-        {hasHoe ? (
-          <span className="rounded-[6px] border border-[#3ea875]/35 bg-[#122019] px-2 py-0.5 text-[11px] font-medium text-[#3ea875]">
-            Đã có Cuốc Linh Điền
-          </span>
-        ) : (
+
+        <div className="flex flex-wrap gap-1.5">
           <button
-            onClick={buyHoe}
-            className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#f4f2ee] px-3 py-1.5 text-[11px] font-semibold text-[#0f0f11] cursor-pointer"
+            onClick={() => store.plantAllEmptyPlots(selectedSeed)}
+            className="inline-flex items-center gap-1 rounded-[7px] border border-[#3ea875]/45 bg-[#122019] px-2.5 py-1 text-[11px] font-medium text-[#3ea875] cursor-pointer"
           >
-            <ShoppingBag className="h-3.5 w-3.5" />
-            <span>Mua Cuốc Linh Điền (55 LT)</span>
+            <Sprout className="h-3 w-3" />
+            <span>Gieo hết</span>
           </button>
-        )}
+          <button
+            onClick={store.waterAllPlots}
+            className="inline-flex items-center gap-1 rounded-[7px] border border-[#5b9bd5]/45 bg-[#121c26] px-2.5 py-1 text-[11px] font-medium text-[#7dd3fc] cursor-pointer"
+          >
+            <Droplets className="h-3 w-3" />
+            <span>Tưới hết</span>
+          </button>
+          <button
+            onClick={store.harvestAllPlots}
+            className="rounded-[7px] bg-[#f4f2ee] px-2.5 py-1 text-[11px] font-semibold text-[#0f0f11] cursor-pointer"
+          >
+            Thu hoạch
+          </button>
+        </div>
       </div>
 
-      {/* Seed Selector & Bulk Actions */}
-      <div className="space-y-3 rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1 rounded-[8px] bg-[#0c0c0f] p-1 border border-[rgba(244,242,238,0.06)]">
+      {/* Compact Seed Pill Strip */}
+      <div className="space-y-1.5 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex rounded-[6px] bg-[#0c0c0f] p-0.5 border border-[rgba(244,242,238,0.06)] mr-1">
             {[
-              { id: 'all', label: `Tất cả (${SEEDS.length})` },
-              { id: 'trees', label: 'Cây cổ thụ' },
-              { id: 'herbs', label: 'Linh thảo' },
+              { id: 'all', label: `Tất cả` },
+              { id: 'trees', label: 'Cổ thụ' },
+              { id: 'herbs', label: 'Thảo' },
             ].map((f) => (
               <button
                 key={f.id}
                 onClick={() => setSeedFilter(f.id as SeedFilter)}
-                className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                className={`rounded-[5px] px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
                   seedFilter === f.id ? 'bg-[#26262b] text-[#f4f2ee]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
                 }`}
               >
@@ -104,65 +127,36 @@ export const FarmPanel: React.FC = () => {
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              onClick={() => store.plantAllEmptyPlots(selectedSeed)}
-              className="inline-flex items-center gap-1 rounded-[8px] border border-[#3ea875]/45 bg-[#122019] px-3 py-1.5 text-xs font-medium text-[#3ea875] cursor-pointer"
-            >
-              <Sprout className="h-3.5 w-3.5" />
-              <span>Gieo ô phù hợp</span>
-            </button>
-            <button
-              onClick={store.waterAllPlots}
-              className="inline-flex items-center gap-1 rounded-[8px] border border-[#5b9bd5]/45 bg-[#121c26] px-3 py-1.5 text-xs font-medium text-[#7dd3fc] cursor-pointer"
-            >
-              <Droplets className="h-3.5 w-3.5" />
-              <span>Tưới hết</span>
-            </button>
-            <button
-              onClick={store.harvestAllPlots}
-              className="rounded-[8px] bg-[#f4f2ee] px-3.5 py-1.5 text-xs font-semibold text-[#0f0f11] cursor-pointer"
-            >
-              Thu hoạch
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {visibleSeeds.map((s) => {
             const count = store.countTemplateInInventory(s.id);
             const active = selectedSeed === s.id;
             const rule = SEED_SOIL_RULES[s.id];
-            const prefSoilText = rule?.preferredSoils.map((k) => SOIL_META[k].short).join(' / ') ?? 'Mọi đất';
+            const prefSoilText = rule?.preferredSoils.map((k) => SOIL_META[k].short).join('/') ?? 'Mọi';
             return (
               <div
                 key={s.id}
                 onClick={() => setSelectedSeed(s.id)}
-                className={`rounded-[9px] border p-2.5 text-xs cursor-pointer transition-colors space-y-1 ${
+                className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2 py-1 text-[11px] cursor-pointer transition-colors ${
                   active
-                    ? 'border-[#d4a853]/70 bg-[#201d17]'
-                    : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] hover:border-[rgba(244,242,238,0.2)]'
+                    ? 'border-[#d4a853]/75 bg-[#201d17] text-[#f4f2ee]'
+                    : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] text-[#b5b0a6] hover:border-[rgba(244,242,238,0.2)]'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-[#f4f2ee] truncate">{s.cropName}</span>
-                  <span className={`font-mono-num text-[11px] ${count > 0 ? 'text-[#3ea875]' : 'text-[#f87171]'}`}>
-                    x{count}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-[10px]">
-                  <span className="text-[#9c968c] truncate">Đất hợp: {prefSoilText}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      buySeedQuick(s.id, s.seedPrice, s.name);
-                    }}
-                    className="rounded bg-[#262116] border border-[#d4a853]/35 px-1.5 py-0.5 font-mono-num text-[#d4a853] hover:bg-[#332c1c] cursor-pointer shrink-0"
-                  >
-                    +{s.seedPrice} LT
-                  </button>
-                </div>
+                <span className="font-medium">{s.cropName}</span>
+                <span className={`font-mono-num text-[10px] ${count > 0 ? 'text-[#3ea875]' : 'text-[#f87171]'}`}>
+                  x{count}
+                </span>
+                <span className="text-[9px] text-[#7c776e] hidden sm:inline">{prefSoilText}</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    buySeedQuick(s.id, s.seedPrice, s.name);
+                  }}
+                  className="rounded bg-[#262116] border border-[#d4a853]/35 px-1 py-0.5 font-mono-num text-[9px] text-[#d4a853] hover:bg-[#332c1c] cursor-pointer"
+                >
+                  +{s.seedPrice}
+                </button>
               </div>
             );
           })}
@@ -170,7 +164,7 @@ export const FarmPanel: React.FC = () => {
       </div>
 
       {/* 16 Plots Grid */}
-      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+      <div className="grid gap-2 grid-cols-2 sm:grid-cols-4">
         {char.farm.plots.map((plot) => {
           const soilKind = getPlotSoilKind(plot.index);
           const soilMeta = SOIL_META[soilKind];
@@ -198,7 +192,7 @@ export const FarmPanel: React.FC = () => {
           return (
             <div
               key={plot.index}
-              className={`rounded-[12px] border p-3 text-xs flex flex-col justify-between space-y-2.5 ${
+              className={`rounded-[9px] border p-2 text-[11px] flex flex-col justify-between space-y-1.5 ${
                 !plot.unlocked
                   ? 'border-[rgba(244,242,238,0.06)] bg-[#101013]'
                   : isDone
@@ -255,7 +249,7 @@ export const FarmPanel: React.FC = () => {
                   <button
                     disabled={!suit.allowed}
                     onClick={() => store.plantSeed(plot.index, selectedSeed)}
-                    className="w-full rounded-[8px] border border-[#3ea875]/45 bg-[#122019] py-2 text-xs font-medium text-[#3ea875] hover:bg-[#172b20] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                    className="w-full rounded-[6px] border border-[#3ea875]/45 bg-[#122019] py-1 text-[11px] font-medium text-[#3ea875] hover:bg-[#172b20] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed truncate px-1"
                   >
                     {suit.allowed ? `Gieo ${SEED_MAP[selectedSeed]?.cropName}` : 'Không thể gieo'}
                   </button>

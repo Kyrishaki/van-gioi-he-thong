@@ -279,9 +279,9 @@ export const FishingPanel: React.FC = () => {
       subtitle={`Đã câu ${char.fishing?.totalCatches ?? 0} con · Bộ sưu tập ${caughtSpecies.length}/${FISH_SPECIES.length} loài`}
       accent="#38bdf8"
     >
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid gap-3 lg:grid-cols-12">
         {/* LEFT COLUMN: ROD, MODE (BAIT/LURE), SPOTS */}
-        <div className="lg:col-span-5 space-y-3">
+        <div className="lg:col-span-5 space-y-2">
           {/* Rod Card */}
           <div
             className="rounded-[12px] border p-3.5 text-xs space-y-2.5"
@@ -465,8 +465,9 @@ export const FishingPanel: React.FC = () => {
           </div>
 
           {/* Fishing Spots */}
-          <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 text-xs space-y-1.5">
+          <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5 text-xs space-y-1.5">
             <div className="font-medium text-[#b5b0a6]">Bãi câu ({FISHING_SPOTS.length})</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             {FISHING_SPOTS.map((sp) => {
               const levelLocked = char.level < sp.minLevel;
               const waterLocked = !fishingLocation.canFish || !fishingLocation.allowedSpotIds.includes(sp.id);
@@ -476,30 +477,30 @@ export const FishingPanel: React.FC = () => {
                   key={sp.id}
                   disabled={levelLocked || waterLocked || phase !== 'idle'}
                   onClick={() => setSpotId(sp.id)}
-                  className={`w-full rounded-[8px] border p-2 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  className={`w-full rounded-[7px] border p-1.5 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                     active && !waterLocked
                       ? 'border-[#38bdf8]/65 bg-[#12202a]'
                       : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] hover:border-[rgba(244,242,238,0.2)]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[#f4f2ee]">{sp.name}</span>
-                    <span className="font-mono-num text-[10px]" style={{ color: sp.color }}>
-                      {sp.ranks.join('–')} · Lv.{sp.minLevel}+
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-medium text-[11px] text-[#f4f2ee] truncate">{sp.name}</span>
+                    <span className="font-mono-num text-[9px] shrink-0" style={{ color: sp.color }}>
+                      Lv.{sp.minLevel}+
                     </span>
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between text-[10px] text-[#7c776e]">
-                    <span>{sp.requiredWaterLabel}</span>
-                    {waterLocked && <span className="text-[#f87171]">Sai vùng nước</span>}
+                  <div className="text-[9px] text-[#7c776e] truncate">
+                    {waterLocked ? <span className="text-[#f87171]">Sai vùng nước</span> : sp.ranks.join('–')}
                   </div>
                 </button>
               );
             })}
+            </div>
           </div>
         </div>
 
         {/* RIGHT COLUMN: WATER STATUS + REELING STAGE + COLLECTION */}
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 space-y-2">
           {/* Water Location Status */}
           <div
             className={`rounded-[12px] border p-3.5 text-xs ${
@@ -672,7 +673,7 @@ export const FishingPanel: React.FC = () => {
               <span>Đồ giám thủy tộc ({caughtSpecies.length}/{FISH_SPECIES.length})</span>
               <span className="text-[11px] text-[#7c776e]">Cá câu được có thể bán hoặc cho Linh Thú ăn</span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-44 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto pr-1">
               {FISH_SPECIES.map((f) => {
                 const caught = caughtSpecies.includes(f.id);
                 return (

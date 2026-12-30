@@ -434,9 +434,9 @@ export const EnemySprite: React.FC<{
         <rect x="-40" y="0" width="80" height="6" rx="3" fill="#0c0c0f" stroke="rgba(244,242,238,0.22)" strokeWidth="0.8" />
         <rect x="-39" y="1" width={78 * hpPct} height="4" rx="2" fill={enemy.isBoss ? '#d4a853' : '#dc4c4c'} />
         <rect
-          x="-54"
+          x={-Math.max(54, Math.min(82, Math.round(shortName.length * 3.3 + 10)))}
           y="9"
-          width="108"
+          width={Math.max(108, Math.min(164, Math.round(shortName.length * 6.6 + 20)))}
           height="17"
           rx="4"
           fill="rgba(14,14,17,0.86)"

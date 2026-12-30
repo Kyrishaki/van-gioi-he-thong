@@ -282,8 +282,8 @@ export const OverviewWorldMap: React.FC = () => {
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col gap-3 bg-[#0c0d10] p-4'
-          : 'flex flex-col gap-3'
+          ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-[#0c0d10] p-3'
+          : 'flex flex-col gap-2'
       }
     >
       {/* Top Toolbar: Realm Filters + Zoom / Pan / Fullscreen Controls */}
@@ -376,7 +376,7 @@ export const OverviewWorldMap: React.FC = () => {
         className={`relative overflow-hidden rounded-[12px] border border-[rgba(212,168,83,0.22)] bg-[#0c0f14] select-none ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         } ${
-          isFullscreen ? 'flex-1 min-h-0' : 'h-[calc(100dvh-265px)] min-h-[540px]'
+          isFullscreen ? 'flex-1 min-h-0' : 'h-[calc(100dvh-310px)] min-h-[380px] max-h-[600px]'
         }`}
         style={{ touchAction: 'none' }}
       >
@@ -608,7 +608,7 @@ export const OverviewWorldMap: React.FC = () => {
       </div>
 
       {/* Selected Zone Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[rgba(244,242,238,0.1)] bg-[#121214] px-4 py-3 text-xs shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.1)] bg-[#121214] px-3.5 py-2 text-xs shrink-0">
         <div className="space-y-0.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2 font-medium text-[#f4f2ee]">
             <MapPin className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />

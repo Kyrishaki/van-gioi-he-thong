@@ -968,21 +968,21 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   );
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between gap-4">
-      <nav aria-label="Điều hướng" className="space-y-4">
+    <div className="flex h-full flex-col justify-between gap-2">
+      <nav aria-label="Điều hướng" className="space-y-2">
         <div className="space-y-0.5">
-          <div className="px-2.5 pb-1 text-[11px] font-medium text-[#7c776e]">Chính</div>
+          <div className="px-2 pb-0.5 text-[10px] font-medium text-[#7c776e]">Chính</div>
           {mainNav.map((item) => {
             const active = activeModal === item.id;
             return (
               <button
                 key={item.id ?? 'home'}
                 onClick={() => navigate(item.id)}
-                className={`flex h-9 w-full items-center justify-between rounded-[8px] px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex h-8 w-full items-center justify-between rounded-[7px] px-2 text-xs font-medium transition-colors cursor-pointer ${
                   active ? 'bg-[#222227] text-[#f4f2ee] border-l-2 border-[#d4a853]' : 'text-[#b5b0a6] hover:bg-[#1a1a1e] hover:text-[#f4f2ee]'
                 }`}
               >
-                <span className="flex items-center gap-2.5">
+                <span className="flex items-center gap-2">
                   <span className={active ? 'text-[#d4a853]' : 'text-[#7c776e]'}>{item.icon}</span>
                   <span>{item.label}</span>
                 </span>
@@ -993,18 +993,18 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         </div>
 
         <div className="space-y-0.5">
-          <div className="px-2.5 pb-1 text-[11px] font-medium text-[#7c776e]">Nghề & Chợ</div>
+          <div className="px-2 pb-0.5 text-[10px] font-medium text-[#7c776e]">Nghề & Chợ</div>
           {lifeNav.map((item) => {
             const active = activeModal === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => navigate(item.id)}
-                className={`flex h-9 w-full items-center justify-between rounded-[8px] px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex h-8 w-full items-center justify-between rounded-[7px] px-2 text-xs font-medium transition-colors cursor-pointer ${
                   active ? 'bg-[#222227] text-[#f4f2ee] border-l-2 border-[#d4a853]' : 'text-[#b5b0a6] hover:bg-[#1a1a1e] hover:text-[#f4f2ee]'
                 }`}
               >
-                <span className="flex items-center gap-2.5">
+                <span className="flex items-center gap-2">
                   <span className={active ? 'text-[#d4a853]' : 'text-[#7c776e]'}>{item.icon}</span>
                   <span>{item.label}</span>
                 </span>
@@ -1040,7 +1040,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       </nav>
 
       {/* Compact 4-line stat block */}
-      <div className="rounded-[10px] border border-[rgba(244,242,238,0.07)] bg-[#141417] p-3 text-[11px] space-y-1.5 font-mono-num">
+      <div className="rounded-[9px] border border-[rgba(244,242,238,0.07)] bg-[#141417] p-2.5 text-[11px] space-y-1 font-mono-num">
         <div className="flex justify-between">
           <span className="font-sans text-[#7c776e]">Lực chiến</span>
           <span className="font-semibold text-[#d4a853]">{derived.powerScore.toLocaleString()}</span>
@@ -1062,22 +1062,52 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   );
 
   const combatHomeContent = (
-    <div className="space-y-4">
-      <section className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] px-4 py-3">
-        <h1 className="text-base font-semibold text-[#f4f2ee]">
-          {ZONES[char.currentZone]?.name ?? 'Đại Lục Vạn Giới'}
-        </h1>
-        <div className="flex items-center gap-2">
+    <div className="space-y-2.5">
+      {/* Unified Zone + Active Progression Bar */}
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#161619] px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h1 className="text-sm font-semibold text-[#f4f2ee] shrink-0">
+            {ZONES[char.currentZone]?.name ?? 'Đại Lục Vạn Giới'}
+          </h1>
+          {nextMilestone && (
+            <div className={`inline-flex flex-wrap items-center gap-2 rounded-[7px] border px-2 py-1 text-[11px] ${
+              nextMilestone.status.ready
+                ? 'border-[#d4a853]/65 bg-[#201d15]'
+                : 'border-[rgba(244,242,238,0.08)] bg-[#121214]'
+            }`}>
+              <Flag className="h-3 w-3 text-[#d4a853] shrink-0" />
+              <span className="font-medium text-[#d4a853]">C{nextMilestone.def.chapter}</span>
+              <span className="text-[#e0dbd2] truncate max-w-[180px]">{nextMilestone.def.title}</span>
+              <span className="font-mono-num text-[#9c968c]">{nextMilestone.status.current}/{nextMilestone.status.target}</span>
+              {nextMilestone.status.ready ? (
+                <button
+                  onClick={() => store.claimProgressionMilestone(nextMilestone.def.id)}
+                  className="rounded bg-[#d4a853] px-2 py-0.5 text-[10px] font-semibold text-[#12100e] cursor-pointer hover:brightness-105"
+                >
+                  Nhận & Mở
+                </button>
+              ) : (
+                <button
+                  onClick={() => navigate('progress')}
+                  className="text-[10px] text-[#d4a853] hover:underline cursor-pointer"
+                >
+                  Chi tiết
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={handleQuickRest}
-            className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-3 py-1.5 text-xs font-medium text-[#f4f2ee] hover:border-[#3ea875]/60 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1 text-[11px] font-medium text-[#f4f2ee] hover:border-[#3ea875]/60 cursor-pointer"
           >
             <Heart className="h-3.5 w-3.5 stroke-[1.5] text-[#3ea875]" />
             <span>Hồi đầy</span>
           </button>
           <button
             onClick={() => navigate('rift')}
-            className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-3 py-1.5 text-xs font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1 text-[11px] font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
           >
             <Compass className="h-3.5 w-3.5 stroke-[1.5]" />
             <span>Đổi Map</span>
@@ -1085,68 +1115,24 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         </div>
       </section>
 
-      {/* Active Progression Tracker Strip */}
-      {nextMilestone && (
-        <section
-          className={`flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 text-xs ${
-            nextMilestone.status.ready
-              ? 'border-[#d4a853]/60 bg-[#201d15]'
-              : 'border-[rgba(244,242,238,0.08)] bg-[#141417]'
-          }`}
-        >
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Flag className="h-3.5 w-3.5 text-[#d4a853] shrink-0" />
-              <span className="font-medium text-[#d4a853]">Chương {nextMilestone.def.chapter}</span>
-              <span className="font-medium text-[#f4f2ee] truncate">{nextMilestone.def.title}</span>
-              <span className="font-mono-num text-[11px] text-[#9c968c]">
-                · {nextMilestone.status.current}/{nextMilestone.status.target}
-              </span>
-            </div>
-            <div className="h-1 w-full max-w-sm rounded bg-[#0c0c0f] overflow-hidden">
-              <div
-                className="h-full bg-[#d4a853] transition-all"
-                style={{ width: `${nextMilestone.status.percent}%` }}
-              />
-            </div>
-          </div>
-
-          {nextMilestone.status.ready ? (
-            <button
-              onClick={() => store.claimProgressionMilestone(nextMilestone.def.id)}
-              className="rounded-[8px] bg-[#d4a853] px-3 py-1.5 text-xs font-semibold text-[#12100e] cursor-pointer hover:brightness-105 shrink-0"
-            >
-              Nhận & Mở {nextMilestone.def.featureLabel}
-            </button>
-          ) : (
-            <button
-              onClick={() => navigate('progress')}
-              className="rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-3 py-1.5 text-[11px] font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer shrink-0"
-            >
-              Xem tiến trình
-            </button>
-          )}
-        </section>
-      )}
-
       {/* Auto-Pilot Bot Control Strip (gated by progression/fate) */}
       {!autoPilotUnlocked ? (
-        <section className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-3.5 py-2.5 text-xs">
-          <div className="flex items-center gap-2 text-[#9c968c]">
-            <Lock className="h-3.5 w-3.5 text-[#7c776e] shrink-0" />
-            <span>
-              <b className="text-[#d6cfc3]">Auto-Pilot [F8] đang khóa</b> — {getLockedFeatureUnlockGuide(char, 'auto_pilot')}
+        <section className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-3 py-1.5 text-[11px]">
+          <div className="flex items-center gap-1.5 text-[#9c968c] min-w-0">
+            <Lock className="h-3 w-3 text-[#7c776e] shrink-0" />
+            <span className="truncate">
+              <b className="text-[#d6cfc3]">Auto-Pilot [F8] khóa</b> · {getLockedFeatureUnlockGuide(char, 'auto_pilot')}
             </span>
           </div>
           <button
             onClick={() => navigate('progress')}
-            className="rounded-[7px] border border-[#d4a853]/35 bg-[#201d17] px-2.5 py-1 text-[11px] font-medium text-[#d4a853] cursor-pointer shrink-0"
+            className="rounded-[6px] border border-[#d4a853]/35 bg-[#201d17] px-2 py-0.5 text-[10px] font-medium text-[#d4a853] cursor-pointer shrink-0"
           >
             Mở Tiến trình
           </button>
         </section>
       ) : (
-      <section className={`flex flex-wrap items-center justify-between gap-2 rounded-[12px] border px-3.5 py-2.5 transition-colors ${
+      <section className={`flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 transition-colors ${
         autoPilot.enabled
           ? 'border-[#3ea875]/45 bg-[#121916]'
           : 'border-[rgba(244,242,238,0.08)] bg-[#161619]'
@@ -1236,19 +1222,19 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       />
 
       {inBattle ? (
-        <section className="rounded-[12px] border border-[rgba(212,168,83,0.28)] bg-[#161619] p-4 space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[rgba(244,242,238,0.08)]">
-            <h2 className="text-sm font-medium text-[#f4f2ee]">
+        <section className="rounded-[10px] border border-[rgba(212,168,83,0.28)] bg-[#161619] p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[rgba(244,242,238,0.08)]">
+            <h2 className="text-xs font-semibold text-[#f4f2ee]">
               {activePvp
                 ? `PvP · Lượt ${turnNumber}`
                 : activeDungeon
                   ? `Dungeon ${activeDungeon.rank} · Lượt ${turnNumber}`
                   : `Lượt ${turnNumber}`}
             </h2>
-            <span className="font-mono-num text-xs text-[#7c776e]">{aliveCount} mục tiêu</span>
+            <span className="font-mono-num text-[11px] text-[#7c776e]">{aliveCount} mục tiêu</span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className={`grid grid-cols-1 gap-2 ${enemies.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
             {enemies.map((e) => {
               const selected = targetEnemy?.uid === e.uid;
               const intent = ENEMY_INTENT_META[e.intent];
@@ -1256,16 +1242,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                 <button
                   key={e.uid}
                   onClick={() => setSelectedEnemyUid(e.uid)}
-                  className={`rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer space-y-2 ${
+                  className={`rounded-[9px] border p-2.5 text-left transition-colors cursor-pointer space-y-1.5 ${
                     selected ? 'border-[#d4a853]/75 bg-[#201d17]' : 'border-[rgba(244,242,238,0.08)] bg-[#121214] hover:border-[rgba(244,242,238,0.2)]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-sm font-medium text-[#f4f2ee]">{e.name}</span>
+                    <span className="text-xs font-medium text-[#f4f2ee] truncate">{e.name}</span>
                     <RankBadge rank={e.rank} size="sm" />
                   </div>
                   {renderBar(`Lv.${e.level}`, e.hp, e.maxHp, '#dc4c4c')}
-                  <div className="flex items-center justify-between font-mono-num text-[11px] text-[#b5b0a6]">
+                  <div className="flex items-center justify-between font-mono-num text-[10px] text-[#b5b0a6]">
                     <span>ATK {e.atk} · DEF {e.def}</span>
                     <span className="inline-flex items-center gap-1 text-[#d4a853]">
                       <IntentIcon kind={e.intent} />
@@ -1278,7 +1264,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </div>
 
           {lastTelemetry && (
-            <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 space-y-2">
+            <div className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-2.5 py-2">
               {primaryGaugeRoll ? (
                 <ProbabilityGauge roll={primaryGaugeRoll} />
               ) : (
@@ -1287,8 +1273,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
             </div>
           )}
 
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-1.5">
               <button
                 onClick={() => executeCommand('basic_attack')}
                 disabled={combatBusy}
@@ -1359,7 +1345,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-1.5">
               {(['Q', 'E', 'R', 'T'] as const).map((keyCap, idx) => {
                 const slotIdx = idx as 0 | 1 | 2 | 3;
                 const skId = char.equippedSkills[slotIdx];
@@ -1395,8 +1381,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </div>
         </section>
       ) : (
-        <section className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-4 space-y-4">
-          <div className="grid grid-cols-2 gap-2.5">
+        <section className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-3 space-y-2.5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             {WILD_DEPTH_TIERS.map((d) => {
               const active = selectedDepthId === d.id;
               const gate = isDepthTierUnlocked(char, d.id, isAdminBypass);
@@ -1405,7 +1391,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   key={d.id}
                   disabled={!gate.unlocked}
                   onClick={() => setSelectedDepthId(d.id)}
-                  className={`rounded-[10px] border p-3.5 text-left transition-colors space-y-1 ${
+                  className={`rounded-[9px] border p-2.5 text-left transition-colors space-y-0.5 ${
                     !gate.unlocked
                       ? 'border-[rgba(244,242,238,0.06)] bg-[#101013] opacity-55 cursor-not-allowed'
                       : active
@@ -1413,16 +1399,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                         : 'border-[rgba(244,242,238,0.08)] bg-[#121214] hover:border-[rgba(244,242,238,0.2)] cursor-pointer'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#f4f2ee]">
-                      {!gate.unlocked && <Lock className="h-3.5 w-3.5 text-[#7c776e]" />}
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[#f4f2ee]">
+                      {!gate.unlocked && <Lock className="h-3 w-3 text-[#7c776e]" />}
                       <span>{DEPTH_SHORT_LABEL[d.id]}</span>
                     </span>
-                    <span className="font-mono-num text-xs text-[#d4a853]">{d.rankRange}</span>
+                    <span className="font-mono-num text-[10px] text-[#d4a853]">{d.rankRange}</span>
                   </div>
-                  <div className="font-mono-num text-xs text-[#7c776e]">
+                  <div className="font-mono-num text-[10px] text-[#7c776e]">
                     {!gate.unlocked ? (
-                      <span className="font-sans text-[11px] text-[#9c968c]">{gate.reason}</span>
+                      <span className="font-sans text-[#9c968c]">{gate.reason}</span>
                     ) : (
                       <>
                         Quái {d.monsterChancePct}% · <span className="text-[#3ea875]">x{d.rewardMult.toFixed(1)}</span>
@@ -1587,7 +1573,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] w-full bg-[#0f0f11] text-[#f4f2ee] flex flex-col lg:overflow-hidden">
       {/* Calm Single-Line Header */}
-      <header className="sticky top-0 z-30 shrink-0 border-b border-[rgba(244,242,238,0.08)] bg-[#141417]/95 backdrop-blur px-4 py-2">
+      <header className="sticky top-0 z-30 shrink-0 border-b border-[rgba(244,242,238,0.08)] bg-[#141417]/95 backdrop-blur px-3.5 py-1.5">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-sm font-semibold text-[#f4f2ee]">{char.name}</span>
@@ -1677,12 +1663,12 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       )}
 
       {/* Main Workspace */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 lg:overflow-hidden px-4 pt-4 pb-20 lg:pb-4">
+      <main className="mx-auto w-full max-w-[1600px] flex-1 lg:overflow-hidden px-3 pt-2.5 pb-16 lg:pb-2.5">
         <div
-          className={`hidden xl:grid gap-4 h-full ${
+          className={`hidden xl:grid gap-3 h-full ${
             activeModal === 'rift'
-              ? 'xl:grid-cols-[216px_minmax(0,1fr)]'
-              : 'xl:grid-cols-[216px_minmax(0,1fr)_316px]'
+              ? 'xl:grid-cols-[204px_minmax(0,1fr)]'
+              : 'xl:grid-cols-[204px_minmax(0,1fr)_308px]'
           }`}
         >
           <aside className="h-full overflow-y-auto pr-1">{sidebarContent}</aside>

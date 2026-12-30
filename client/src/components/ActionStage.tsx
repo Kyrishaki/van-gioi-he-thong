@@ -269,7 +269,7 @@ export const ActionStage: React.FC<Props> = ({
     <div className="relative overflow-hidden rounded-[12px] border border-[rgba(244,242,238,0.1)] bg-[#101114] shadow-inner">
       <svg
         viewBox="0 0 840 248"
-        className="block w-full h-[196px] sm:h-[242px] select-none"
+        className="block w-full h-[156px] sm:h-[182px] select-none"
         role="img"
         aria-label={hasEnemies ? 'Minh họa giao tranh' : 'Minh họa khám phá'}
       >

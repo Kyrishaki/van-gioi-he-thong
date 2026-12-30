@@ -55,7 +55,7 @@ export const RiftModal: React.FC = () => {
     >
 
       {/* Top Tabs */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.08)] pb-3">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.08)] pb-2">
         <div className="flex flex-wrap gap-1 rounded-[8px] bg-[#0f0f11] p-1">
           {[
             { id: 'overview' as RiftTab, label: 'Bản đồ tổng thể', icon: <MapIcon className="h-3.5 w-3.5 stroke-[1.5]" /> },

@@ -45,7 +45,7 @@ export const PetPanel: React.FC = () => {
       accent="#3ea875"
     >
       {/* Pet Food Inventory Strip */}
-      <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3.5 text-xs space-y-2.5">
+      <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5 text-xs space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 font-medium text-[#f4f2ee]">
             <Utensils className="h-3.5 w-3.5 text-[#d4a853]" />
@@ -97,7 +97,7 @@ export const PetPanel: React.FC = () => {
           Chưa có Linh Thú. Khi giao tranh ngoài chiến trường, đánh yếu quái rồi nhấn [C] để bắt.
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {char.pets.map((p) => {
             const pRank = toRankTier(p.rank ?? p.rarity);
             const pMeta = RANK_META[pRank];
@@ -105,7 +105,7 @@ export const PetPanel: React.FC = () => {
             return (
               <div
                 key={p.uid}
-                className={`rounded-[12px] border p-4 bg-[#121214] space-y-3 ${
+                className={`rounded-[10px] border p-3 bg-[#121214] space-y-2 ${
                   p.active ? 'ring-1 ring-[#3ea875]/55' : ''
                 }`}
                 style={{ borderColor: p.active ? 'rgba(62,168,117,0.45)' : pMeta.border }}

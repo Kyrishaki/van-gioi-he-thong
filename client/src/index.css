@@ -16,7 +16,7 @@
   --border-gold: rgba(212, 168, 83, 0.34);
   --text-primary: #f5f2eb;
   --text-secondary: #d6cfc3;
-  --text-muted: #aba294;
+  --text-muted: #b0a89b;
   --accent: #d4a853;
   --accent-soft: rgba(212, 168, 83, 0.14);
   --sem-pos: #4cc38a;
@@ -396,9 +396,27 @@
 .act-float-pop { animation: actFloatPop 0.92s ease-out forwards; }
 .act-shield-pulse { animation: actShieldPulse 0.54s ease-out forwards; }
 .act-idle-float { animation: actIdleFloat 2.6s ease-in-out infinite; }
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.85; }
+}
+.skeleton-bar {
+  background-color: #25211c;
+  animation: skeletonPulse 1.4s ease-in-out infinite;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 @media (prefers-reduced-motion: reduce) {
   .act-lunge-right, .act-hit-shake, .act-slash-draw, .act-projectile-fly,
-  .act-shockwave, .act-beam-fade, .act-float-pop, .act-shield-pulse, .act-idle-float {
+  .act-shockwave, .act-beam-fade, .act-float-pop, .act-shield-pulse, .act-idle-float,
+  .skeleton-bar {
     animation: none;
   }
 }

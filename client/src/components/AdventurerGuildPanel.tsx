@@ -38,6 +38,7 @@ export const AdventurerGuildPanel: React.FC = () => {
     return (tut?.claimedIds.length ?? 0) < TUTORIAL_QUESTS.length ? 'tutorial' : 'daily';
   });
   const [selectedNpcId, setSelectedNpcId] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'ready' | 'done'>('all');
 
   if (!char || !derived) return null;
 
@@ -61,6 +62,19 @@ export const AdventurerGuildPanel: React.FC = () => {
     if (tab === 'monthly' && q.frequency !== 'monthly') return false;
     if (tab === 'one_time' && q.frequency !== 'one_time') return false;
     if (selectedNpcId !== 'all' && q.npcId !== selectedNpcId) return false;
+    if (statusFilter !== 'all') {
+      const periodKey = q.frequency === 'daily' ? dailyKey : q.frequency === 'monthly' ? monthlyKey : 'once';
+      const active = (adv.activeQuests ?? []).find(
+        (aq) => aq.questId === q.id && aq.periodKey === periodKey && !aq.claimed
+      );
+      const isClaimed =
+        (q.frequency === 'daily' && dailyDoneSet.has(q.id)) ||
+        (q.frequency === 'monthly' && monthlyDoneSet.has(q.id)) ||
+        (q.frequency === 'one_time' && oneTimeDoneSet.has(q.id));
+      if (statusFilter === 'done' && !isClaimed) return false;
+      if (statusFilter === 'ready' && !(active?.completed && !isClaimed)) return false;
+      if (statusFilter === 'active' && !(active && !active.completed && !isClaimed)) return false;
+    }
     return true;
   });
 
@@ -142,19 +156,22 @@ export const AdventurerGuildPanel: React.FC = () => {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {[
-            { id: 'tutorial', label: `🎓 Tân Thủ (${(char.tutorial?.claimedIds.length ?? 0)}/${TUTORIAL_QUESTS.length})` },
-            { id: 'hidden', label: `🕵️ Nhiệm Vụ Ẩn (${(char.hiddenQuests?.discoveredIds.length ?? 0)}/${HIDDEN_QUESTS.length})` },
-            { id: 'daily', label: '☀️ Nhiệm Vụ Ngày (6)' },
-            { id: 'monthly', label: '🌙 Nhiệm Vụ Tháng (5)' },
-            { id: 'one_time', label: '👑 Ủy Thác 1 Lần / Boss (7)' },
-            { id: 'npcs', label: '🧑‍🏫 6 NPC Giao Nhiệm Vụ' },
-            { id: 'artifacts', label: '🧿 Đổi Bảo Vật Hộ Mệnh / Hồi Sinh' },
+            { id: 'tutorial', label: `Tân thủ (${(char.tutorial?.claimedIds.length ?? 0)}/${TUTORIAL_QUESTS.length})` },
+            { id: 'hidden', label: `Nhiệm vụ ẩn (${(char.hiddenQuests?.discoveredIds.length ?? 0)}/${HIDDEN_QUESTS.length})` },
+            { id: 'daily', label: 'Hàng ngày (6)' },
+            { id: 'monthly', label: 'Hàng tháng (5)' },
+            { id: 'one_time', label: 'Ủy thác / Boss (7)' },
+            { id: 'npcs', label: 'NPC giao việc (6)' },
+            { id: 'artifacts', label: 'Bảo vật hộ mệnh' },
           ].map((t) => (
             <button
               key={t.id}
+              type="button"
               onClick={() => setTab(t.id as GuildTab)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer ${
-                tab === t.id ? 'bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              className={`rounded-[8px] border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                tab === t.id
+                  ? 'border-[#d4a853] bg-[#241f15] text-[#f0cb78]'
+                  : 'border-[rgba(244,242,238,0.1)] bg-[#19191d] text-[#d6cfc3] hover:text-[#f5f2eb]'
               }`}
             >
               {t.label}
@@ -163,25 +180,43 @@ export const AdventurerGuildPanel: React.FC = () => {
         </div>
 
         {(tab === 'daily' || tab === 'monthly' || tab === 'one_time') && (
-          <select
-            value={selectedNpcId}
-            onChange={(e) => setSelectedNpcId(e.target.value)}
-            className="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-bold text-slate-200"
-          >
-            <option value="all">Lọc theo tất cả NPC</option>
-            {QUEST_NPCS.map((n) => (
-              <option key={n.id} value={n.id}>
-                {n.icon} {n.name}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              aria-label="Lọc trạng thái nhiệm vụ"
+              className="lg-input rounded-[8px] px-2.5 py-1.5 text-xs"
+            >
+              <option value="all">Mọi trạng thái</option>
+              <option value="active">Đang làm</option>
+              <option value="ready">Sẵn sàng nhận</option>
+              <option value="done">Đã hoàn thành</option>
+            </select>
+            <select
+              value={selectedNpcId}
+              onChange={(e) => setSelectedNpcId(e.target.value)}
+              aria-label="Lọc theo NPC"
+              className="lg-input rounded-[8px] px-2.5 py-1.5 text-xs"
+            >
+              <option value="all">Tất cả NPC</option>
+              {QUEST_NPCS.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.name}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
       </div>
 
       {/* QUEST LIST TABS */}
       {(tab === 'daily' || tab === 'monthly' || tab === 'one_time') && (
         <div className="grid gap-2.5 sm:grid-cols-2 max-h-[50vh] overflow-y-auto pr-1 text-xs">
-          {filteredQuests.map((q) => {
+          {filteredQuests.length === 0 ? (
+            <div className="col-span-full rounded-[10px] border border-dashed border-[rgba(244,242,238,0.14)] bg-[#141417] p-6 text-center text-xs text-[#b0a89b]">
+              Không có nhiệm vụ nào khớp bộ lọc hiện tại.
+            </div>
+          ) : filteredQuests.map((q) => {
             const npc = QUEST_NPC_MAP[q.npcId];
             const periodKey = q.frequency === 'daily' ? dailyKey : q.frequency === 'monthly' ? monthlyKey : 'once';
             const active = (adv.activeQuests ?? []).find(

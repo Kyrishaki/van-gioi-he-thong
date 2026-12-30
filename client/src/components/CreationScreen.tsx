@@ -222,6 +222,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
   });
 
   const [rolls, setRolls] = useState<CoinStatRoll[]>(() => rollAllStatsWithCoins().rolls);
+  const [prevRolls, setPrevRolls] = useState<CoinStatRoll[] | null>(null);
   const [rerollsLeft, setRerollsLeft] = useState(3);
   const [flippingStat, setFlippingStat] = useState<StatKey | 'all' | null>(null);
 
@@ -369,6 +370,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
   const handleRerollAllCoins = () => {
     if (rerollsLeft <= 0) return;
+    setPrevRolls(rolls);
     setRerollsLeft((n) => n - 1);
     setFlippingStat('all');
     sfx.playCoinFlip();
@@ -382,6 +384,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
   const handleRerollSingleCoin = (stat: StatKey) => {
     if (rerollsLeft <= 0) return;
+    setPrevRolls(rolls);
     setRerollsLeft((n) => n - 1);
     setFlippingStat(stat);
     const rolled = rollStatWithCoins(stat);
@@ -1097,7 +1100,18 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     <span className="font-mono-num rounded-[8px] border border-[#d4a853]/35 bg-[#d4a853]/10 px-3 py-1.5 text-xs font-medium text-[#d4a853]">
                       Tổng điểm: {totalStatsSum}
                     </span>
-                    {isAdmin && adminManualMode ? (
+                    {!(isAdmin && adminManualMode) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#d4a853]/30 bg-[#1a1712] px-3.5 py-2 text-xs text-[#d6cfc3]">
+                    <span>
+                      <b className="text-[#f5f2eb]">Còn {rerollsLeft} lượt tung lại</b> · Có thể quay lại Bước 1 mà không mất kết quả đã gieo.
+                    </span>
+                    <span className="text-[#eba0a6]">
+                      Tác dụng phụ Ma Xu: +0 điểm nhưng +1% Hút máu và +0.8% Bạo kích mỗi xu.
+                    </span>
+                  </div>
+                )}
+
+                {isAdmin && adminManualMode ? (
                       <div className="flex flex-wrap gap-1.5">
                         {[20, 40, 80, 200].map((v) => (
                           <button
@@ -1125,6 +1139,17 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     )}
                   </div>
                 </div>
+
+                {!(isAdmin && adminManualMode) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#d4a853]/30 bg-[#1a1712] px-3.5 py-2 text-xs text-[#d6cfc3]">
+                    <span>
+                      <b className="text-[#f5f2eb]">Còn {rerollsLeft} lượt tung lại</b> · Có thể quay lại Bước 1 mà không mất kết quả đã gieo.
+                    </span>
+                    <span className="text-[#eba0a6]">
+                      Tác dụng phụ Ma Xu: +0 điểm nhưng +1% Hút máu và +0.8% Bạo kích mỗi xu.
+                    </span>
+                  </div>
+                )}
 
                 {isAdmin && adminManualMode ? (
                   <div className="grid gap-3 sm:grid-cols-2">
@@ -1162,6 +1187,8 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   <div className="grid gap-3 sm:grid-cols-2">
                     {STAT_KEYS.map((key) => {
                       const roll = rolls.find((r) => r.stat === key)!;
+                      const prevRoll = prevRolls?.find((r) => r.stat === key) ?? null;
+                      const delta = prevRoll ? roll.total - prevRoll.total : 0;
                       const meta = STAT_META[key];
                       const isFlipping = flippingStat === 'all' || flippingStat === key;
                       return (
@@ -1170,14 +1197,27 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           {...sysTipHandlers(buildStatTooltip(key, roll.total), `roll_stat_${key}`)}
                           className="rounded-[12px] border border-[rgba(239,233,222,0.1)] bg-[#1c1a18] p-4 transition-colors hover:border-[rgba(239,233,222,0.2)]"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <span className="text-sm font-medium" style={{ color: meta.color }}>
-                                {meta.name}
-                              </span>
-                              {showFull && <p className="text-xs text-[#9c958a]">{meta.desc}</p>}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-medium" style={{ color: meta.color }}>
+                                  {meta.name}
+                                </span>
+                                {prevRoll && delta !== 0 && (
+                                  <span
+                                    className={`font-mono-num inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[11px] font-medium ${
+                                      delta > 0
+                                        ? 'border-[#4cc38a]/40 bg-[#122019] text-[#7ed9ae]'
+                                        : 'border-[#e5484d]/40 bg-[#241517] text-[#f2a3a6]'
+                                    }`}
+                                  >
+                                    {prevRoll.total} → {roll.total} ({delta > 0 ? `+${delta}` : delta})
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-xs text-[#b0a89b]">{meta.desc}</p>
                             </div>
-                            <div className="text-right">
+                            <div className="text-right shrink-0">
                               <div className="font-mono-num text-2xl font-semibold text-[#efe9de]">
                                 {roll.total}
                               </div>
@@ -1185,10 +1225,10 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                 type="button"
                                 onClick={() => handleRerollSingleCoin(key)}
                                 disabled={rerollsLeft <= 0}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-[#9c958a] hover:text-[#d4a853] disabled:opacity-30 cursor-pointer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#b0a89b] hover:text-[#d4a853] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                               >
                                 <RotateCcw className="h-3 w-3 stroke-[1.5]" />
-                                <span>Tung lại</span>
+                                <span>{rerollsLeft > 0 ? `Tung lại (${rerollsLeft})` : 'Hết lượt'}</span>
                               </button>
                             </div>
                           </div>

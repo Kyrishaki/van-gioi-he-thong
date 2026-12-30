@@ -413,12 +413,12 @@ export const InventoryPanel: React.FC = () => {
               </div>
 
               {/* Compact Derived Chips */}
-              <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
-                <span className="rounded bg-slate-900 px-2 py-0.5 text-rose-300">⚔️ {derived.physAtk}/{derived.magAtk}</span>
-                <span className="rounded bg-slate-900 px-2 py-0.5 text-sky-300">🛡️ {derived.defense}</span>
-                <span className="rounded bg-slate-900 px-2 py-0.5 text-amber-300">💥 {Math.round(derived.critRate * 100)}%</span>
-                <span className="rounded bg-slate-900 px-2 py-0.5 text-emerald-300">💨 {derived.moveSpeed}</span>
-                <span className="rounded bg-slate-900 px-2 py-0.5 text-purple-300">🐾 {derived.maxActivePets} Pet</span>
+              <div className="mt-2.5 flex flex-wrap gap-1.5 font-mono-num text-[11px]">
+                <span className="rounded-[6px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-2 py-0.5 text-[#f2a3a6]">ATK {derived.physAtk}/{derived.magAtk}</span>
+                <span className="rounded-[6px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-2 py-0.5 text-[#93c5fd]">DEF {derived.defense}</span>
+                <span className="rounded-[6px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-2 py-0.5 text-[#d4a853]">Bạo {Math.round(derived.critRate * 100)}%</span>
+                <span className="rounded-[6px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-2 py-0.5 text-[#7ed9ae]">Tốc {derived.moveSpeed}</span>
+                <span className="rounded-[6px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-2 py-0.5 text-[#d6cfc3]">Thú {derived.maxActivePets}</span>
               </div>
             </div>
 
@@ -579,36 +579,69 @@ export const InventoryPanel: React.FC = () => {
 
             {/* Compact Selected Item Inspector */}
             {selectedItem && (
-              <div className="rounded-xl border border-slate-700 bg-slate-950 p-3">
+              <div className="rounded-[12px] border border-[rgba(244,242,238,0.12)] bg-[#141417] p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl">{selectedItem.icon}</span>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-sm font-extrabold text-white">{selectedItem.name}</span>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border border-[rgba(244,242,238,0.1)] bg-[#1b1b1f]">
+                      <ItemCategoryIcon category={selectedItem.category} className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-semibold text-[#f5f2eb]">{selectedItem.name}</span>
                         <RankBadge rank={selectedItem.rank ?? selectedItem.rarity} size="sm" />
                         {selectedItem.enhanceLevel ? (
-                          <span className="text-xs font-black text-amber-300">+{selectedItem.enhanceLevel}</span>
+                          <span className="font-mono-num text-xs font-semibold text-[#d4a853]">+{selectedItem.enhanceLevel}</span>
                         ) : null}
                       </div>
-                      {showFull && (
-                        <div className="mt-0.5 space-y-0.5">
-                          <div className="text-[11px] text-slate-300">{selectedItem.description}</div>
-                          <div className="text-[10px] font-bold text-emerald-300">
-                            Giá Niêm Yết Hệ Thống: {getSystemOfficialPrice(selectedItem).toLocaleString()} LT
-                          </div>
+                      <div className="mt-0.5 space-y-0.5">
+                        <div className="text-xs text-[#d6cfc3] leading-snug">{selectedItem.description}</div>
+                        <div className="font-mono-num text-[11px] font-medium text-[#7ed9ae]">
+                          Giá niêm yết hệ thống: {getSystemOfficialPrice(selectedItem).toLocaleString()} LT
                         </div>
-                      )}
+                      </div>
                     </div>
                   </div>
                 </div>
 
+                {/* Equipment Comparison vs Currently Equipped */}
+                {selectedItem.category === 'equipment' && selectedItem.slot && (() => {
+                  const equipped = char.equipment[selectedItem.slot];
+                  const selPower = (selectedItem.basePower ?? 0) + (selectedItem.enhanceLevel ?? 0) * 18;
+                  const eqPower = equipped ? (equipped.basePower ?? 0) + (equipped.enhanceLevel ?? 0) * 18 : 0;
+                  const deltaPower = selPower - eqPower;
+                  return (
+                    <div className="rounded-[9px] border border-[rgba(244,242,238,0.09)] bg-[#19191d] p-2.5 text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-[#b0a89b]">
+                          So sánh với {SLOT_LABELS[selectedItem.slot].label} đang mặc
+                        </span>
+                        <span
+                          className={`font-mono-num text-[11px] font-semibold ${
+                            deltaPower > 0 ? 'text-[#7ed9ae]' : deltaPower < 0 ? 'text-[#f2a3a6]' : 'text-[#b0a89b]'
+                          }`}
+                        >
+                          {deltaPower > 0 ? `▲ +${deltaPower} LC` : deltaPower < 0 ? `▼ ${deltaPower} LC` : '= Ngang LC'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#d6cfc3]">
+                        <span>
+                          Đang mặc: <b className="text-[#f5f2eb]">{equipped ? equipped.name : 'Ô trống'}</b>
+                          {equipped?.enhanceLevel ? ` +${equipped.enhanceLevel}` : ''}
+                        </span>
+                        <span className="font-mono-num text-[#b0a89b]">
+                          {equipped ? `LC ${eqPower}` : 'LC 0'} → <b className="text-[#d4a853]">LC {selPower}</b>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {selectedItem.affixes && selectedItem.affixes.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     {selectedItem.affixes.map((af, idx) => (
                       <span
                         key={idx}
-                        className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300"
+                        className="rounded-[6px] border border-[#4cc38a]/30 bg-[#121e18] px-2 py-0.5 text-[11px] font-medium text-[#7ed9ae]"
                       >
                         {af.label}
                       </span>

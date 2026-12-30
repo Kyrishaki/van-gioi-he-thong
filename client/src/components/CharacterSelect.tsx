@@ -24,6 +24,7 @@ import { getRealmName } from '../../../shared/stats';
 import { api } from '../api/http';
 import { useGameStore } from '../store/useGameStore';
 import { RankBadge } from './RankBadge';
+import { PanelSkeleton } from './UiStates';
 
 interface Props {
   onCreateNew: () => void;
@@ -170,7 +171,9 @@ export const CharacterSelect: React.FC<Props> = ({ onCreateNew }) => {
           </div>
         )}
 
-        {!loading && list.length === 0 ? (
+        {loading && list.length === 0 ? (
+          <PanelSkeleton label="Đang tải danh sách nhân vật..." />
+        ) : !loading && list.length === 0 ? (
           <div className="lg-card grimoire-frame rounded-[16px] p-12 text-center space-y-4">
             <div className="font-fantasy text-2xl font-semibold text-[#efe9de]">
               Tài khoản chưa có nhân vật

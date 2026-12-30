@@ -825,6 +825,9 @@ export const FishingPanel: React.FC = () => {
 
               {phase === 'reeling' && (
                 <div className="space-y-3 py-1">
+                  <div className="rounded-[7px] border border-[#38bdf8]/30 bg-[#101c24] px-3 py-1.5 text-[11px] text-[#cfe8f7]">
+                    <b>Điều khiển:</b> Giữ chuột, giữ <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">Space</kbd>, dùng phím <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">←</kbd> <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">→</kbd>, hoặc rê thẳng trên thanh nước để giữ khung xanh bám sát cá.
+                  </div>
                   <div className="flex items-center justify-between text-xs font-semibold">
                     <span ref={reelStateRef} className="text-[#d4a853]">
                       Cá đang cắn câu · Đang thả

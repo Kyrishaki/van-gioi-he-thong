@@ -78,6 +78,17 @@ export function setStoredAuthToken(token: string | null) {
   }
 }
 
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+const DEFAULT_REQ_TIMEOUT_MS = 12000;
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const token = getStoredAuthToken();
   const headers: Record<string, string> = {
@@ -87,13 +98,26 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const res = await fetch(url, {
-    ...init,
-    headers,
-  });
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), DEFAULT_REQ_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      headers,
+      signal: init?.signal ?? controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new HttpError(408, 'Kết nối quá thời gian (12 giây). Vui lòng thử lại.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `HTTP ${res.status}`);
+    throw new HttpError(res.status, (data as { error?: string }).error || `Lỗi máy chủ (HTTP ${res.status})`);
   }
   return data as T;
 }

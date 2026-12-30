@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { SHIFT_TAP_THRESHOLD_MS } from '../../shared/controls';
-import { api, getStoredAuthToken, setStoredAuthToken } from './api/http';
+import { api, getStoredAuthToken, HttpError, setStoredAuthToken } from './api/http';
 import { wsClient } from './api/wsClient';
 import { type ModalId, useGameStore } from './store/useGameStore';
 import { AuthScreen } from './components/AuthScreen';
@@ -12,6 +12,7 @@ import { OfflineSleepModal } from './components/OfflineSleepModal';
 import { DaySummaryModal } from './components/DaySummaryModal';
 import { HotkeysOverlay } from './components/HotkeysOverlay';
 import { hideSystemTooltip, SystemTooltipOverlay } from './components/SystemTooltip';
+import { AppErrorBoundary, ErrorRetryBanner, PanelSkeleton } from './components/UiStates';
 import { sfx } from './audio/sfx';
 
 const SystemPanel = lazy(() => import('./components/SystemPanel').then((m) => ({ default: m.SystemPanel })));
@@ -42,27 +43,44 @@ export const App: React.FC = () => {
   const character = useGameStore((s) => s.character);
   const activeModal = useGameStore((s) => s.activeModal);
   const [creating, setCreating] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Restore auth session on mount
-  useEffect(() => {
+  const checkSession = () => {
     const store = useGameStore.getState();
     const token = getStoredAuthToken();
+    setAuthError(null);
     if (!token) {
       store.setAuthChecked(true);
       return;
     }
+    store.setAuthChecked(false);
     api
       .getMe()
       .then((res) => {
         store.setAuthUser(res.user);
+        setAuthError(null);
       })
-      .catch(() => {
-        setStoredAuthToken(null);
-        store.setAuthUser(null);
+      .catch((err: unknown) => {
+        if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {
+          setStoredAuthToken(null);
+          store.setAuthUser(null);
+          setAuthError(null);
+        } else {
+          setAuthError(
+            err instanceof Error
+              ? err.message
+              : 'Không thể kết nối máy chủ. Kiểm tra mạng và thử lại.'
+          );
+        }
       })
       .finally(() => {
         store.setAuthChecked(true);
       });
+  };
+
+  // Restore auth session on mount
+  useEffect(() => {
+    checkSession();
   }, []);
 
   // Global Shift key listener: hold >= 260ms to peek full details, quick tap < 260ms to toggle pinned details
@@ -261,8 +279,33 @@ export const App: React.FC = () => {
   if (!authChecked) {
     return (
       <>
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#12100e] text-xs font-bold text-[#d4a853]">
-          Đang kết nối Thiên Đạo Hệ Thống...
+        <div className="min-h-screen w-full flex items-center justify-center bg-[#12100e] p-4">
+          <div className="w-full max-w-md">
+            <PanelSkeleton compact label="Đang kết nối Thiên Đạo Hệ Thống..." />
+          </div>
+        </div>
+        <SystemTooltipOverlay />
+      </>
+    );
+  }
+
+  if (authError && !authUser) {
+    return (
+      <>
+        <div className="min-h-screen w-full flex items-center justify-center bg-[#12100e] p-4">
+          <div className="w-full max-w-md space-y-3">
+            <ErrorRetryBanner
+              title="Kết nối máy chủ gián đoạn"
+              message={authError}
+              onRetry={checkSession}
+              secondaryLabel="Đăng nhập lại"
+              onSecondary={() => {
+                setStoredAuthToken(null);
+                setAuthError(null);
+                useGameStore.getState().setAuthUser(null);
+              }}
+            />
+          </div>
         </div>
         <SystemTooltipOverlay />
       </>
@@ -292,30 +335,25 @@ export const App: React.FC = () => {
   }
 
   const renderPage = (modal: Exclude<ModalId, null>) => (
-    <Suspense
-      key={modal}
-      fallback={
-        <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-8 text-center text-xs text-[#7c776e]">
-          Đang tải giao diện...
-        </div>
-      }
-    >
-      {modal === 'progress' && <ProgressionPanel />}
-      {modal === 'city' && <CityPlazaPanel />}
-      {modal === 'system' && <SystemPanel />}
-      {modal === 'inventory' && <InventoryPanel />}
-      {modal === 'pets' && <PetPanel />}
-      {modal === 'farm' && <FarmPanel />}
-      {modal === 'fishing' && <FishingPanel />}
-      {modal === 'craft' && <CraftPanel />}
-      {modal === 'market' && <MarketPanel />}
-      {modal === 'pvp' && <PvpPanel />}
-      {modal === 'rift' && <RiftModal />}
-      {modal === 'guild' && <AdventurerGuildPanel />}
-      {modal === 'faction' && <FactionCityPanel />}
-      {modal === 'leaderboard' && <LeaderboardModal />}
-      {modal === 'admin' && authUser?.role === 'admin' && <AdminPanel />}
-    </Suspense>
+    <AppErrorBoundary key={modal} fallbackTitle="Không thể tải màn hình này">
+      <Suspense key={modal} fallback={<PanelSkeleton label="Đang tải giao diện..." />}>
+        {modal === 'progress' && <ProgressionPanel />}
+        {modal === 'city' && <CityPlazaPanel />}
+        {modal === 'system' && <SystemPanel />}
+        {modal === 'inventory' && <InventoryPanel />}
+        {modal === 'pets' && <PetPanel />}
+        {modal === 'farm' && <FarmPanel />}
+        {modal === 'fishing' && <FishingPanel />}
+        {modal === 'craft' && <CraftPanel />}
+        {modal === 'market' && <MarketPanel />}
+        {modal === 'pvp' && <PvpPanel />}
+        {modal === 'rift' && <RiftModal />}
+        {modal === 'guild' && <AdventurerGuildPanel />}
+        {modal === 'faction' && <FactionCityPanel />}
+        {modal === 'leaderboard' && <LeaderboardModal />}
+        {modal === 'admin' && authUser?.role === 'admin' && <AdminPanel />}
+      </Suspense>
+    </AppErrorBoundary>
   );
 
   return (

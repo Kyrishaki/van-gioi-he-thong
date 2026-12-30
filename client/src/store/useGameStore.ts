@@ -653,6 +653,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   pushToast: (title, body, tone = 'system') => {
+    const existing = get().toasts;
+    if (existing.some((t) => t.title === title && t.body === body)) {
+      return;
+    }
     const id = `tst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     set((s) => ({
       toasts: [...s.toasts.slice(-4), { id, title, body, tone }],

@@ -17,6 +17,7 @@ import { api } from '../api/http';
 import { sfx } from '../audio/sfx';
 import { useGameStore } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
+import { ErrorRetryBanner, PanelSkeleton } from './UiStates';
 
 const GUILD_KIND_LABEL: Record<GuildKind, { label: string; icon: string; color: string }> = {
   sect: { label: 'Tông Môn / Tiên Phái', icon: '⛰️', color: '#38bdf8' },
@@ -53,6 +54,7 @@ export const FactionCityPanel: React.FC = () => {
   const [parties, setParties] = useState<PartyInfo[]>([]);
   const [partyName, setPartyName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Create Guild state
   const [gName, setGName] = useState('');
@@ -75,6 +77,7 @@ export const FactionCityPanel: React.FC = () => {
 
   const refreshAll = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [gList, cList, pList] = await Promise.all([api.listGuilds(), api.listCities(), api.listParties()]);
       setGuilds(gList);
@@ -84,8 +87,8 @@ export const FactionCityPanel: React.FC = () => {
       if (!selectedCityId && cList.length > 0) {
         setSelectedCityId(cList[0].id);
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể tải dữ liệu Bang hội & Thành trì.');
     } finally {
       setLoading(false);
     }
@@ -199,7 +202,15 @@ export const FactionCityPanel: React.FC = () => {
       </div>
 
       {/* TAB 1: PLAYER GUILDS & ROLES */}
-      {tab === 'guilds' && (
+      {error && (
+        <div className="mb-3">
+          <ErrorRetryBanner message={error} onRetry={refreshAll} />
+        </div>
+      )}
+      {loading && guilds.length === 0 && cities.length === 0 && (
+        <PanelSkeleton compact label="Đang tải dữ liệu Bang hội & Thành trì..." />
+      )}
+      {!(loading && guilds.length === 0 && cities.length === 0) && tab === 'guilds' && (
         <div className="grid gap-4 lg:grid-cols-12 text-xs">
           <div className="lg:col-span-5 space-y-3">
             {myGuild ? (

@@ -5,6 +5,8 @@ import {
   BookOpen,
   Bot,
   Building2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Crown,
   Dices,
@@ -20,6 +22,8 @@ import {
   Lock,
   LogOut,
   MessageSquare,
+  PanelRightClose,
+  PanelRightOpen,
   Pause,
   PawPrint,
   Play,
@@ -94,6 +98,7 @@ import { type ModalId, useGameStore } from '../store/useGameStore';
 import { RankBadge } from './RankBadge';
 import { ActionStage, type ActionVisualEvent } from './ActionStage';
 import { BeginnerGuide } from './BeginnerGuide';
+import { LockedFeatureCard } from './UiStates';
 import { CurrencyBadge } from './CurrencyBadge';
 import { DiceRollSpinner } from './DiceRollSpinner';
 
@@ -185,6 +190,9 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   } | null>(null);
   const [rollSeq, setRollSeq] = useState(0);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [lockedNotice, setLockedNotice] = useState<{ label: string; guide: string } | null>(null);
+  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
+  const [expandedLogIds, setExpandedLogIds] = useState<Record<string, boolean>>({});
   const [fieldRestCdUntil, setFieldRestCdUntil] = useState(0);
   const [actionFx, setActionFx] = useState<ActionVisualEvent | null>(null);
   const fxIdRef = useRef(1);
@@ -982,12 +990,25 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     if (id !== null && char) {
       const reqFeature = modalFeatureMap[id];
       if (reqFeature && !isFeatureUnlocked(char, reqFeature, isAdminBypass)) {
-        store.pushToast('Tính năng chưa mở khóa', getLockedFeatureUnlockGuide(char, reqFeature), 'warn');
-        store.setActiveModal('progress');
+        const labelMap: Partial<Record<Exclude<ModalId, null>, string>> = {
+          fishing: 'Câu cá',
+          farm: 'Trồng trọt',
+          pets: 'Thú cưng',
+          craft: 'Chế tạo',
+          rift: 'Bản đồ & Phó bản',
+          pvp: 'Đấu trường PvP',
+          faction: 'Bang hội & Thành trì',
+        };
+        setLockedNotice({
+          label: labelMap[id] ?? 'Tính năng',
+          guide: getLockedFeatureUnlockGuide(char, reqFeature),
+        });
+        store.setActiveModal(null);
         setMobileTab('play');
         return;
       }
     }
+    setLockedNotice(null);
     store.setActiveModal(id);
     setMobileTab('play');
   }, [store, char, modalFeatureMap, isAdminBypass]);
@@ -1105,23 +1126,71 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     hpPotCount,
   });
 
-  const mainNav: NavItemDef[] = [
-    { id: null, label: 'Chiến đấu', icon: <Swords className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'city', label: 'Thành trì', icon: <Building2 className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'progress', label: 'Tiến trình', icon: <Flag className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'rift', label: 'Bản đồ', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'pvp', label: 'PvP', icon: <Trophy className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'inventory', label: 'Nhân vật', icon: <Backpack className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'system', label: 'Hệ thống', icon: <Sparkles className="h-4 w-4 stroke-[1.5]" /> },
+  const navGroups: Array<{ title: string; items: NavItemDef[] }> = [
+    {
+      title: 'Chiến đấu',
+      items: [
+        { id: null, label: 'Chiến đấu', icon: <Swords className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'pvp', label: 'Đấu trường PvP', icon: <Trophy className="h-4 w-4 stroke-[1.5]" /> },
+      ],
+    },
+    {
+      title: 'Nhân vật',
+      items: [
+        { id: 'inventory', label: 'Nhân vật', icon: <Backpack className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'system', label: 'Hệ thống', icon: <Sparkles className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'progress', label: 'Tiến trình', icon: <Flag className="h-4 w-4 stroke-[1.5]" /> },
+      ],
+    },
+    {
+      title: 'Thế giới',
+      items: [
+        { id: 'rift', label: 'Bản đồ', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'city', label: 'Thành trì', icon: <Building2 className="h-4 w-4 stroke-[1.5]" /> },
+      ],
+    },
+    {
+      title: 'Nghề nghiệp',
+      items: [
+        { id: 'pets', label: 'Thú cưng', icon: <PawPrint className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'farm', label: 'Trồng trọt', icon: <Sprout className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'craft', label: 'Chế tạo', icon: <Hammer className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'fishing', label: 'Câu cá', icon: <Fish className="h-4 w-4 stroke-[1.5]" /> },
+      ],
+    },
+    {
+      title: 'Kinh tế',
+      items: [
+        { id: 'market', label: 'Chợ giao dịch', icon: <Store className="h-4 w-4 stroke-[1.5]" /> },
+      ],
+    },
+    {
+      title: 'Xã hội',
+      items: [
+        { id: 'guild', label: 'Nhiệm vụ', icon: <ScrollText className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'faction', label: 'Bang hội', icon: <Building2 className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'leaderboard', label: 'Bảng xếp hạng', icon: <Crown className="h-4 w-4 stroke-[1.5]" /> },
+        ...(authUser?.role === 'admin'
+          ? [{ id: 'admin' as ModalId, label: 'Quản trị', icon: <Wrench className="h-4 w-4 stroke-[1.5]" /> }]
+          : []),
+      ],
+    },
   ];
 
-  const lifeNav: NavItemDef[] = [
-    { id: 'pets', label: 'Thú cưng', icon: <PawPrint className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'farm', label: 'Trồng trọt', icon: <Sprout className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'craft', label: 'Chế tạo', icon: <Hammer className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'market', label: 'Chợ', icon: <Store className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'fishing', label: 'Câu cá', icon: <Fish className="h-4 w-4 stroke-[1.5]" /> },
-  ];
+  const isRiskyAutoContext =
+    selectedDepth.id === 'deep_wild' ||
+    selectedDepth.id === 'abyss' ||
+    (ZONES[char.currentZone]?.baseThreat ?? 1) >= 1.5 ||
+    (inBattle && autoWinEstimate.winChancePct < 55);
+
+  const recommendedGuideAction: { label: string; hint: string; modal: ModalId } =
+    readyMilestoneCount > 0
+      ? { label: 'Mở Tiến trình', hint: `Có ${readyMilestoneCount} mốc tiến trình đã sẵn sàng nhận thưởng và mở khóa tính năng.`, modal: 'progress' }
+      : char.unspentStatPoints > 0
+        ? { label: 'Cộng chỉ số', hint: `Bạn còn ${char.unspentStatPoints} điểm thuộc tính tự do chưa phân bổ.`, modal: 'inventory' }
+        : (char.kills ?? 0) === 0
+          ? { label: 'Vào Chiến đấu', hint: 'Bấm Dò tìm (1d100) để gặp trận quái đầu tiên và nhận EXP + Linh Thạch.', modal: null }
+          : { label: 'Xem Nhiệm vụ', hint: 'Mở Công hội để nhận nhiệm vụ tân thủ hoặc nhiệm vụ ngày tăng tiến độ.', modal: 'guild' };
 
   const renderBadge = (id: ModalId) => {
     if (id !== null) {
@@ -1165,74 +1234,41 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between gap-2">
-      <nav aria-label="Điều hướng" className="space-y-2">
-        <div className="space-y-0.5">
-          <div className="px-2 pb-0.5 text-[10px] font-medium text-[#7c776e]">Chính</div>
-          {mainNav.map((item) => {
-            const active = activeModal === item.id;
-            return (
-              <button
-                key={item.id ?? 'home'}
-                onClick={() => navigate(item.id)}
-                className={`flex h-8 w-full items-center justify-between rounded-[7px] px-2 text-xs font-medium transition-colors cursor-pointer ${
-                  active ? 'bg-[#222227] text-[#f4f2ee] border-l-2 border-[#d4a853]' : 'text-[#b5b0a6] hover:bg-[#1a1a1e] hover:text-[#f4f2ee]'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <span className={active ? 'text-[#d4a853]' : 'text-[#7c776e]'}>{item.icon}</span>
-                  <span>{item.label}</span>
-                </span>
-                {renderBadge(item.id)}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="space-y-0.5">
-          <div className="px-2 pb-0.5 text-[10px] font-medium text-[#7c776e]">Nghề & Chợ</div>
-          {lifeNav.map((item) => {
-            const active = activeModal === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => navigate(item.id)}
-                className={`flex h-8 w-full items-center justify-between rounded-[7px] px-2 text-xs font-medium transition-colors cursor-pointer ${
-                  active ? 'bg-[#222227] text-[#f4f2ee] border-l-2 border-[#d4a853]' : 'text-[#b5b0a6] hover:bg-[#1a1a1e] hover:text-[#f4f2ee]'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <span className={active ? 'text-[#d4a853]' : 'text-[#7c776e]'}>{item.icon}</span>
-                  <span>{item.label}</span>
-                </span>
-                {renderBadge(item.id)}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap gap-1 px-1">
-          {[
-            { id: 'guild' as ModalId, label: 'NV', icon: <ScrollText className="h-3.5 w-3.5 stroke-[1.5]" /> },
-            { id: 'faction' as ModalId, label: 'Bang', icon: <Building2 className="h-3.5 w-3.5 stroke-[1.5]" /> },
-            { id: 'leaderboard' as ModalId, label: 'BXH', icon: <Crown className="h-3.5 w-3.5 stroke-[1.5]" /> },
-            ...(authUser?.role === 'admin'
-              ? [{ id: 'admin' as ModalId, label: 'Admin', icon: <Wrench className="h-3.5 w-3.5 stroke-[1.5]" /> }]
-              : []),
-          ].map((it) => (
-            <button
-              key={it.id}
-              onClick={() => navigate(it.id)}
-              className={`flex-1 inline-flex items-center justify-center gap-1 rounded-[6px] border py-1.5 text-[11px] font-medium cursor-pointer ${
-                activeModal === it.id
-                  ? 'border-[#d4a853]/50 bg-[#201d17] text-[#d4a853]'
-                  : 'border-[rgba(244,242,238,0.08)] bg-[#141417] text-[#b5b0a6] hover:text-[#f4f2ee]'
-              }`}
-            >
-              {it.icon}
-              <span>{it.label}</span>
-            </button>
-          ))}
-        </div>
+      <nav aria-label="Điều hướng chính" className="space-y-2.5">
+        {navGroups.map((group) => (
+          <div key={group.title} className="space-y-0.5">
+            <div className="px-2 pb-0.5 text-[11px] font-medium text-[#b0a89b]">{group.title}</div>
+            {group.items.map((item) => {
+              const reqFeature = item.id !== null ? modalFeatureMap[item.id] : undefined;
+              const isLocked = Boolean(reqFeature && !isFeatureUnlocked(char, reqFeature, isAdminBypass));
+              const active = !lockedNotice && activeModal === item.id;
+              return (
+                <button
+                  key={`${group.title}_${item.id ?? 'home'}`}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  title={isLocked && reqFeature ? `Khóa: ${getLockedFeatureUnlockGuide(char, reqFeature)}` : undefined}
+                  onClick={() => navigate(item.id)}
+                  className={`flex h-8 w-full items-center justify-between rounded-[7px] px-2 text-xs font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#222227] text-[#f4f2ee] border-l-2 border-[#d4a853]'
+                      : isLocked
+                        ? 'text-[#9c968c] hover:bg-[#1a1a1e] hover:text-[#e0dbd2]'
+                        : 'text-[#d6cfc3] hover:bg-[#1a1a1e] hover:text-[#f4f2ee]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className={`shrink-0 ${active ? 'text-[#d4a853]' : isLocked ? 'text-[#8d877e]' : 'text-[#b0a89b]'}`}>
+                      {item.icon}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span className="shrink-0">{renderBadge(item.id)}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
       {/* Character Stats & Active Injuries Card */}
@@ -1456,6 +1492,15 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
+          {isRiskyAutoContext && (
+            <span
+              className="inline-flex items-center gap-1 rounded-[6px] border border-[#e5484d]/45 bg-[#241417] px-2 py-0.5 text-[11px] font-medium text-[#f2a3a6]"
+              title="Độ khó hoặc tỉ lệ thua cao — cân nhắc đánh tay hoặc hồi phục trước khi bật Auto."
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Rủi ro cao</span>
+            </span>
+          )}
           {inBattle && (
             <span
               title={autoWinEstimate.hint}
@@ -1595,8 +1640,10 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                 </div>
                 <div className="font-mono-num text-[10px] text-[#d4a853]">
                   {systemTurnCd > 0
-                    ? `Hồi ${systemTurnCd}L`
-                    : `${sysSkillPreview.mpCost} MP · CD ${sysSkillPreview.cdTurns}L`}
+                    ? `Hồi ${systemTurnCd} lượt`
+                    : char.mp < sysSkillPreview.mpCost
+                      ? `Thiếu MP (cần ${sysSkillPreview.mpCost})`
+                      : `${sysSkillPreview.mpCost} MP · CD ${sysSkillPreview.cdTurns}L`}
                 </div>
               </button>
 
@@ -1609,12 +1656,14 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   <span>Bắt</span>
                   <span className="sys-keycap">C</span>
                 </div>
-                <div className={`font-mono-num text-[11px] ${petsUnlocked ? 'text-[#3ea875]' : 'text-[#7c776e]'}`}>
+                <div className={`font-mono-num text-[11px] ${petsUnlocked ? 'text-[#3ea875]' : 'text-[#b0a89b]'}`}>
                   {!petsUnlocked
-                    ? 'Khóa'
-                    : targetEnemy && !targetEnemy.isPvp
-                      ? `${Math.min(92, Math.max(8, Math.round((targetEnemy.captureBaseRate + (1 - targetEnemy.hp / Math.max(1, targetEnemy.maxHp)) * 0.45 + (derived.captureBonus ?? 0)) * 100)))}%`
-                      : '—'}
+                    ? 'Chưa mở Ngự thú'
+                    : targetEnemy?.isPvp
+                      ? 'Không bắt PvP'
+                      : targetEnemy
+                        ? `${Math.min(92, Math.max(8, Math.round((targetEnemy.captureBaseRate + (1 - targetEnemy.hp / Math.max(1, targetEnemy.maxHp)) * 0.45 + (derived.captureBonus ?? 0)) * 100)))}%`
+                        : 'Chưa chọn địch'}
                 </div>
               </button>
 
@@ -1641,28 +1690,31 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                 const skId = char.equippedSkills[slotIdx];
                 const sk = skId ? SKILL_MAP[skId] : null;
                 const cd = skillTurnCds[slotIdx];
-                const preview = sk ? computePlayerAttackPreview(char, derived, targetEnemy, sk) : null;
+                const preview = sk ? computePlayerAttackPreview(char, effectiveDerived, targetEnemy, sk) : null;
+                const lowMp = Boolean(sk && preview && char.mp < preview.mpCost);
                 return (
                   <button
                     key={keyCap}
                     onClick={() => executeCommand('skill', slotIdx)}
-                    disabled={!sk || cd > 0 || combatBusy}
-                    className="rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#121214] p-2.5 text-left hover:border-[#d4a853]/50 disabled:opacity-40 cursor-pointer space-y-0.5"
+                    disabled={!sk || cd > 0 || lowMp || combatBusy}
+                    className="rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#121214] p-2.5 text-left hover:border-[#d4a853]/50 disabled:opacity-45 cursor-pointer space-y-0.5"
                   >
                     <div className="flex items-start justify-between gap-1 text-xs font-medium text-[#f4f2ee]">
-                      <span className="leading-snug">{sk ? sk.name : 'Trống'}</span>
+                      <span className="leading-snug">{sk ? sk.name : 'Ô kỹ năng trống'}</span>
                       <span className="sys-keycap shrink-0">{keyCap}</span>
                     </div>
                     {sk && preview ? (
-                      <div className="font-mono-num text-[11px] text-[#7c776e]">
+                      <div className={`font-mono-num text-[11px] ${lowMp ? 'text-[#f2a3a6]' : 'text-[#b0a89b]'}`}>
                         {cd > 0
-                          ? `Hồi ${cd}L`
-                          : preview.isSupport
-                            ? `Hỗ trợ · ${preview.mpCost} MP`
-                            : `${preview.minDmg}–${preview.maxDmg} · ${preview.mpCost} MP`}
+                          ? `Hồi ${cd} lượt`
+                          : lowMp
+                            ? `Thiếu MP (cần ${preview.mpCost})`
+                            : preview.isSupport
+                              ? `Hỗ trợ · ${preview.mpCost} MP`
+                              : `${preview.minDmg}–${preview.maxDmg} · ${preview.mpCost} MP`}
                       </div>
                     ) : (
-                      <div className="text-[11px] text-[#7c776e]">—</div>
+                      <div className="text-[11px] text-[#b0a89b]">Gắn ở mục Nhân vật</div>
                     )}
                   </button>
                 );
@@ -1799,29 +1851,49 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
-            {logs.map((entry) => {
+            {logs.length === 0 ? (
+              <div className="rounded-[8px] border border-dashed border-[rgba(244,242,238,0.12)] p-4 text-center text-xs text-[#b0a89b]">
+                Chưa có nhật ký. Bấm Dò tìm để bắt đầu tung 1d100.
+              </div>
+            ) : logs.map((entry) => {
               const dotColor =
-                entry.tone === 'crit' ? '#d4a853' : entry.tone === 'danger' ? '#dc4c4c' : entry.tone === 'good' ? '#3ea875' : '#7c776e';
+                entry.tone === 'crit' ? '#d4a853' : entry.tone === 'danger' ? '#dc4c4c' : entry.tone === 'good' ? '#3ea875' : '#b0a89b';
+              const isExpanded = Boolean(expandedLogIds[entry.id]);
               return (
-                <div key={entry.id} className="rounded-[8px] border border-[rgba(244,242,238,0.06)] bg-[#121214] p-2.5 text-xs space-y-1">
+                <div key={entry.id} className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5 text-xs space-y-1">
                   <div className="flex items-start justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-medium text-[#f4f2ee] leading-snug">
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: dotColor }} />
                       {entry.title}
                     </span>
-                    <span className="font-mono-num text-[11px] text-[#7c776e] shrink-0">{entry.gameClock}</span>
+                    <span className="font-mono-num text-[11px] text-[#b0a89b] shrink-0">{entry.gameClock}</span>
                   </div>
-                  {entry.summary && <div className="text-[11px] text-[#b5b0a6]">{entry.summary}</div>}
+                  {entry.summary && <div className="text-[11px] text-[#d6cfc3]">{entry.summary}</div>}
                   {entry.rolls.length > 0 && (
-                    <div className="space-y-0.5 pt-1 border-t border-[rgba(244,242,238,0.05)] font-mono-num text-[11px]">
-                      {entry.rolls.map((r, i) => (
-                        <div key={i} className="flex flex-wrap justify-between gap-x-2">
-                          <span className="text-[#7c776e]">{r.label}</span>
-                          <span className={r.success === true ? 'text-[#3ea875]' : r.success === false ? 'text-[#dc4c4c]' : 'text-[#d4a853]'}>
-                            {r.rolled} ({r.formula})
-                          </span>
+                    <div className="pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedLogIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
+                        }
+                        aria-expanded={isExpanded}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                      >
+                        {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                        <span>{isExpanded ? 'Thu gọn 1d100' : `Chi tiết 1d100 (${entry.rolls.length})`}</span>
+                      </button>
+                      {isExpanded && (
+                        <div className="mt-1.5 space-y-0.5 pt-1 border-t border-[rgba(244,242,238,0.07)] font-mono-num text-[11px]">
+                          {entry.rolls.map((r, i) => (
+                            <div key={i} className="flex flex-wrap justify-between gap-x-2">
+                              <span className="text-[#b0a89b]">{r.label}</span>
+                              <span className={r.success === true ? 'text-[#7ed9ae]' : r.success === false ? 'text-[#f2a3a6]' : 'text-[#d4a853]'}>
+                                {r.rolled} ({r.formula})
+                              </span>
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                      )}
                     </div>
                   )}
                 </div>
@@ -1941,6 +2013,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                 <span className="hidden sm:inline">Hướng dẫn</span>
               </button>
               <button
+                type="button"
+                onClick={() => setRightPanelCollapsed((v) => !v)}
+                aria-label={rightPanelCollapsed ? 'Hiện nhật ký' : 'Ẩn nhật ký'}
+                title={rightPanelCollapsed ? 'Hiện bảng Nhật ký & Chat' : 'Thu gọn bảng Nhật ký & Chat'}
+                className="hidden xl:inline-flex items-center gap-1 rounded-[6px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-2 py-1 text-[11px] font-medium text-[#d6cfc3] hover:text-[#f4f2ee] cursor-pointer"
+              >
+                {rightPanelCollapsed ? <PanelRightOpen className="h-3.5 w-3.5" /> : <PanelRightClose className="h-3.5 w-3.5" />}
+                <span>{rightPanelCollapsed ? 'Hiện log' : 'Ẩn log'}</span>
+              </button>
+              <button
                 onClick={() => setDrawerOpenLg((v) => !v)}
                 className="hidden lg:inline-flex xl:hidden items-center gap-1 rounded-[6px] border border-[#d4a853]/40 bg-[#201d17] px-2 py-1 text-[11px] font-medium text-[#d4a853] cursor-pointer"
               >
@@ -1989,24 +2071,50 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       <main className="mx-auto w-full max-w-[1600px] flex-1 lg:overflow-hidden px-3 pt-2.5 pb-16 lg:pb-2.5">
         <div
           className={`hidden xl:grid gap-3 h-full ${
-            activeModal === 'rift'
-              ? 'xl:grid-cols-[204px_minmax(0,1fr)]'
-              : 'xl:grid-cols-[204px_minmax(0,1fr)_308px]'
+            activeModal === 'rift' || rightPanelCollapsed
+              ? 'xl:grid-cols-[216px_minmax(0,1fr)]'
+              : 'xl:grid-cols-[216px_minmax(0,1fr)_316px]'
           }`}
         >
           <aside className="h-full overflow-y-auto pr-1">{sidebarContent}</aside>
           <div className="h-full overflow-y-auto pr-1">
-            {activeModal === null ? combatHomeContent : renderPage(activeModal)}
+            {lockedNotice ? (
+              <LockedFeatureCard
+                featureName={lockedNotice.label}
+                requirementText={lockedNotice.guide}
+                onGoProgression={() => {
+                  setLockedNotice(null);
+                  store.setActiveModal('progress');
+                }}
+                onBackCombat={() => {
+                  setLockedNotice(null);
+                  store.setActiveModal(null);
+                }}
+              />
+            ) : activeModal === null ? combatHomeContent : renderPage(activeModal)}
           </div>
-          {activeModal !== 'rift' && (
+          {activeModal !== 'rift' && !rightPanelCollapsed && (
             <div className="h-full overflow-hidden">{rightPanel}</div>
           )}
         </div>
 
-        <div className="hidden lg:grid xl:hidden lg:grid-cols-[208px_minmax(0,1fr)] gap-4 h-full relative">
+        <div className="hidden lg:grid xl:hidden lg:grid-cols-[212px_minmax(0,1fr)] gap-4 h-full relative">
           <aside className="h-full overflow-y-auto pr-1">{sidebarContent}</aside>
           <div className="h-full overflow-y-auto pr-1">
-            {activeModal === null ? combatHomeContent : renderPage(activeModal)}
+            {lockedNotice ? (
+              <LockedFeatureCard
+                featureName={lockedNotice.label}
+                requirementText={lockedNotice.guide}
+                onGoProgression={() => {
+                  setLockedNotice(null);
+                  store.setActiveModal('progress');
+                }}
+                onBackCombat={() => {
+                  setLockedNotice(null);
+                  store.setActiveModal(null);
+                }}
+              />
+            ) : activeModal === null ? combatHomeContent : renderPage(activeModal)}
           </div>
           {drawerOpenLg && (
             <div className="absolute inset-y-0 right-0 z-20 w-[320px] shadow-2xl">
@@ -2024,8 +2132,21 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           )}
         </div>
 
-        <div className="lg:hidden">
-          {mobileTab === 'play' && (activeModal === null ? combatHomeContent : renderPage(activeModal))}
+        <div className="lg:hidden overflow-x-hidden">
+          {mobileTab === 'play' && (lockedNotice ? (
+            <LockedFeatureCard
+              featureName={lockedNotice.label}
+              requirementText={lockedNotice.guide}
+              onGoProgression={() => {
+                setLockedNotice(null);
+                store.setActiveModal('progress');
+              }}
+              onBackCombat={() => {
+                setLockedNotice(null);
+                store.setActiveModal(null);
+              }}
+            />
+          ) : activeModal === null ? combatHomeContent : renderPage(activeModal))}
           {mobileTab === 'menu' && (
             <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-4">
               {sidebarContent}
@@ -2078,6 +2199,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       <BeginnerGuide
         open={guideOpen}
         onClose={handleCloseGuide}
+        recommendedAction={recommendedGuideAction}
         onJumpModal={(m) => {
           handleCloseGuide(true);
           navigate(m);

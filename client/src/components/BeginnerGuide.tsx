@@ -16,6 +16,11 @@ interface BeginnerGuideProps {
   onClose: (markCompleted?: boolean) => void;
   onJumpModal: (modal: Exclude<ModalId, null>) => void;
   initialStep?: number;
+  recommendedAction?: {
+    label: string;
+    hint: string;
+    modal: ModalId;
+  } | null;
 }
 
 export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
@@ -23,6 +28,7 @@ export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
   onClose,
   onJumpModal,
   initialStep = 0,
+  recommendedAction = null,
 }) => {
   const [stepIdx, setStepIdx] = useState(initialStep);
 
@@ -126,6 +132,27 @@ export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 sm:px-5">
+          {recommendedAction && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#3ea875]/40 bg-[#121e18] px-3.5 py-2.5 text-xs">
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-[#3ea875]">Việc nên làm ngay bây giờ</div>
+                <div className="text-[#d6cfc3]">{recommendedAction.hint}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose(true);
+                  if (recommendedAction.modal !== null) {
+                    onJumpModal(recommendedAction.modal);
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-[7px] bg-[#3ea875] px-3 py-1.5 font-semibold text-[#0b120e] hover:brightness-105 cursor-pointer"
+              >
+                <span>{recommendedAction.label}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <div>
             <div className="text-xs font-medium text-[#9c968c]">{step.subtitle}</div>
             <p className="mt-1.5 text-sm leading-relaxed text-[#e8e3da]">{step.summary}</p>

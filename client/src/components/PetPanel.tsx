@@ -5,6 +5,7 @@ import { getItemPetFoodStats, getPetHungerStatus, PET_SHOP_FOODS } from '../../.
 import { RANK_META, toRankTier } from '../../../shared/ranks';
 import { sfx } from '../audio/sfx';
 import { useGameStore } from '../store/useGameStore';
+import { ActivityIllustration } from './ActivityIllustration';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
 
@@ -44,6 +45,14 @@ export const PetPanel: React.FC = () => {
       subtitle={`Đang xuất chiến: ${activeCount}/${derived.maxActivePets} · Thú đói sẽ giảm sát thương, đói lả sẽ ngừng đánh`}
       accent="#3ea875"
     >
+      <div className="mb-2.5">
+        <ActivityIllustration
+          kind="pets"
+          active={activeCount > 0}
+          ownedCount={char.pets.length}
+          label={`Xuất chiến ${activeCount}/${derived.maxActivePets} linh thú`}
+        />
+      </div>
       {/* Pet Food Inventory Strip */}
       <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5 text-xs space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

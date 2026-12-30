@@ -62,12 +62,36 @@ import { advanceStoryProgress } from '../../../shared/story';
 import {
   DEFAULT_LAND_FISHING_LOCATION,
   evaluateFishingLocation,
+  FISHING_SPOTS,
   getNextFishingRod,
   getRodForRank,
   getSystemOfficialPrice,
   rollFishingCatch,
   type WaterProximityInfo,
 } from '../../../shared/fishing';
+
+const OPEN_WORLD_SERVICES: NearbyInteractionState = {
+  services: {
+    craft: { service: 'craft', sourceKind: 'npc', sourceName: 'Lò rèn & Đan đỉnh' },
+    market: { service: 'market', sourceKind: 'npc', sourceName: 'Thương hội' },
+    guild: { service: 'guild', sourceKind: 'npc', sourceName: 'Công hội' },
+    farm: { service: 'farm', sourceKind: 'npc', sourceName: 'Linh điền' },
+    mentor: { service: 'mentor', sourceKind: 'npc', sourceName: 'Sư phụ võ đạo' },
+    pvp: { service: 'pvp', sourceKind: 'npc', sourceName: 'Đài luận võ' },
+    faction: { service: 'faction', sourceKind: 'npc', sourceName: 'Bang hội & Thành trì' },
+    rift: { service: 'rift', sourceKind: 'npc', sourceName: 'Cổng truyền tống' },
+    tamer_service: { service: 'tamer_service', sourceKind: 'npc', sourceName: 'Ngự thú sư' },
+    angler_service: { service: 'angler_service', sourceKind: 'npc', sourceName: 'Bến câu cá' },
+  },
+  nearbyProfessions: [],
+};
+
+const OPEN_FISHING_LOCATION: WaterProximityInfo = {
+  canFish: true,
+  waterKind: 'ocean',
+  allowedSpotIds: FISHING_SPOTS.map((s) => s.id),
+  locationLabel: 'Hồ & Biển Vạn Giới',
+};
 import { applyExpGain, computeDerivedStats, createEmptyStats, getExpToNextForLevel, MAX_LEVEL, RARITY_ORDER, rollAllStatsWithCoins, rollStatWithCoins, STAT_KEYS, STAT_META } from '../../../shared/stats';
 import { computeOfflineSleepReward, getSystemCheatConfig } from '../../../shared/systemCheats';
 import {
@@ -514,12 +538,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   caravan: null,
   relicCarrierUntil: 0,
   legacyBonusPct: 0,
-  fishingLocation: DEFAULT_LAND_FISHING_LOCATION,
+  fishingLocation: OPEN_FISHING_LOCATION,
   showHotkeysModal: false,
   inventoryDefaultTab: 'char_bag',
   offlineSleepReport: null,
   daySummaryReport: null,
-  nearbyInteraction: { services: {}, nearbyProfessions: [] },
+  nearbyInteraction: OPEN_WORLD_SERVICES,
 
   setAuthUser: (user) => set({ authUser: user }),
   setAuthChecked: (checked) => set({ authChecked: checked }),
@@ -585,32 +609,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }),
 
   setActiveModal: (modal) => {
-    if (modal !== null) {
-      const char = get().character;
-      const isGod = get().adminGodMode;
-      if (char) {
-        const access = canAccessModal(char, modal, isGod);
-        if (!access.allowed) {
-          get().pushToast(
-            '🔒 Chưa Mở Khóa Tính Năng',
-            access.reason ?? 'Nhân vật chưa có thiên phú, nghề hoặc công cụ phù hợp.',
-            'warn'
-          );
-          return;
-        }
-        if (PROXIMITY_GATED_MODALS.has(modal)) {
-          const prox = canAccessWorldService(modal as WorldServiceId, get().nearbyInteraction, isGod);
-          if (!prox.allowed) {
-            get().pushToast(
-              '🔒 Cần Tương Tác NPC Hoặc Người Chơi Chức Nghiệp!',
-              prox.reason ?? 'Hãy di chuyển lại gần NPC tương ứng trong Thành Trì và nhấn [F].',
-              'warn'
-            );
-            return;
-          }
-        }
-      }
-    }
     set((s) => ({
       activeModal: modal,
       inventoryDefaultTab: modal === 'inventory' ? 'char_bag' : s.inventoryDefaultTab,
@@ -2338,29 +2336,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur) return;
     const isAdminBypass = Boolean(get().adminBypassGates && get().authUser?.role === 'admin');
     const god = get().adminGodMode;
-    if (!god && !isAdminBypass && !isTutorialFinished(cur.tutorial) && zone !== cur.currentZone) {
-      const doneCnt = cur.tutorial?.claimedIds?.length ?? 0;
-      const nextStep = getNextTutorialQuest(cur.tutorial);
-      sfx.playHit();
-      get().pushToast(
-        '🔒 Khóa Tự Do Khám Phá',
-        `Hoàn thành Hướng Dẫn Tân Thủ (${doneCnt}/${TUTORIAL_QUESTS.length}) trước khi rời vùng!${nextStep ? ` Bước kế: ${nextStep.title}.` : ''}`,
-        'warn'
-      );
-      return;
-    }
     const access = checkZoneAccess(cur, zone, isAdminBypass);
     if (!access.allowed) {
       sfx.playHit();
       get().pushToast(access.gate?.gateTitle ?? 'Cổng Vùng Bị Phong Ấn!', access.reason, 'warn');
       return;
-    }
-    if (!opts?.fromPortal && zone !== 'hub' && !god) {
-      const prox = canAccessWorldService('rift', get().nearbyInteraction, false);
-      if (!prox.allowed) {
-        get().pushToast('🔒 Cần Đứng Cạnh Cổng Dịch Chuyển [F]', prox.reason ?? 'Hãy tới Cổng Dịch Chuyển trong Thành Trì.', 'warn');
-        return;
-      }
     }
     const nextFloor = floor ?? (zone === 'rift' ? Math.max(1, cur.riftFloor) : 1);
     const baseFee = getTeleportFee(zone, nextFloor, ZONES[zone]?.baseThreat ?? 1);
@@ -2410,26 +2390,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const cur = get().character;
     const dDef = DUNGEON_MAP[rank];
     if (!cur || !dDef) return;
-    if (!get().adminGodMode && !isTutorialFinished(cur.tutorial)) {
-      const doneCnt = cur.tutorial?.claimedIds?.length ?? 0;
-      sfx.playHit();
-      get().pushToast(
-        '🔒 Khóa Phó Bản Tân Thủ',
-        `Hãy hoàn thành Hướng Dẫn Tân Thủ (${doneCnt}/${TUTORIAL_QUESTS.length}) để mở khóa tự do khám phá & phó bản!`,
-        'warn'
-      );
-      return;
-    }
     if (cur.level < dDef.minLevel) {
       get().pushToast('Chưa đủ cấp độ', `Dungeon Cấp ${rank} yêu cầu Cấp ${dDef.minLevel}!`, 'warn');
       return;
     }
     if (!get().adminGodMode) {
-      const prox = canAccessWorldService('rift', get().nearbyInteraction, false);
-      if (!prox.allowed) {
-        get().pushToast('🔒 Cần Đứng Cạnh Cổng Dịch Chuyển [F]', prox.reason ?? 'Hãy tới Cổng Dịch Chuyển trong Thành Trì.', 'warn');
-        return;
-      }
       if (!get().spendGold(getDungeonEntryFee(rank), `Vé vào Dungeon ${rank}`)) return;
     }
 
@@ -4462,14 +4427,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   dismissTutorialBanner: () => {
     const cur = get().character;
     if (!cur) return;
-    if (!isTutorialFinished(cur.tutorial) && !get().adminGodMode) {
-      get().pushToast(
-        '🔒 Bắt buộc hoàn thành Tân Thủ',
-        `Bạn phải hoàn tất đủ ${TUTORIAL_QUESTS.length}/${TUTORIAL_QUESTS.length} bước Hướng Dẫn Tân Thủ mới được mở khóa tự do khám phá.`,
-        'warn'
-      );
-      return;
-    }
     get().updateCharacter((c) => ({
       ...c,
       tutorial: {

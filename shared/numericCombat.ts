@@ -102,7 +102,7 @@ export interface WildDepthTier {
 export const WILD_DEPTH_TIERS: WildDepthTier[] = [
   {
     id: 'tutorial',
-    label: 'Vành Đai Tân Thủ',
+    label: 'Vành đai gần thành',
     meters: 250,
     rankRange: 'F – D',
     threatMult: 0.78,
@@ -112,49 +112,49 @@ export const WILD_DEPTH_TIERS: WildDepthTier[] = [
     eliteChancePct: 4,
     bossChancePct: 0,
     eventChancePct: 42,
-    desc: 'Khu vực sát cổng thành, thích hợp dò tìm tài nguyên và luyện tập lệnh chiến đấu.',
+    desc: 'Quái cấp thấp và sự kiện kỳ ngộ nhẹ nhàng, thích hợp khởi đầu & bắt thú',
   },
   {
     id: 'outskirts',
-    label: 'Rừng Ven & Bãi Đá',
+    label: 'Rừng ven & Bãi đá',
     meters: 1200,
     rankRange: 'D – B',
     threatMult: 1.15,
-    rewardMult: 1.3,
-    requiresTutorialDone: true,
+    rewardMult: 1.35,
+    requiresTutorialDone: false,
     monsterChancePct: 68,
     eliteChancePct: 16,
     bossChancePct: 4,
     eventChancePct: 32,
-    desc: 'Yêu thú hoang dã tuần tra thành bầy. Cần chuẩn bị băng gạc và lương thực.',
+    desc: 'Yêu thú tuần tra thành bầy, tỷ lệ rơi nguyên liệu và trang bị cao hơn',
   },
   {
     id: 'deep_wild',
-    label: 'Hoang Dã Sâu',
+    label: 'Hoang dã sâu',
     meters: 3000,
     rankRange: 'B – S',
     threatMult: 1.72,
-    rewardMult: 2.05,
-    requiresTutorialDone: true,
+    rewardMult: 2.1,
+    requiresTutorialDone: false,
     monsterChancePct: 76,
     eliteChancePct: 28,
     bossChancePct: 10,
     eventChancePct: 24,
-    desc: 'Mật độ sát khí dày đặc, dễ dính vết thương sâu và nhiễm trùng nếu bất cẩn.',
+    desc: 'Mật độ tinh anh dày đặc, cơ hội gặp thủ lĩnh và rương cổ',
   },
   {
     id: 'abyss',
-    label: 'Tuyệt Địa Cấm Khu',
+    label: 'Tuyệt địa cấm khu',
     meters: 6500,
     rankRange: 'S – SSS',
     threatMult: 2.55,
-    rewardMult: 3.35,
-    requiresTutorialDone: true,
+    rewardMult: 3.4,
+    requiresTutorialDone: false,
     monsterChancePct: 84,
     eliteChancePct: 42,
     bossChancePct: 22,
     eventChancePct: 16,
-    desc: 'Vùng đất tử thần chỉ dành cho cường giả. Rơi rương và trang bị phẩm cấp cao.',
+    desc: 'Khu vực nguy hiểm nhất, rơi rương và trang bị phẩm cấp chí tôn',
   },
 ];
 
@@ -445,7 +445,7 @@ function buildEnemyFromSpecies(
     expReward: Math.max(8, Math.round(species.expReward * (opts.isTraining ? 0.45 : threatMult * 0.9))),
     goldRange: [goldLo, goldHi],
     drops: species.drops,
-    appraised: Boolean(opts.isTraining),
+    appraised: true,
     intent,
     intentMult: ENEMY_INTENT_META[intent].mult,
     statuses: [],
@@ -573,78 +573,76 @@ export function rollWildEncounter(
       formula: '1d100',
       rolled: evRoll,
     });
-    if (evRoll <= 22) {
-      const gold = rollInt(18, Math.round(45 * depthTier.rewardMult), rng);
-      const item = createStaticItem('bandage_cloth', 1);
+    if (evRoll <= 24) {
+      const gold = rollInt(24, Math.round(62 * depthTier.rewardMult), rng);
+      const item = createStaticItem('orb_basic', 1);
       return {
         kind: 'event',
         event: {
           id: 'wild_chest',
-          title: 'Hành Nang Bị Bỏ Quên',
-          desc: `Bạn lục soát đống đổ nát và tìm thấy ${gold} Linh Thạch cùng 1 Vải Băng Sạch.`,
+          title: 'Rương kho báu vô chủ',
+          desc: `Tìm thấy ${gold} Linh Thạch cùng 1 Ngự Thú Hoàn (Thường)`,
           goldDelta: gold,
           items: [item],
         },
         rolls,
       };
     }
-    if (evRoll <= 48) {
-      const wood = createStaticItem('firewood_bundle', rollInt(1, 2, rng));
-      const meat = createStaticItem('mat_yeu_thu_nhuc', 1);
+    if (evRoll <= 50) {
+      const herb = createStaticItem('mat_thao_duoc', rollInt(1, 3, rng));
+      const ore = createStaticItem('mat_huyen_thiet', rollInt(1, 2, rng));
       return {
         kind: 'event',
         event: {
           id: 'herb_wood_cache',
-          title: 'Bụi Củi Khô & Dấu Thú',
-          desc: `Nhặt được ${wood.quantity} Bó Củi Khô và 1 Thịt Yêu Thú còn tươi.`,
-          items: [wood, meat],
+          title: 'Mỏ nguyên liệu chế tạo',
+          desc: `Thu thập được ${herb.quantity} Thảo dược và ${ore.quantity} Huyền thiết`,
+          items: [herb, ore],
         },
         rolls,
       };
     }
-    if (evRoll <= 68) {
-      const water = createStaticItem('raw_water_flask', 2);
+    if (evRoll <= 70) {
+      const seed = createStaticItem('seed_linh_thao', rollInt(1, 2, rng));
       return {
         kind: 'event',
         event: {
           id: 'spring_water',
-          title: 'Mạch Suối Ngầm',
-          desc: 'Tìm thấy dòng nước mát giữa rừng đá. Múc được 2 bình Nước Suối Chưa Đun (cần đun sôi trước khi uống!).',
-          items: [water],
-          staminaDelta: 12,
+          title: 'Linh tuyền & hạt giống',
+          desc: `Nhận ${seed.quantity} Hạt giống Thanh Linh Thảo và hồi sức nhẹ`,
+          items: [seed],
+          staminaDelta: 20,
+          hpDelta: 35,
         },
         rolls,
       };
     }
     if (evRoll <= 84) {
-      const dmg = rollInt(8, Math.round(18 * depthTier.threatMult), rng);
-      const bleed = rollInt(6, 15, rng);
+      const dmg = rollInt(5, Math.round(14 * depthTier.threatMult), rng);
       rolls.push({
-        label: 'Sát thương bẫy',
-        formula: `8–${Math.round(18 * depthTier.threatMult)}`,
+        label: 'Cạm bẫy cơ quan',
+        formula: `5–${Math.round(14 * depthTier.threatMult)}`,
         rolled: dmg,
-        detail: `+${bleed} chảy máu`,
       });
       return {
         kind: 'event',
         event: {
           id: 'ambush_trap',
-          title: 'Giẫm Phải Bẫy Gai Độc!',
-          desc: `Không để ý dưới chân, bạn mất ${dmg} HP và bị rách da (+${bleed} độ chảy máu). Hãy băng bó sớm!`,
+          title: 'Cạm bẫy cơ quan cổ',
+          desc: `Kích hoạt bẫy đá mất ${dmg} HP`,
           hpDelta: -dmg,
-          bleedDelta: bleed,
         },
         rolls,
       };
     }
-    if (evRoll <= 94) {
-      const gold = rollInt(12, Math.round(28 * depthTier.rewardMult), rng);
+    if (evRoll <= 95) {
+      const gold = rollInt(20, Math.round(48 * depthTier.rewardMult), rng);
       return {
         kind: 'event',
         event: {
           id: 'wandering_peddler',
-          title: 'Hành Thương Lạc Đường',
-          desc: `Một lái buôn tặng bạn ${gold} Linh Thạch để cảm ơn vì đã chỉ lối về thành.`,
+          title: 'Kỳ ngộ hành thương',
+          desc: `Lái buôn trao tặng ${gold} Linh Thạch cho thông tin đường đi`,
           goldDelta: gold,
         },
         rolls,
@@ -654,9 +652,10 @@ export function rollWildEncounter(
       kind: 'event',
       event: {
         id: 'calm_rest',
-        title: 'Khoảng Trống Yên Tĩnh',
-        desc: 'Không có quái thú xuất hiện. Bạn tranh thủ thở lấy hơi (+18 Thể lực).',
-        staminaDelta: 18,
+        title: 'Động phủ yên tĩnh',
+        desc: 'Không có quái thú, nghỉ ngắn hồi phục đầy khí lực',
+        staminaDelta: 30,
+        hpDelta: 50,
       },
       rolls,
     };
@@ -1150,53 +1149,6 @@ export function resolveEnemyAndPetTurn(params: {
         success: false,
       });
       summaryLines.push(`${displayName} gây ${netLoss} HP${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}`);
-
-      // Hardcore Project Zomboid wound chance rolls (disabled on training dummy)
-      if (!enemy.isTraining && netLoss > 0) {
-        const woundRoll = rollD100(rng);
-        const bleedChance = enemy.intent === 'bleed_claw' ? 48 : enemy.isBoss ? 34 : 20;
-        if (woundRoll <= bleedChance) {
-          const bAdd = enemy.intent === 'bleed_claw' ? 14 : 9;
-          woundProcs.bleedDelta += bAdd;
-          woundProcs.painDelta += 10;
-          rolls.push({
-            label: 'Rách da / Chảy máu',
-            formula: `1d100 ≤ ${bleedChance}%`,
-            rolled: woundRoll,
-            target: bleedChance,
-            success: true,
-            detail: `+${bAdd} chảy máu`,
-          });
-        }
-        if (enemy.intent === 'poison_spit') {
-          const infRoll = rollD100(rng);
-          if (infRoll <= 42) {
-            woundProcs.infectionDelta += 16;
-            rolls.push({
-              label: 'Nhiễm trùng độc tố',
-              formula: '1d100 ≤ 42%',
-              rolled: infRoll,
-              target: 42,
-              success: true,
-              detail: '+16 nhiễm trùng',
-            });
-          }
-        }
-        if (enemy.intent === 'heavy' || enemy.intent === 'charge') {
-          const fracRoll = rollD100(rng);
-          if (fracRoll <= 14) {
-            woundProcs.fracture = true;
-            woundProcs.painDelta += 18;
-            rolls.push({
-              label: 'Rạn xương / Chấn thương nặng',
-              formula: '1d100 ≤ 14%',
-              rolled: fracRoll,
-              target: 14,
-              success: true,
-            });
-          }
-        }
-      }
     }
 
     // Roll next turn intent

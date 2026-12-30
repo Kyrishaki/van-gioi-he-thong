@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { SHIFT_TAP_THRESHOLD_MS } from '../../shared/controls';
 import { api, getStoredAuthToken, setStoredAuthToken } from './api/http';
 import { wsClient } from './api/wsClient';
-import { useGameStore } from './store/useGameStore';
+import { type ModalId, useGameStore } from './store/useGameStore';
 import { AuthScreen } from './components/AuthScreen';
 import { CharacterSelect } from './components/CharacterSelect';
 import { CreationScreen } from './components/CreationScreen';
@@ -289,25 +289,33 @@ export const App: React.FC = () => {
     );
   }
 
+  const renderPage = (modal: Exclude<ModalId, null>) => (
+    <Suspense
+      fallback={
+        <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-8 text-center text-xs text-[#7c776e]">
+          Đang tải giao diện...
+        </div>
+      }
+    >
+      {modal === 'system' && <SystemPanel />}
+      {modal === 'inventory' && <InventoryPanel />}
+      {modal === 'pets' && <PetPanel />}
+      {modal === 'farm' && <FarmPanel />}
+      {modal === 'fishing' && <FishingPanel />}
+      {modal === 'craft' && <CraftPanel />}
+      {modal === 'market' && <MarketPanel />}
+      {modal === 'pvp' && <PvpPanel />}
+      {modal === 'rift' && <RiftModal />}
+      {modal === 'guild' && <AdventurerGuildPanel />}
+      {modal === 'faction' && <FactionCityPanel />}
+      {modal === 'leaderboard' && <LeaderboardModal />}
+      {modal === 'admin' && authUser?.role === 'admin' && <AdminPanel />}
+    </Suspense>
+  );
+
   return (
     <div className="relative min-h-screen w-full bg-[#0f0f11]">
-      <NumericDashboard />
-
-      <Suspense fallback={null}>
-        {activeModal === 'system' && <SystemPanel />}
-        {activeModal === 'inventory' && <InventoryPanel />}
-        {activeModal === 'pets' && <PetPanel />}
-        {activeModal === 'farm' && <FarmPanel />}
-        {activeModal === 'fishing' && <FishingPanel />}
-        {activeModal === 'craft' && <CraftPanel />}
-        {activeModal === 'market' && <MarketPanel />}
-        {activeModal === 'pvp' && <PvpPanel />}
-        {activeModal === 'rift' && <RiftModal />}
-        {activeModal === 'guild' && <AdventurerGuildPanel />}
-        {activeModal === 'faction' && <FactionCityPanel />}
-        {activeModal === 'leaderboard' && <LeaderboardModal />}
-        {activeModal === 'admin' && authUser?.role === 'admin' && <AdminPanel />}
-      </Suspense>
+      <NumericDashboard renderPage={renderPage} />
       <HotkeysOverlay />
       <OfflineSleepModal />
       <DaySummaryModal />

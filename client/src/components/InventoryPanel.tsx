@@ -55,31 +55,7 @@ export const InventoryPanel: React.FC = () => {
   const store = useGameStore();
   const showFull = useShowFullDetails();
   const mentorProx = canAccessWorldService('mentor', nearbyInteraction, adminGodMode);
-  const renderMentorBanner = (actionText: string) => (
-    <div
-      className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-medium ${
-        mentorProx.allowed
-          ? 'border-[#4cc38a]/40 bg-[#4cc38a]/10 text-[#a7f3d0]'
-          : 'border-[#d4a853]/40 bg-[#d4a853]/10 text-[#fde68a]'
-      }`}
-    >
-      {mentorProx.allowed ? (
-        <>
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4cc38a]" />
-          <span>
-            Đang tương tác với <b>{mentorProx.sourceLabel}</b> — Có thể {actionText}.
-          </span>
-        </>
-      ) : (
-        <>
-          <Lock className="h-4 w-4 shrink-0 text-[#d4a853]" />
-          <span>
-            Chỉ xem từ xa — Hãy lại gần <b>NPC 🧙 Sư Phụ Võ Đạo [F]</b> trong Thành Trì hoặc <b>Người Chơi chức nghiệp / Cao Thủ</b> để {actionText}!
-          </span>
-        </>
-      )}
-    </div>
-  );
+  const renderMentorBanner = (_actionText: string) => null;
 
   const [tab, setTab] = useState<'char_bag' | 'skills' | 'skill_tree' | 'titles_professions'>(inventoryDefaultTab);
 

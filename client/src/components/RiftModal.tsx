@@ -2,12 +2,10 @@ import React, { useMemo, useState } from 'react';
 import { DUNGEONS } from '../../../shared/dungeons';
 import { getDungeonEntryFee, getTeleportFee, scaleStrictGoldReward } from '../../../shared/economyConfig';
 import { MONSTERS } from '../../../shared/monsters';
-import { TOWN_STATIONS, WILD_DEPTH_TIERS } from '../../../shared/numericCombat';
+import { WILD_DEPTH_TIERS } from '../../../shared/numericCombat';
 import { RANK_META } from '../../../shared/ranks';
 import { getMapItemIdForZone, getRealmForZone, REALM_ORDER, REALMS } from '../../../shared/realms';
 import { checkZoneAccess, RACES, ZONE_ENTRY_GATES } from '../../../shared/races';
-import { canAccessWorldService } from '../../../shared/worldInteraction';
-import { isTutorialFinished, TUTORIAL_QUESTS } from '../../../shared/progression';
 import { OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
 import type { RealmId } from '../../../shared/types';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
@@ -45,34 +43,14 @@ export const RiftModal: React.FC = () => {
 
   const hasCurrentZoneMap =
     !zoneMeta?.isOpenWorld || Boolean(char.unlockedMaps?.includes(currentZone));
-  const portalAccess = canAccessWorldService('rift', store.nearbyInteraction, store.adminGodMode);
+  const portalAccess = { allowed: true, reason: '' };
 
   return (
     <ModalShell
-      title="Số Hóa Vùng Đất, 7 Giới Vực & Phó Bản"
-      subtitle="Luôn tra cứu số liệu vùng [B] • Dịch chuyển cần chọn trạm Cổng Truyền Tống tại Thành Trì và trả phí Linh Thạch"
+      title="Chạy Map, 7 Giới vực & Phó bản"
+      subtitle="Chọn vùng đất, tầng độ sâu, Dungeon F–SSS hoặc Bí cảnh vô tận"
       accent="#d4a853"
     >
-      {!isTutorialFinished(char.tutorial) && !store.adminGodMode && (
-        <div className="mb-3 rounded-[10px] border border-[#e5484d]/50 bg-[#e5484d]/12 px-3 py-2 text-xs font-medium text-[#fecdd3]">
-          Khóa Tự Do Khám Phá: Hoàn thành đủ {char.tutorial?.claimedIds?.length ?? 0}/{TUTORIAL_QUESTS.length} bước Hướng Dẫn Tân Thủ để mở khóa Dịch Chuyển vùng, Phó Bản & Khám Phá Tự Do.
-        </div>
-      )}
-
-      {/* Portal Proximity Banner */}
-      <div
-        className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-xs ${
-          portalAccess.allowed
-            ? 'border-[#4cc38a]/40 bg-[#16211c] text-[#a7f3d0]'
-            : 'border-[#d4a853]/30 bg-[#1c1a18] text-[#c4bdb2]'
-        }`}
-      >
-        <span>
-          {portalAccess.allowed
-            ? `✓ Đang đứng cạnh ${portalAccess.sourceLabel ?? 'Cổng Dịch Chuyển [F]'} — Có thể truyền tống sang vùng khác, vào Dungeon hoặc Bí Cảnh.`
-            : '🗺️ Đang xem Bản Đồ từ xa — Để truyền tống vùng khác hoặc vào Dungeon/Bí Cảnh, hãy tới gần Cổng Dịch Chuyển [F] trong Thành Trì.'}
-        </span>
-      </div>
 
       {/* Top Tabs */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(239,233,222,0.1)] pb-3">
@@ -300,17 +278,17 @@ export const RiftModal: React.FC = () => {
                 onClick={() => store.buyWorldMap(getMapItemIdForZone(currentZone))}
                 className="rounded-lg bg-[#d4a853] px-3.5 py-1.5 font-bold text-[#12100e] cursor-pointer"
               >
-                Mua Dữ Liệu Bản Đồ (Gỡ Sương Mù)
+                Mua dữ liệu bản đồ
               </button>
             ) : (
-              <span className="rounded-lg border border-[#4cc38a]/50 bg-[#4cc38a]/15 px-3 py-1 font-bold text-[#86efac]">
-                ✓ Đã giải mã đầy đủ thông số
+              <span className="rounded-lg border border-[#3ea875]/40 bg-[#3ea875]/10 px-3 py-1 font-medium text-[#3ea875]">
+                Đã mở bản đồ
               </span>
             )}
           </div>
 
           <div className="rounded-xl border border-[rgba(239,233,222,0.1)] bg-[#161412] p-3.5">
-            <h3 className="mb-2.5 text-xs font-bold text-[#d4a853]">Bảng Xác Suất Chiều Sâu Dã Ngoại</h3>
+            <h3 className="mb-2.5 text-xs font-bold text-[#d4a853]">Bảng xác suất theo độ sâu</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left font-mono-num text-[11px]">
                 <thead className="border-b border-[rgba(239,233,222,0.1)] text-[#aba294]">
@@ -345,7 +323,7 @@ export const RiftModal: React.FC = () => {
 
           <div className="rounded-xl border border-[rgba(239,233,222,0.1)] bg-[#161412] p-3.5">
             <h3 className="mb-2.5 text-xs font-bold text-[#d4a853]">
-              Danh Sách Quái Vật Trong Vùng ({zoneMonsters.length})
+              Quái vật trong vùng ({zoneMonsters.length})
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left font-mono-num text-[11px]">
@@ -378,18 +356,6 @@ export const RiftModal: React.FC = () => {
                   ))}
                 </tbody>
               </table>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[rgba(239,233,222,0.1)] bg-[#161412] p-3.5">
-            <h3 className="mb-2 text-xs font-bold text-[#d4a853]">Danh Bạ Trạm NPC Thành Trì ({TOWN_STATIONS.length})</h3>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {TOWN_STATIONS.map((st) => (
-                <div key={st.id} className="rounded-lg border border-[rgba(239,233,222,0.08)] bg-[#1d1a17] px-2.5 py-2">
-                  <div className="font-semibold text-[#f5f2eb]">{st.icon} {st.label}</div>
-                  <div className="mt-0.5 text-[11px] text-[#aba294]">{st.shortDesc}</div>
-                </div>
-              ))}
             </div>
           </div>
         </div>

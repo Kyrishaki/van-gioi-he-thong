@@ -1146,12 +1146,12 @@ async function runSmokeTest() {
       true,
       'Tutorial unlocks only after all 8 tutorial quests are completed & claimed'
     );
-    assert.ok((maleChar.survival?.bleedSeverity ?? 0) > 0, 'Starter character spawns with tutorial scratch bleedSeverity > 0');
+    assert.equal(maleChar.survival?.bleedSeverity ?? 0, 0, 'Starter character spawns healthy with bleedSeverity === 0');
     assert.equal(maleChar.survival?.hunger, 100, 'Starter character preserves hunger === 100 baseline');
     const cw = computeCarryWeight(maleChar);
     assert.ok(cw.weight > 0 && cw.maxWeight > 0, 'Carry weight & capacity are positive for starter kit');
     const moodles = computeSurvivalMoodles(maleChar, mDerived);
-    assert.ok(moodles.some((m) => m.id === 'bleed'), 'Starter bleeding moodle is detected');
+    assert.equal(moodles.some((m) => m.id === 'bleed'), false, 'Healthy starter character has no bleeding moodle');
 
     // Pure-UI Numeric Combat & RNG assertions
     assert.equal(WILD_DEPTH_TIERS.length, 4, 'Expected 4 digitized wild depth tiers');
@@ -1405,45 +1405,47 @@ async function runSmokeTest() {
       age: 20,
       backgroundId: 'bg_orphan_alley',
     });
-    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_fishing_rod'), 'Neutral char does not start with fishing rod');
-    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_smith_hammer'), 'Neutral char does not start with smith hammer');
-    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_alchemy_cauldron'), 'Neutral char does not start with alchemy cauldron');
-    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_farm_hoe'), 'Neutral char does not start with farm hoe');
-    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'orb_basic'), 'Neutral char does not start with capture orbs');
+    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'tool_fishing_rod'), 'New char starts with fishing rod (full freedom)');
+    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'tool_smith_hammer'), 'New char starts with smith hammer (full freedom)');
+    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'tool_alchemy_cauldron'), 'New char starts with alchemy cauldron (full freedom)');
+    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'tool_farm_hoe'), 'New char starts with farm hoe (full freedom)');
+    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'orb_basic'), 'New char starts with capture orbs (full freedom)');
+    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'book_appraisal'), 'New char starts with appraisal book (full freedom)');
 
-    const neutralCaps = getCharacterCapabilities(neutralChar);
+    const strippedChar = { ...neutralChar, inventory: [] };
+    const neutralCaps = getCharacterCapabilities(strippedChar);
     assert.equal(neutralCaps.fishing.unlocked, false);
     assert.equal(neutralCaps.forging.unlocked, false);
     assert.equal(neutralCaps.alchemy.unlocked, false);
     assert.equal(neutralCaps.farming.unlocked, false);
     assert.equal(neutralCaps.pets.unlocked, false);
     assert.equal(neutralCaps.appraisal.unlocked, false);
-    assert.equal(canAccessModal(neutralChar, 'fishing').allowed, false);
-    assert.equal(canAccessModal(neutralChar, 'craft').allowed, false);
-    assert.equal(canAccessModal(neutralChar, 'farm').allowed, false);
-    assert.equal(canAccessModal(neutralChar, 'pets').allowed, false);
+    assert.equal(canAccessModal(neutralChar, 'fishing').allowed, true);
+    assert.equal(canAccessModal(neutralChar, 'craft').allowed, true);
+    assert.equal(canAccessModal(neutralChar, 'farm').allowed, true);
+    assert.equal(canAccessModal(neutralChar, 'pets').allowed, true);
     assert.equal(canAccessModal(neutralChar, 'market').allowed, true);
 
     const appraisalBookChar = {
-      ...neutralChar,
-      inventory: [...neutralChar.inventory, createStaticItem('book_appraisal', 1)],
+      ...strippedChar,
+      inventory: [createStaticItem('book_appraisal', 1)],
     };
     assert.equal(getCharacterCapabilities(appraisalBookChar).appraisal.unlocked, true);
 
     const rodChar = {
-      ...neutralChar,
-      inventory: [...neutralChar.inventory, createStaticItem('tool_fishing_rod', 1)],
+      ...strippedChar,
+      inventory: [createStaticItem('tool_fishing_rod', 1)],
     };
     assert.equal(getCharacterCapabilities(rodChar).fishing.unlocked, true);
     assert.equal(canAccessModal(rodChar, 'fishing').allowed, true);
     assert.equal(getCharacterCapabilities(rodChar).forging.unlocked, false);
 
-    const smithChar = { ...neutralChar, talents: ['tay_vang_ren_do'] };
+    const smithChar = { ...strippedChar, talents: ['tay_vang_ren_do'] };
     assert.equal(getCharacterCapabilities(smithChar).forging.unlocked, true);
     assert.equal(canAccessModal(smithChar, 'craft').allowed, true);
     assert.equal(getCharacterCapabilities(smithChar).alchemy.unlocked, false);
 
-    const farmerChar = { ...neutralChar, unlockedProfessions: ['botanist' as const] };
+    const farmerChar = { ...strippedChar, unlockedProfessions: ['botanist' as const] };
     assert.equal(getCharacterCapabilities(farmerChar).farming.unlocked, true);
     assert.equal(canAccessModal(farmerChar, 'farm').allowed, true);
 

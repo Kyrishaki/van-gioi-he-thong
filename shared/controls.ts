@@ -93,7 +93,7 @@ export const HOTKEY_GROUPS: HotkeyGroup[] = [
     color: '#5b9bd5',
     items: [
       { keys: 'I', label: 'Hành Trang & Nhân Vật', desc: 'Xem chỉ số, cộng điểm, trang bị, kỹ năng & nghề nghiệp.' },
-      { keys: 'K', label: 'Hệ Thống & Cốt Truyện', desc: 'Nâng cấp Hệ Thống, Đột Biến, Quay Gacha & Nhiệm vụ Hệ Thống.' },
+      { keys: 'H', label: 'Hệ thống & Cốt truyện', desc: 'Nâng cấp Hệ thống, đột biến, quay Gacha và nhiệm vụ Hệ thống' },
       { keys: 'B', label: 'Bản Đồ & Phó Bản', desc: 'Xem bảng thông số 7 Giới Vực, Dungeon (F→SSS) và Bí Cảnh.' },
       { keys: 'P', label: 'Linh Thú', desc: 'Quản lý đội hình thú cưng hỗ trợ tung đòn mỗi lượt.' },
       { keys: 'M', label: 'Thương Hội', desc: 'Cần chọn trạm Thương Hội tại Thành Trì để mua bán.' },

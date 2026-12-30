@@ -3,28 +3,29 @@ import { ensureCalendarSurvival } from './timeSystem';
 
 export interface ManualActionMeta {
   label: string;
+  completedLabel: string;
   durationSec: number;
   cancelOnMove: boolean;
   staminaDelta?: number;
 }
 
 export const MANUAL_ACTION_META: Record<ManualActionKind, ManualActionMeta> = {
-  eat: { label: 'Đang ăn lương thực...', durationSec: 2.4, cancelOnMove: true },
-  drink: { label: 'Đang uống nước sạch...', durationSec: 1.8, cancelOnMove: true },
-  drink_raw: { label: 'Đang uống nước lã...', durationSec: 1.8, cancelOnMove: true },
-  bandage: { label: 'Đang băng bó cầm máu...', durationSec: 2.8, cancelOnMove: true },
-  disinfect: { label: 'Đang sát trùng vết thương...', durationSec: 2.4, cancelOnMove: true },
-  splint: { label: 'Đang nẹp cố định xương...', durationSec: 3.6, cancelOnMove: true },
-  heal_potion: { label: 'Đang uống đan hồi huyết...', durationSec: 2.0, cancelOnMove: true },
-  mana_potion: { label: 'Đang vận công tụ linh...', durationSec: 2.0, cancelOnMove: true },
-  detox: { label: 'Đang uống thuốc giải độc...', durationSec: 2.2, cancelOnMove: true },
-  light_campfire: { label: 'Đang đánh lửa nhóm trại...', durationSec: 3.4, cancelOnMove: true, staminaDelta: -6 },
-  boil_water: { label: 'Đang đun sôi khử trùng nước...', durationSec: 2.6, cancelOnMove: true },
-  cook_meat: { label: 'Đang nướng chín thịt thú...', durationSec: 3.0, cancelOnMove: true },
-  collect_water: { label: 'Đang múc nước suối...', durationSec: 2.0, cancelOnMove: true, staminaDelta: -4 },
-  forage_wood: { label: 'Đang nhặt củi khô...', durationSec: 2.6, cancelOnMove: true, staminaDelta: -8 },
-  loot_drop: { label: 'Đang cúi nhặt vật phẩm...', durationSec: 0.55, cancelOnMove: true },
-  rest_sit: { label: 'Đang ngồi nghỉ lấy sức...', durationSec: 3.2, cancelOnMove: true },
+  eat: { label: 'Đang ăn lương thực', completedLabel: 'Đã ăn lương thực', durationSec: 2.4, cancelOnMove: true },
+  drink: { label: 'Đang uống nước sạch', completedLabel: 'Đã uống nước sạch', durationSec: 1.8, cancelOnMove: true },
+  drink_raw: { label: 'Đang uống nước lã', completedLabel: 'Đã uống nước lã', durationSec: 1.8, cancelOnMove: true },
+  bandage: { label: 'Đang băng bó cầm máu', completedLabel: 'Đã băng bó cầm máu', durationSec: 2.8, cancelOnMove: true },
+  disinfect: { label: 'Đang sát trùng vết thương', completedLabel: 'Đã sát trùng vết thương', durationSec: 2.4, cancelOnMove: true },
+  splint: { label: 'Đang nẹp cố định xương', completedLabel: 'Đã nẹp cố định xương', durationSec: 3.6, cancelOnMove: true },
+  heal_potion: { label: 'Đang uống đan hồi huyết', completedLabel: 'Đã uống đan hồi huyết', durationSec: 2.0, cancelOnMove: true },
+  mana_potion: { label: 'Đang vận công tụ linh', completedLabel: 'Đã vận công tụ linh', durationSec: 2.0, cancelOnMove: true },
+  detox: { label: 'Đang uống thuốc giải độc', completedLabel: 'Đã uống thuốc giải độc', durationSec: 2.2, cancelOnMove: true },
+  light_campfire: { label: 'Đang đánh lửa nhóm trại', completedLabel: 'Đã nhóm lửa trại', durationSec: 3.4, cancelOnMove: true, staminaDelta: -6 },
+  boil_water: { label: 'Đang đun sôi khử trùng nước', completedLabel: 'Đã đun sôi nước sạch', durationSec: 2.6, cancelOnMove: true },
+  cook_meat: { label: 'Đang nướng chín thịt thú', completedLabel: 'Đã nướng chín thịt thú', durationSec: 3.0, cancelOnMove: true },
+  collect_water: { label: 'Đang múc nước suối', completedLabel: 'Đã múc nước suối', durationSec: 2.0, cancelOnMove: true, staminaDelta: -4 },
+  forage_wood: { label: 'Đang nhặt củi khô', completedLabel: 'Đã nhặt củi khô', durationSec: 2.6, cancelOnMove: true, staminaDelta: -8 },
+  loot_drop: { label: 'Đang cúi nhặt vật phẩm', completedLabel: 'Đã nhặt vật phẩm', durationSec: 0.55, cancelOnMove: true },
+  rest_sit: { label: 'Đang ngồi nghỉ lấy sức', completedLabel: 'Đã ngồi nghỉ hồi sức', durationSec: 3.2, cancelOnMove: true },
 };
 
 export interface CarryWeightInfo {

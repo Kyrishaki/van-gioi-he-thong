@@ -10,7 +10,7 @@ import type {
   ZoneId,
 } from './types';
 import { MONSTERS, createCapturedPet } from './monsters';
-import { createStaticItem, generateRandomEquipment } from './items';
+import { createStaticItem, generateRandomEquipment, STATIC_ITEMS } from './items';
 import { RANK_META, RANK_ORDER, rankToLegacyRarity } from './ranks';
 import { computeCarryWeight } from './survival';
 import { computeDistanceThreat, ZONES } from './zones';
@@ -194,95 +194,95 @@ export interface TownStationDef {
 export const TOWN_STATIONS: TownStationDef[] = [
   {
     id: 'npc_market',
-    label: 'Thương Hội Vạn Giới',
-    shortDesc: 'Mua bán nhu yếu phẩm, bản đồ, chợ đen & đấu giá.',
-    icon: '🏪',
+    label: 'Thương hội',
+    shortDesc: 'Mua bán nhu yếu phẩm, bản đồ, chợ đen',
+    icon: 'store',
     color: '#d4a853',
     services: ['market', 'angler_service'],
     modal: 'market',
   },
   {
     id: 'npc_craft',
-    label: 'Lò Rèn & Đan Đỉnh',
-    shortDesc: 'Rèn vũ khí, luyện đan dược, cường hóa trang bị.',
-    icon: '⚒️',
-    color: '#f97316',
+    label: 'Lò rèn & Đan đỉnh',
+    shortDesc: 'Rèn vũ khí, luyện đan, cường hóa trang bị',
+    icon: 'hammer',
+    color: '#d4a853',
     services: ['craft', 'angler_service'],
     modal: 'craft',
   },
   {
     id: 'npc_guild',
-    label: 'Công Hội Mạo Hiểm',
-    shortDesc: 'Nhận nhiệm vụ ngày/tháng & đổi bùa hộ mệnh.',
-    icon: '📜',
-    color: '#38bdf8',
+    label: 'Công hội mạo hiểm',
+    shortDesc: 'Nhận nhiệm vụ định kỳ, đổi bùa hộ mệnh',
+    icon: 'scroll',
+    color: '#d4a853',
     services: ['guild', 'tamer_service'],
     modal: 'guild',
   },
   {
     id: 'npc_mentor',
-    label: 'Sư Phụ Võ Đạo',
-    shortDesc: 'Học chiêu thức, nâng Cây Kỹ Năng & chuyển nghề.',
-    icon: '🧙',
-    color: '#a78bfa',
+    label: 'Sư phụ võ đạo',
+    shortDesc: 'Học chiêu thức, cây kỹ năng, chuyển nghề',
+    icon: 'mentor',
+    color: '#d4a853',
     services: ['mentor', 'tamer_service', 'angler_service'],
     modal: 'inventory',
     openMentorTab: true,
   },
   {
     id: 'npc_farm',
-    label: 'Linh Điền Canh Tác',
-    shortDesc: 'Gieo hạt, tưới nước, bón phân và thu hoạch thảo dược.',
-    icon: '🌾',
-    color: '#4cc38a',
+    label: 'Linh điền',
+    shortDesc: 'Gieo hạt, tưới nước, thu hoạch thảo dược',
+    icon: 'farm',
+    color: '#d4a853',
     services: ['farm'],
     modal: 'farm',
   },
   {
     id: 'npc_pvp',
-    label: 'Đài Luận Võ PvP',
-    shortDesc: 'Ghép trận PvP live, đấu Shadow & BXH Elo.',
-    icon: '⚔️',
-    color: '#e5484d',
+    label: 'Đài luận võ',
+    shortDesc: 'Ghép trận PvP live, đấu Shadow, bảng Elo',
+    icon: 'pvp',
+    color: '#d4a853',
     services: ['pvp'],
     modal: 'pvp',
   },
   {
     id: 'npc_faction',
-    label: 'Bang Hội & Thành Trì',
-    shortDesc: 'Quản lý bang hội, thuế thành, tổ đội & áp tiêu.',
-    icon: '🏰',
-    color: '#f59e0b',
+    label: 'Bang hội & Thành trì',
+    shortDesc: 'Quản lý bang hội, thuế thành, áp tiêu',
+    icon: 'faction',
+    color: '#d4a853',
     services: ['faction'],
     modal: 'faction',
   },
   {
     id: 'npc_rift',
-    label: 'Cổng Truyền Tống',
-    shortDesc: 'Di chuyển giữa 7 Giới Vực, Dungeon & Bí Cảnh.',
-    icon: '🌀',
-    color: '#c084fc',
+    label: 'Cổng truyền tống',
+    shortDesc: 'Di chuyển giữa 7 giới vực, Dungeon, Bí cảnh',
+    icon: 'rift',
+    color: '#d4a853',
     services: ['rift'],
     modal: 'rift',
   },
   {
     id: 'npc_inn',
-    label: 'Quán Trọ & Nhà Nghỉ',
-    shortDesc: 'Sưởi ấm bếp lửa, nghỉ hồi sức & ngủ qua đêm.',
-    icon: '🏠',
-    color: '#34d399',
+    label: 'Quán trọ & Nhà nghỉ',
+    shortDesc: 'Sưởi ấm bếp lửa, nghỉ hồi sức, ngủ qua đêm',
+    icon: 'inn',
+    color: '#d4a853',
     services: [],
     modal: null,
   },
 ];
 
 export const ENEMY_INTENT_META: Record<EnemyIntentKind, { label: string; rough: string; mult: number; icon: string }> = {
-  attack: { label: 'Tấn công thường', rough: 'Công kích', mult: 1.0, icon: '⚔️' },
-  heavy: { label: 'Trọng kích mạnh', rough: 'Tụ lực nặng', mult: 1.45, icon: '💥' },
-  bleed_claw: { label: 'Cào rách da', rough: 'Đòn sắc bén', mult: 1.05, icon: '🩸' },
-  poison_spit: { label: 'Phun độc tố', rough: 'Khí độc', mult: 0.9, icon: '☠️' },
-  guard: { label: 'Phòng thủ cứng', rough: 'Thu mình', mult: 0, icon: '🛡️' },
-  charge: { label: 'Lao thẳng húc', rough: 'Bạo kích lao', mult: 1.32, icon: '💢' },
+  attack: { label: 'Tấn công thường', rough: 'Công kích', mult: 1.0, icon: 'attack' },
+  heavy: { label: 'Trọng kích mạnh', rough: 'Tụ lực nặng', mult: 1.45, icon: 'heavy' },
+  bleed_claw: { label: 'Cào rách da', rough: 'Đòn sắc bén', mult: 1.05, icon: 'bleed' },
+  poison_spit: { label: 'Phun độc tố', rough: 'Khí độc', mult: 0.9, icon: 'poison' },
+  guard: { label: 'Phòng thủ cứng', rough: 'Thu mình', mult: 0, icon: 'guard' },
+  charge: { label: 'Lao thẳng húc', rough: 'Đòn đột kích', mult: 1.32, icon: 'charge' },
 };
 
 export interface AttackPreview {
@@ -686,10 +686,11 @@ export function rollWildEncounter(
   const spawnBoss = depthTier.bossChancePct > 0 && bosses.length > 0 && bossRoll <= depthTier.bossChancePct;
   rolls.push({
     label: 'Cấp độ bầy quái',
-    formula: `1d100 (${packSize} mục tiêu${spawnBoss ? ', Có Boss!' : ''})`,
+    formula: '1d100',
     rolled: spawnBoss ? bossRoll : packRoll,
     target: spawnBoss ? depthTier.bossChancePct : undefined,
     success: spawnBoss || undefined,
+    detail: `${packSize} mục tiêu${spawnBoss ? ' · Boss' : ''}`,
   });
 
   const enemies: NumericEnemy[] = [];
@@ -820,7 +821,7 @@ export function resolvePlayerCommand(params: {
       rolled: baseResult.playerDelta.shieldHp,
       detail: 'Tạo lá chắn tạm',
     });
-    baseResult.logSummary = `Bạn dựng thế phòng thủ (+${baseResult.playerDelta.shieldHp} khiên tạm, +18 Thể lực).`;
+    baseResult.logSummary = `Dựng thế phòng thủ (+${baseResult.playerDelta.shieldHp} khiên tạm, +18 thể lực)`;
     baseResult.tone = 'good';
     return baseResult;
   }
@@ -837,32 +838,32 @@ export function resolvePlayerCommand(params: {
     rolls.push({ label: 'Xúc xắc rút lui', formula: `1d100 ≤ ${chance}%`, rolled, target: chance, success: ok });
     baseResult.playerDelta.stamina = -10;
     baseResult.escaped = ok;
-    baseResult.logSummary = ok ? 'Bạn thoát khỏi vòng vây an toàn!' : 'Rút lui thất bại! Kẻ địch áp sát đánh trả.';
+    baseResult.logSummary = ok ? 'Thoát khỏi vòng vây an toàn' : 'Rút lui thất bại, kẻ địch áp sát đánh trả';
     baseResult.tone = ok ? 'good' : 'warn';
     return baseResult;
   }
 
   if (params.command === 'appraise') {
     if (!target) {
-      baseResult.logSummary = 'Không có mục tiêu để thẩm định.';
+      baseResult.logSummary = 'Không có mục tiêu để thẩm định';
       return baseResult;
     }
     target.appraised = true;
     rolls.push({
       label: 'Thẩm định',
-      formula: '100% Thành công',
+      formula: '100% thành công',
       rolled: 100,
       success: true,
-      detail: `${target.name} • Lv.${target.level} [${target.rank}]`,
+      detail: `${target.name} · Lv.${target.level} [${target.rank}]`,
     });
-    baseResult.logSummary = `Đã giải mã ${target.name} (HP ${target.hp}/${target.maxHp} • ATK ${target.atk} • DEF ${target.def}).`;
+    baseResult.logSummary = `Đã giải mã ${target.name} (HP ${target.hp}/${target.maxHp} · ATK ${target.atk} · DEF ${target.def})`;
     baseResult.tone = 'good';
     return baseResult;
   }
 
   if (params.command === 'capture') {
     if (!target || target.isPvp || target.isTraining || target.captureBaseRate <= 0) {
-      baseResult.logSummary = 'Mục tiêu này không thể thu phục làm Linh Thú.';
+      baseResult.logSummary = 'Mục tiêu này không thể thu phục làm linh thú';
       baseResult.tone = 'warn';
       return baseResult;
     }
@@ -870,17 +871,17 @@ export function resolvePlayerCommand(params: {
     const chance = clamp(Math.round((target.captureBaseRate + missingPct * 0.45 + (params.derived.captureBonus ?? 0)) * 100), 8, 92);
     const rolled = rollD100(rng);
     const ok = rolled <= chance;
-    rolls.push({ label: 'Thu phục Linh Thú', formula: `1d100 ≤ ${chance}%`, rolled, target: chance, success: ok });
+    rolls.push({ label: 'Thu phục linh thú', formula: `1d100 ≤ ${chance}%`, rolled, target: chance, success: ok });
     baseResult.playerDelta.stamina = -12;
     if (ok) {
       const species = MONSTERS.find((m) => m.id === target.speciesId) ?? MONSTERS[0];
       const pet = createCapturedPet(species, 0, target.rank);
       target.hp = 0;
       baseResult.capturedPet = pet;
-      baseResult.logSummary = `Thu phục thành công ${pet.name} (Hạng ${pet.rank ?? 'D'})!`;
+      baseResult.logSummary = `Thu phục thành công ${pet.name} (Hạng ${pet.rank ?? 'D'})`;
       baseResult.tone = 'crit';
     } else {
-      baseResult.logSummary = `Ngự Thú Hoàn bật ra! Thu phục ${target.appraised ? target.name : target.obscuredName} thất bại.`;
+      baseResult.logSummary = `Thu phục ${target.appraised ? target.name : target.obscuredName} thất bại`;
       baseResult.tone = 'warn';
     }
     return baseResult;
@@ -906,13 +907,13 @@ export function resolvePlayerCommand(params: {
       if (enemy.hp <= 0) baseResult.defeatedEnemies.push(enemy);
     }
     rolls.push({
-      label: sysDef?.activeSkillName ?? 'Tuyệt Kỹ Hệ Thống',
-      formula: `Toàn mục tiêu • Hồi ${healAmt} HP`,
+      label: sysDef?.activeSkillName ?? 'Tuyệt kỹ hệ thống',
+      formula: `Toàn mục tiêu · Hồi ${healAmt} HP`,
       rolled: totalDmg,
       success: true,
       detail: `CD ${cdTurns} lượt`,
     });
-    baseResult.logSummary = `Kích hoạt [${sysDef?.activeSkillName ?? 'Tuyệt Kỹ Hệ Thống'}] gây ${totalDmg} sát thương lên ${living.length} mục tiêu và hồi ${healAmt} HP!`;
+    baseResult.logSummary = `Kích hoạt ${sysDef?.activeSkillName ?? 'Tuyệt kỹ hệ thống'} gây ${totalDmg} sát thương lên ${living.length} mục tiêu, hồi ${healAmt} HP`;
     baseResult.tone = 'crit';
     return baseResult;
   }
@@ -1016,10 +1017,10 @@ export function resolvePlayerCommand(params: {
 
   baseResult.didCrit = anyCrit;
   if (!anyHit) {
-    baseResult.logSummary = `[${label}] trượt mục tiêu!`;
+    baseResult.logSummary = `${label} trượt mục tiêu`;
     baseResult.tone = 'warn';
   } else {
-    baseResult.logSummary = `[${label}] gây tổng cộng ${totalDmg} sát thương${anyCrit ? ' (BẠO KÍCH!)' : ''}${baseResult.defeatedEnemies.length > 0 ? ` — hạ ${baseResult.defeatedEnemies.length} mục tiêu!` : ''}`;
+    baseResult.logSummary = `${label} gây ${totalDmg} sát thương${anyCrit ? ' (Bạo kích)' : ''}${baseResult.defeatedEnemies.length > 0 ? `, hạ ${baseResult.defeatedEnemies.length} mục tiêu` : ''}`;
     baseResult.tone = anyCrit ? 'crit' : 'good';
   }
 
@@ -1060,7 +1061,7 @@ export function resolveEnemyAndPetTurn(params: {
     if (hitOk) {
       target.hp = Math.max(0, target.hp - dmg);
       if (target.hp <= 0) defeatedByPet.push(target);
-      summaryLines.push(`🐾 ${pet.name} đánh ${target.appraised ? target.name : target.obscuredName}: ${dmg} DMG.`);
+      summaryLines.push(`${pet.name} đánh ${target.appraised ? target.name : target.obscuredName}: ${dmg} DMG`);
     }
     rolls.push({
       label: `Thú: ${pet.name}`,
@@ -1087,7 +1088,7 @@ export function resolveEnemyAndPetTurn(params: {
     for (const st of enemy.statuses) {
       if (st.kind === 'stun') {
         stunned = true;
-        summaryLines.push(`⚡ ${enemy.appraised ? enemy.name : enemy.obscuredName} bị choáng, mất lượt!`);
+        summaryLines.push(`${enemy.appraised ? enemy.name : enemy.obscuredName} bị choáng, mất lượt`);
       } else if (st.kind === 'burn' || st.kind === 'poison' || st.kind === 'bleed') {
         enemy.hp = Math.max(0, enemy.hp - st.potency);
         rolls.push({
@@ -1113,7 +1114,7 @@ export function resolveEnemyAndPetTurn(params: {
     }
 
     if (enemy.intent === 'guard') {
-      summaryLines.push(`🛡️ ${enemy.appraised ? enemy.name : enemy.obscuredName} thu mình phòng thủ.`);
+      summaryLines.push(`${enemy.appraised ? enemy.name : enemy.obscuredName} thu mình phòng thủ`);
       enemy.intent = rollEnemyIntent({ isBoss: enemy.isBoss, behavior: 'chaser' }, rng);
       enemy.intentMult = ENEMY_INTENT_META[enemy.intent].mult;
       continue;
@@ -1132,7 +1133,7 @@ export function resolveEnemyAndPetTurn(params: {
         target: dodgeChancePct,
         success: true,
       });
-      summaryLines.push(`💨 Bạn né gọn đòn [${ENEMY_INTENT_META[enemy.intent].label}] của ${displayName}!`);
+      summaryLines.push(`Né đòn ${ENEMY_INTENT_META[enemy.intent].label} của ${displayName}`);
     } else {
       const nightMult = params.isNight && !enemy.isTraining ? 1.12 : 1.0;
       const raw = enemy.atk * Math.max(0.8, enemy.intentMult) * nightMult;
@@ -1148,7 +1149,7 @@ export function resolveEnemyAndPetTurn(params: {
         rolled: netLoss,
         success: false,
       });
-      summaryLines.push(`🩸 ${displayName} gây ${netLoss} HP${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}.`);
+      summaryLines.push(`${displayName} gây ${netLoss} HP${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}`);
 
       // Hardcore Project Zomboid wound chance rolls (disabled on training dummy)
       if (!enemy.isTraining && netLoss > 0) {
@@ -1251,7 +1252,13 @@ export function rollEnemyLootDrops(
         rarityColor: item.color,
       });
     }
-    rolls.push({ label: `Tỷ lệ rơi (${drop.templateId})`, formula: `1d100 ≤ ${chancePct}%`, rolled: r, target: chancePct, success: ok });
+    rolls.push({
+      label: `Rơi ${STATIC_ITEMS[drop.templateId]?.name ?? drop.templateId}`,
+      formula: `1d100 ≤ ${chancePct}%`,
+      rolled: r,
+      target: chancePct,
+      success: ok,
+    });
   }
 
   // Random equipment roll for non-training enemies

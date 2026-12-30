@@ -171,14 +171,24 @@ export const CharacterSelect: React.FC<Props> = ({ onCreateNew }) => {
         )}
 
         {!loading && list.length === 0 ? (
-          <div className="lg-card grimoire-frame rounded-[16px] p-12 text-center space-y-2">
+          <div className="lg-card grimoire-frame rounded-[16px] p-12 text-center space-y-4">
             <div className="font-fantasy text-2xl font-semibold text-[#efe9de]">
               Tài khoản chưa có nhân vật
             </div>
-            <p className="text-sm text-[#b8b0a3]">
-              Nhấn Tạo nhân vật mới để xác định xuất thân, tung{' '}
+            <p className="text-sm text-[#b8b0a3] max-w-md mx-auto">
+              Bắt đầu tạo nhân vật để xác định xuất thân, tung{' '}
               <span className="font-mono-num tabular-nums text-[#efe9de]">80</span> đồng xu thuộc tính và thức tỉnh Hệ Thống
             </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onCreateNew}
+                className="lg-btn-primary inline-flex h-10 items-center gap-2 rounded-[8px] px-5 text-sm font-medium cursor-pointer"
+              >
+                <Plus className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+                <span>Tạo nhân vật mới</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

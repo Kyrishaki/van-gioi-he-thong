@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -192,7 +192,11 @@ const CatalogFilterBar: React.FC<CatalogFilterBarProps> = ({
 );
 
 export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  useEffect(() => {
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [step]);
   const [name, setName] = useState('');
   const [nameStatus, setNameStatus] = useState<{ checking: boolean; available: boolean; reason?: string }>({
     checking: false,
@@ -452,7 +456,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
   const curGender = GENDER_DEFS[gender];
 
   return (
-    <div className="lg-backdrop h-dvh w-full overflow-y-auto px-4 py-6 pb-16">
+    <div ref={scrollContainerRef} className="lg-backdrop h-dvh w-full overflow-y-auto px-4 py-6 pb-16">
       <div className="mx-auto max-w-6xl space-y-5">
         {isAdmin && (
           <div className="sys-panel sys-panel-gold flex flex-wrap items-center justify-between gap-2 rounded-[12px] px-4 py-2.5 text-xs">
@@ -489,7 +493,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
               </button>
               <div>
                 <div className="text-xs font-medium text-[#d4a853]">Sổ Khởi Tạo Ký Chủ</div>
-                <h1 className="font-fantasy font-serif text-xl sm:text-2xl font-semibold text-[#efe9de] tracking-tight">
+                <h1 className="font-fantasy text-xl sm:text-2xl font-semibold text-[#efe9de] tracking-tight">
                   Biên Niên Ký Khai Sinh
                 </h1>
               </div>
@@ -560,7 +564,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
               <div className="sys-panel sys-unfold rounded-[16px] p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-fantasy font-serif text-xl font-semibold text-[#efe9de]">
+                    <h2 className="font-fantasy text-xl font-semibold text-[#efe9de]">
                       Chương I · Lập Đạo Hiệu & Lai Lịch
                     </h2>
                     <p className="mt-0.5 text-xs text-[#9c958a]">
@@ -1082,7 +1086,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
               <div className="sys-panel sys-unfold rounded-[16px] p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-fantasy font-serif text-xl font-semibold text-[#efe9de]">
+                    <h2 className="font-fantasy text-xl font-semibold text-[#efe9de]">
                       Chương II · Tung 80 Đồng Xu Căn Cốt
                     </h2>
                     <p className="mt-0.5 text-xs text-[#9c958a]">
@@ -1240,7 +1244,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
               <div className="sys-panel sys-unfold rounded-[16px] p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-fantasy font-serif text-xl font-semibold text-[#efe9de]">
+                    <h2 className="font-fantasy text-xl font-semibold text-[#efe9de]">
                       Chương III · Rút 3 Thiên Phú ({TALENTS.length})
                     </h2>
                     {showFull && (
@@ -1417,7 +1421,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
               <div className="sys-panel sys-unfold rounded-[16px] p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-fantasy font-serif text-xl font-semibold text-[#efe9de]">
+                    <h2 className="font-fantasy text-xl font-semibold text-[#efe9de]">
                       Chương IV · Thức Tỉnh Hệ Thống ({SYSTEMS.length})
                     </h2>
                     {showFull && (
@@ -1494,7 +1498,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   </div>
 
                   <div>
-                    <h3 className="font-fantasy font-serif text-2xl font-semibold" style={{ color: system.color }}>
+                    <h3 className="font-fantasy text-2xl font-semibold" style={{ color: system.color }}>
                       {system.name}
                     </h3>
                     <p className="mt-1 text-xs text-[#c4bdb2]">{system.tagline}</p>
@@ -1690,7 +1694,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 </span>
                 <div className="min-w-0">
                   <div className="text-[11px] text-[#9c958a]">Hồ sơ ký chủ</div>
-                  <div className="font-fantasy font-serif text-base font-semibold text-[#efe9de] truncate">
+                  <div className="font-fantasy text-base font-semibold text-[#efe9de] truncate">
                     {name.trim() || 'Chưa lập đạo hiệu'}
                   </div>
                 </div>

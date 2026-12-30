@@ -7,7 +7,6 @@ import { AuthScreen } from './components/AuthScreen';
 import { CharacterSelect } from './components/CharacterSelect';
 import { CreationScreen } from './components/CreationScreen';
 import { NumericDashboard } from './components/NumericDashboard';
-import { WorldChat } from './components/WorldChat';
 import { PermadeathOverlay } from './components/PermadeathOverlay';
 import { OfflineSleepModal } from './components/OfflineSleepModal';
 import { DaySummaryModal } from './components/DaySummaryModal';
@@ -291,10 +290,8 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="relative min-h-screen w-full bg-[#12100e]">
+    <div className="relative min-h-screen w-full bg-[#0f0f11]">
       <NumericDashboard />
-
-      <WorldChat compactMobile={false} />
 
       <Suspense fallback={null}>
         {activeModal === 'system' && <SystemPanel />}

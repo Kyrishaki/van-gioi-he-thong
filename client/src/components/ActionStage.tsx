@@ -114,46 +114,48 @@ const EnemySilhouette: React.FC<{ enemy: NumericEnemy; x: number; y: number; sel
   const scale = enemy.isBoss ? 1.24 : enemy.isElite ? 1.04 : 0.88;
   const hpPct = Math.max(0, Math.min(1, enemy.hp / Math.max(1, enemy.maxHp)));
   return (
-    <g transform={`translate(${x}, ${y})`} className={hitAnim ? 'act-hit-shake' : ''}>
-      {/* Ground selection ring */}
-      <ellipse
-        cx="0"
-        cy="18"
-        rx={28 * scale}
-        ry={7 * scale}
-        fill="rgba(0,0,0,0.45)"
-        stroke={selected ? '#d4a853' : 'rgba(244,242,238,0.14)'}
-        strokeWidth={selected ? 1.8 : 1}
-      />
-      <g transform={`scale(${scale})`}>
-        {enemy.isBoss ? (
-          <>
-            {/* Horned boss silhouette */}
-            <path d="M-22 -28 L-30 -44 L-12 -34 M22 -28 L30 -44 L12 -34" stroke={enemy.color} strokeWidth="4" strokeLinecap="round" fill="none" />
-            <path d="M-24 12 L-28 -14 L-14 -32 L14 -32 L28 -14 L24 12 L12 18 L-12 18 Z" fill={enemy.color} fillOpacity="0.26" stroke={enemy.color} strokeWidth="2" />
-            <circle cx="-8" cy="-14" r="3" fill="#f4f2ee" />
-            <circle cx="8" cy="-14" r="3" fill="#f4f2ee" />
-            <path d="M-10 -2 L10 -2" stroke="#f4f2ee" strokeWidth="1.6" strokeLinecap="round" />
-          </>
-        ) : enemy.isElite ? (
-          <>
-            {/* Spiked elite silhouette */}
-            <path d="M0 -38 L9 -24 L24 -20 L20 12 L-20 12 L-24 -20 L-9 -24 Z" fill={enemy.color} fillOpacity="0.26" stroke={enemy.color} strokeWidth="2" />
-            <circle cx="-7" cy="-10" r="2.6" fill="#f4f2ee" />
-            <circle cx="7" cy="-10" r="2.6" fill="#f4f2ee" />
-          </>
-        ) : (
-          <>
-            {/* Standard creature silhouette */}
-            <path d="M-18 12 Q-22 -18 0 -24 Q22 -18 18 12 Z" fill={enemy.color} fillOpacity="0.28" stroke={enemy.color} strokeWidth="1.8" />
-            <circle cx="-6" cy="-5" r="2.2" fill="#f4f2ee" />
-            <circle cx="6" cy="-5" r="2.2" fill="#f4f2ee" />
-          </>
-        )}
+    <g transform={`translate(${x}, ${y})`}>
+      <g className={hitAnim ? 'act-hit-shake' : ''}>
+        {/* Ground selection ring */}
+        <ellipse
+          cx="0"
+          cy="18"
+          rx={28 * scale}
+          ry={7 * scale}
+          fill="rgba(0,0,0,0.45)"
+          stroke={selected ? '#d4a853' : 'rgba(244,242,238,0.14)'}
+          strokeWidth={selected ? 1.8 : 1}
+        />
+        <g transform={`scale(${scale})`}>
+          {enemy.isBoss ? (
+            <>
+              {/* Horned boss silhouette */}
+              <path d="M-22 -28 L-30 -44 L-12 -34 M22 -28 L30 -44 L12 -34" stroke={enemy.color} strokeWidth="4" strokeLinecap="round" fill="none" />
+              <path d="M-24 12 L-28 -14 L-14 -32 L14 -32 L28 -14 L24 12 L12 18 L-12 18 Z" fill={enemy.color} fillOpacity="0.26" stroke={enemy.color} strokeWidth="2" />
+              <circle cx="-8" cy="-14" r="3" fill="#f4f2ee" />
+              <circle cx="8" cy="-14" r="3" fill="#f4f2ee" />
+              <path d="M-10 -2 L10 -2" stroke="#f4f2ee" strokeWidth="1.6" strokeLinecap="round" />
+            </>
+          ) : enemy.isElite ? (
+            <>
+              {/* Spiked elite silhouette */}
+              <path d="M0 -38 L9 -24 L24 -20 L20 12 L-20 12 L-24 -20 L-9 -24 Z" fill={enemy.color} fillOpacity="0.26" stroke={enemy.color} strokeWidth="2" />
+              <circle cx="-7" cy="-10" r="2.6" fill="#f4f2ee" />
+              <circle cx="7" cy="-10" r="2.6" fill="#f4f2ee" />
+            </>
+          ) : (
+            <>
+              {/* Standard creature silhouette */}
+              <path d="M-18 12 Q-22 -18 0 -24 Q22 -18 18 12 Z" fill={enemy.color} fillOpacity="0.28" stroke={enemy.color} strokeWidth="1.8" />
+              <circle cx="-6" cy="-5" r="2.2" fill="#f4f2ee" />
+              <circle cx="6" cy="-5" r="2.2" fill="#f4f2ee" />
+            </>
+          )}
+        </g>
+        {/* Tiny crisp HP bar under feet */}
+        <rect x={-26} y={26} width={52} height={4} rx={2} fill="#0f0f11" stroke="rgba(244,242,238,0.12)" strokeWidth="0.6" />
+        <rect x={-26} y={26} width={52 * hpPct} height={4} rx={2} fill="#dc4c4c" />
       </g>
-      {/* Tiny crisp HP bar under feet */}
-      <rect x={-26} y={26} width={52} height={4} rx={2} fill="#0f0f11" stroke="rgba(244,242,238,0.12)" strokeWidth="0.6" />
-      <rect x={-26} y={26} width={52 * hpPct} height={4} rx={2} fill="#dc4c4c" />
     </g>
   );
 };
@@ -207,8 +209,9 @@ export const ActionStage: React.FC<Props> = ({
         <rect y="114" width="640" height="30" fill={pal.ground} />
         <line x1="0" y1="114" x2="640" y2="114" stroke="rgba(244,242,238,0.06)" strokeWidth="1" />
 
-        {/* Player Figure */}
-        <g key={`p_${fxKey}`} transform="translate(152, 92)" className={playerLunge ? 'act-lunge-right' : enemyLunge && actionFx?.subLabel !== 'NÉ' ? 'act-hit-shake' : ''}>
+        {/* Player Figure (outer group holds position; inner animates locally) */}
+        <g transform="translate(152, 92)">
+          <g key={`p_${fxKey}`} className={playerLunge ? 'act-lunge-right' : enemyLunge && actionFx?.subLabel !== 'NÉ' ? 'act-hit-shake' : ''}>
           <ellipse cx="0" cy="18" rx="22" ry="6" fill="rgba(0,0,0,0.48)" stroke="rgba(212,168,83,0.35)" strokeWidth="1" />
           {/* Cloak & body */}
           <path d="M-14 14 L-10 -12 L0 -18 L10 -12 L14 14 Z" fill={avatar.cloakColor || '#3b82f6'} fillOpacity="0.88" stroke={avatar.trimColor || '#d4a853'} strokeWidth="1.2" />
@@ -256,6 +259,7 @@ export const ActionStage: React.FC<Props> = ({
               className="act-shockwave"
             />
           )}
+          </g>
         </g>
 
         {/* Idle Explore Scene */}

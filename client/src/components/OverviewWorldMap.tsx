@@ -23,7 +23,7 @@ const MAP_NODES: Partial<Record<ZoneId, NodeLayout>> = {
   urban_ruins: { x: 295, y: 342, short: 'Đô Thị' },
   desert_waste: { x: 430, y: 378, short: 'Hoang Mạc' },
   deep_ocean: { x: 585, y: 142, short: 'Long Cung' },
-  thunder_plains: { x: 590, y: 250, short: 'Lôi Đình' },
+  thunder_plains: { x: 590, y: 222, short: 'Lôi Đình' },
   poison_swamp: { x: 595, y: 382, short: 'Vạn Độc' },
   ghost_nether: { x: 735, y: 396, short: 'U Minh' },
   demon_realm: { x: 775, y: 300, short: 'Huyết Ma' },
@@ -37,7 +37,7 @@ const REALM_REGIONS: Array<{ id: RealmId; label: string; x: number; y: number; w
   { id: 'tu_tien_gioi', label: 'Tu Tiên Giới', x: 242, y: 40, w: 266, h: 262, fill: 'rgba(212,168,83,0.06)' },
   { id: 'mat_the_gioi', label: 'Mạt Thế', x: 238, y: 308, w: 252, h: 112, fill: 'rgba(181,176,166,0.06)' },
   { id: 'hai_vuc', label: 'Hải Vực', x: 526, y: 100, w: 120, h: 92, fill: 'rgba(91,155,213,0.07)' },
-  { id: 'ma_gioi', label: 'Ma Giới', x: 536, y: 266, w: 304, h: 162, fill: 'rgba(220,76,76,0.06)' },
+  { id: 'ma_gioi', label: 'Ma Giới', x: 536, y: 280, w: 304, h: 152, fill: 'rgba(220,76,76,0.06)' },
   { id: 'thien_gioi', label: 'Thiên Giới', x: 670, y: 44, w: 222, h: 142, fill: 'rgba(212,168,83,0.07)' },
   { id: 'hon_don_gioi', label: 'Hỗn Độn', x: 758, y: 194, w: 132, h: 74, fill: 'rgba(167,139,250,0.08)' },
 ];

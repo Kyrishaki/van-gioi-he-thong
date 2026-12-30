@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Compass, Dices, Home, Map as MapIcon, Orbit, Swords } from 'lucide-react';
 import { DUNGEONS } from '../../../shared/dungeons';
 import { getDungeonEntryFee, getTeleportFee, scaleStrictGoldReward } from '../../../shared/economyConfig';
 import { MONSTERS } from '../../../shared/monsters';
@@ -10,16 +11,17 @@ import { OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
 import type { RealmId } from '../../../shared/types';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
+import { OverviewWorldMap } from './OverviewWorldMap';
 import { RankBadge } from './RankBadge';
 
-type RiftTab = 'tactical' | 'world' | 'dungeon' | 'rift';
+type RiftTab = 'overview' | 'tactical' | 'world' | 'dungeon' | 'rift';
 type RealmFilter = 'all' | RealmId;
 
 export const RiftModal: React.FC = () => {
   const char = useGameStore((s) => s.character);
   const store = useGameStore();
   const showFull = useShowFullDetails();
-  const [tab, setTab] = useState<RiftTab>('tactical');
+  const [tab, setTab] = useState<RiftTab>('overview');
   const [realmFilter, setRealmFilter] = useState<RealmFilter>('all');
 
   const currentZone = char?.currentZone ?? 'open_world';
@@ -53,59 +55,51 @@ export const RiftModal: React.FC = () => {
     >
 
       {/* Top Tabs */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(239,233,222,0.1)] pb-3">
-        <div className="lg-segmented inline-flex flex-wrap gap-1 rounded-[10px] p-1">
-          <button
-            onClick={() => setTab('tactical')}
-            className={`rounded-[8px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition ${
-              tab === 'tactical' ? 'bg-[#262421] text-[#d4a853] border border-[#d4a853]/45' : 'text-[#c4bdb2] hover:text-[#efe9de]'
-            }`}
-          >
-            🗺️ Bản Đồ Vùng Hiện Tại
-          </button>
-          <button
-            onClick={() => setTab('world')}
-            className={`rounded-[8px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition ${
-              tab === 'world' ? 'bg-[#262421] text-[#4cc38a] border border-[#4cc38a]/45' : 'text-[#c4bdb2] hover:text-[#efe9de]'
-            }`}
-          >
-            🌍 7 Giới Vực ({OPEN_WORLD_ZONE_IDS.length} Map)
-          </button>
-          <button
-            onClick={() => setTab('dungeon')}
-            className={`rounded-[8px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition ${
-              tab === 'dungeon' ? 'bg-[#262421] text-[#d4a853] border border-[#d4a853]/45' : 'text-[#c4bdb2] hover:text-[#efe9de]'
-            }`}
-          >
-            ⚔️ 7 Dungeon (F → SSS)
-          </button>
-          <button
-            onClick={() => setTab('rift')}
-            className={`rounded-[8px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition ${
-              tab === 'rift' ? 'bg-[#262421] text-[#c084fc] border border-[#c084fc]/45' : 'text-[#c4bdb2] hover:text-[#efe9de]'
-            }`}
-          >
-            🌀 Bí Cảnh Vô Tận
-          </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.08)] pb-3">
+        <div className="flex flex-wrap gap-1 rounded-[8px] bg-[#0f0f11] p-1">
+          {[
+            { id: 'overview' as RiftTab, label: 'Bản đồ tổng thể', icon: <MapIcon className="h-3.5 w-3.5 stroke-[1.5]" /> },
+            { id: 'tactical' as RiftTab, label: 'Vùng hiện tại', icon: <Compass className="h-3.5 w-3.5 stroke-[1.5]" /> },
+            { id: 'world' as RiftTab, label: `Danh sách (${OPEN_WORLD_ZONE_IDS.length})`, icon: <Compass className="h-3.5 w-3.5 stroke-[1.5]" /> },
+            { id: 'dungeon' as RiftTab, label: 'Dungeon', icon: <Swords className="h-3.5 w-3.5 stroke-[1.5]" /> },
+            { id: 'rift' as RiftTab, label: 'Bí cảnh', icon: <Orbit className="h-3.5 w-3.5 stroke-[1.5]" /> },
+          ].map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                tab === t.id ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#b5b0a6] hover:text-[#f4f2ee]'
+              }`}
+            >
+              {t.icon}
+              <span>{t.label}</span>
+            </button>
+          ))}
         </div>
 
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => store.rerollOpenWorldSpawn()}
-            className="lg-btn-ghost rounded-[8px] px-3 py-1.5 text-xs font-semibold text-[#4cc38a] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-3 py-1.5 text-xs font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
           >
-            🎲 Đổi bản đồ · {store.worldSeed}
+            <Dices className="h-3.5 w-3.5 stroke-[1.5]" />
+            <span>Seed {store.worldSeed}</span>
           </button>
           <button
             onClick={() => store.recallToHub()}
-            className={`lg-btn-ghost rounded-[8px] px-3 py-1.5 text-xs font-semibold cursor-pointer ${
-              char.currentZone === 'hub' ? '!border-[#d4a853]/60 text-[#d4a853]' : 'text-[#efe9de]'
+            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+              char.currentZone === 'hub'
+                ? 'border-[#d4a853]/50 bg-[#201d17] text-[#d4a853]'
+                : 'border-[rgba(244,242,238,0.12)] bg-[#1e1e22] text-[#f4f2ee]'
             }`}
           >
-            🏛️ Về Vạn Giới Thành (30 LT)
+            <Home className="h-3.5 w-3.5 stroke-[1.5]" />
+            <span>Về thành (30 LT)</span>
           </button>
         </div>
       </div>
+
+      {tab === 'overview' && <OverviewWorldMap />}
 
       {/* TAB 1: OPEN WORLD MAPS BY 7 REALMS */}
       {tab === 'world' && (

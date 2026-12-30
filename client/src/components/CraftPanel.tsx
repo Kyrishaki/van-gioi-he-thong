@@ -129,8 +129,8 @@ export const CraftPanel: React.FC = () => {
         {(!caps.forging.unlocked || !caps.alchemy.unlocked) && (
           <span className="text-xs text-[#8a847a]">
             {!caps.forging.unlocked
-              ? 'Chưa mở Rèn vũ khí (mua Búa Rèn tại Thương hội [M])'
-              : 'Chưa mở Luyện đan (mua Đan Đỉnh tại Thương hội [M])'}
+              ? 'Mua Búa Rèn tại Chợ để tăng tốc rèn'
+              : 'Mua Đan Đỉnh tại Chợ để tăng phẩm chất đan'}
           </span>
         )}
       </div>

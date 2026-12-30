@@ -341,3 +341,58 @@
     padding-block: 16px;
   }
 }
+
+/* Lightweight SVG Action Stage Motion (GPU transform/opacity only) */
+@keyframes actLungeRight {
+  0% { transform: translate(152px, 92px); }
+  30% { transform: translate(190px, 92px); }
+  100% { transform: translate(152px, 92px); }
+}
+@keyframes actHitShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(6px, -2px); }
+  45% { transform: translate(-5px, 1px); }
+  70% { transform: translate(3px, 0); }
+}
+@keyframes actSlashDraw {
+  0% { opacity: 0; stroke-dasharray: 120; stroke-dashoffset: 120; }
+  25% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+@keyframes actProjectileFly {
+  0% { opacity: 1; transform: translateX(0) scale(0.9); }
+  85% { opacity: 1; transform: translateX(285px) scale(1.1); }
+  100% { opacity: 0; transform: translateX(298px) scale(1.4); }
+}
+@keyframes actShockwave {
+  0% { opacity: 0.9; transform-box: fill-box; transform-origin: center; transform: scale(0.5); }
+  100% { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(2.2); }
+}
+@keyframes actFloatPop {
+  0% { opacity: 0; transform: translateY(6px); }
+  20% { opacity: 1; transform: translateY(-2px); }
+  100% { opacity: 0; transform: translateY(-24px); }
+}
+@keyframes actShieldPulse {
+  0% { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(0.85); }
+  35% { opacity: 1; transform-box: fill-box; transform-origin: center; transform: scale(1.06); }
+  100% { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(1.12); }
+}
+@keyframes actIdleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.act-lunge-right { animation: actLungeRight 0.34s var(--ease-out); }
+.act-hit-shake { animation: actHitShake 0.3s ease-out; }
+.act-slash-draw { animation: actSlashDraw 0.38s ease-out forwards; }
+.act-projectile-fly { animation: actProjectileFly 0.42s ease-in forwards; }
+.act-shockwave { animation: actShockwave 0.48s ease-out forwards; }
+.act-float-pop { animation: actFloatPop 0.9s ease-out forwards; }
+.act-shield-pulse { animation: actShieldPulse 0.52s ease-out forwards; }
+.act-idle-float { animation: actIdleFloat 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .act-lunge-right, .act-hit-shake, .act-slash-draw, .act-projectile-fly,
+  .act-shockwave, .act-float-pop, .act-shield-pulse, .act-idle-float {
+    animation: none;
+  }
+}

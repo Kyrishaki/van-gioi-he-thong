@@ -58,6 +58,7 @@ import { wsClient } from '../api/wsClient';
 import { sfx } from '../audio/sfx';
 import { type ModalId, useGameStore } from '../store/useGameStore';
 import { RankBadge } from './RankBadge';
+import { ActionStage, type ActionVisualEvent } from './ActionStage';
 
 type RightTab = 'log' | 'chat';
 type MobileTab = 'play' | 'menu' | 'log';
@@ -181,6 +182,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     gold: number;
     items: string[];
   } | null>(null);
+  const [actionFx, setActionFx] = useState<ActionVisualEvent | null>(null);
+  const fxIdRef = useRef(1);
+  const triggerFx = useCallback((fx: Omit<ActionVisualEvent, 'id'>) => {
+    setActionFx({ ...fx, id: fxIdRef.current++ });
+  }, []);
   const lastDungeonWaveRef = useRef<string>('');
   const lastPvpRoomRef = useRef<string>('');
 
@@ -316,6 +322,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     if (!char || !derived) return;
     store.updateCharacter((prev) => ({ ...prev, hp: derived.maxHp, mp: derived.maxMp }));
     sfx.playSystemDing?.();
+    triggerFx({ kind: 'rest', label: '+HP · +MP' });
     appendLog({ category: 'survival', title: 'Hồi đầy HP / MP', summary: '', rolls: [], tone: 'good' });
   };
 
@@ -333,6 +340,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           hp: Math.max(1, Math.min(derived.maxHp, prev.hp + ev.hpDelta!)),
         }));
       }
+      triggerFx({ kind: 'explore', label: ev.title, success: !(ev.hpDelta && ev.hpDelta < 0) });
       setLastTelemetry({ title: ev.title, summary: ev.desc, rolls: res.rolls, tone: ev.hpDelta && ev.hpDelta < 0 ? 'danger' : 'good' });
       appendLog({ category: 'explore', title: ev.title, summary: ev.desc, rolls: res.rolls, tone: ev.hpDelta && ev.hpDelta < 0 ? 'danger' : 'good' });
       return;
@@ -345,6 +353,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       setShieldHp(0);
       setSkillTurnCds([0, 0, 0, 0]);
       setSystemTurnCd(0);
+      triggerFx({ kind: 'explore', label: `Gặp ${res.enemies.length} quái` });
       setLastTelemetry({ title: DEPTH_SHORT_LABEL[selectedDepth.id], summary: `${res.enemies.length} quái`, rolls: res.rolls, tone: 'warn' });
       sfx.playSystemDing?.();
       appendLog({ category: 'combat', title: `Gặp ${res.enemies.length} quái`, summary: '', rolls: res.rolls, tone: 'warn' });
@@ -380,6 +389,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const res = await api.hitWorldBoss(char.id, dmg);
       store.setWorldBoss(res.boss);
       const rolls = [{ label: 'Bạo kích', formula: `1d100 ≤ ${critPct}%`, rolled: r, target: critPct, success: isCrit }];
+      triggerFx({ kind: 'attack', isCrit, label: isCrit ? `BẠO -${dmg}` : `-${dmg}` });
       setLastTelemetry({ title: 'World Boss', summary: `${dmg.toLocaleString()} DMG`, rolls, tone: isCrit ? 'crit' : 'good' });
       appendLog({ category: 'combat', title: `World Boss · ${dmg.toLocaleString()} DMG`, summary: '', rolls, tone: isCrit ? 'crit' : 'good' });
     } catch {
@@ -520,7 +530,35 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         tone: res.tone,
       });
 
+      const dmgRoll = res.rolls.find((r) => r.label.includes('Sát thương') || r.label.includes('BẠO KÍCH'));
+      const hitLabel =
+        command === 'defend'
+          ? '+DEF · +MP'
+          : command === 'capture'
+            ? res.capturedPet
+              ? 'BẮT ĐƯỢC'
+              : 'TRƯỢT'
+            : command === 'system_skill'
+              ? `-${res.rolls[0]?.rolled ?? 0}`
+              : dmgRoll
+                ? `${res.didCrit ? 'BẠO ' : ''}-${dmgRoll.rolled}`
+                : res.tone === 'good' && res.playerDelta.shieldHp > 0
+                  ? `+${res.playerDelta.shieldHp} KHIÊN`
+                  : 'TRƯỢT';
+
+      const baseFx: Omit<ActionVisualEvent, 'id'> =
+        command === 'skill'
+          ? { kind: 'skill', color: skillDef?.color ?? '#d4a853', isSupport: Boolean(res.playerDelta.shieldHp > 0 && !dmgRoll), isCrit: res.didCrit, label: hitLabel, success: res.tone !== 'warn' }
+          : command === 'system_skill'
+            ? { kind: 'system', color: '#d4a853', isCrit: true, label: hitLabel }
+            : command === 'defend'
+              ? { kind: 'defend', label: hitLabel }
+              : command === 'capture'
+                ? { kind: 'capture', label: hitLabel, success: Boolean(res.capturedPet) }
+                : { kind: 'attack', isCrit: res.didCrit, label: hitLabel, success: Boolean(dmgRoll) };
+
       if (res.escaped) {
+        triggerFx({ kind: 'dodge', label: 'RÚT LUI' });
         setEnemies([]);
         setSelectedEnemyUid(null);
         setDefendBuff(false);
@@ -536,6 +574,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       if (res.defeatedEnemies.length > 0) processDefeatedEnemies(res.defeatedEnemies, aliveAfterPlayer);
 
       if (aliveAfterPlayer.length === 0) {
+        triggerFx(baseFx);
         setEnemies([]);
         setSelectedEnemyUid(null);
         setDefendBuff(false);
@@ -551,6 +590,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         defendBuff: defendBuff || res.playerDelta.defendBuff,
         shieldHp: shieldHp + res.playerDelta.shieldHp,
         isNight: false,
+      });
+
+      triggerFx({
+        ...baseFx,
+        subLabel: eTurn.playerHpLoss > 0 ? `-${eTurn.playerHpLoss} HP` : eTurn.dodges > 0 ? 'NÉ' : undefined,
       });
 
       const defeatedSide = [...eTurn.defeatedByDot, ...eTurn.defeatedByPet];
@@ -598,7 +642,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       setTurnNumber((n) => n + 1);
       setCombatBusy(false);
     },
-    [char, derived, combatBusy, enemies, skillTurnCds, systemTurnCd, selectedEnemyUid, appendLog, turnNumber, defendBuff, shieldHp, processDefeatedEnemies, store]
+    [char, derived, combatBusy, enemies, skillTurnCds, systemTurnCd, selectedEnemyUid, appendLog, turnNumber, defendBuff, shieldHp, processDefeatedEnemies, store, triggerFx]
   );
 
   const navigate = useCallback((id: ModalId) => {
@@ -823,6 +867,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </button>
         </div>
       </section>
+
+      <ActionStage
+        zoneId={char.currentZone}
+        avatar={char.avatar}
+        activePetsCount={activePetsCount}
+        enemies={enemies}
+        selectedEnemyUid={selectedEnemyUid}
+        depthLabel={DEPTH_SHORT_LABEL[selectedDepth.id]}
+        actionFx={actionFx}
+      />
 
       {inBattle ? (
         <section className="rounded-[12px] border border-[rgba(212,168,83,0.28)] bg-[#161619] p-4 space-y-4">

@@ -1835,16 +1835,28 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
             </span>
           </button>
         </div>
-        {rightTab === 'log' && (
-          <button onClick={() => setLogs([])} className="text-[11px] text-[#7c776e] hover:text-[#f4f2ee] cursor-pointer">
-            Xóa
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {rightTab === 'log' && (
+            <button onClick={() => setLogs([])} className="text-[11px] font-medium text-[#b0a89b] hover:text-[#f4f2ee] cursor-pointer">
+              Xóa
+            </button>
+          )}
+          {drawerOpenLg && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpenLg(false)}
+              aria-label="Đóng nhật ký"
+              className="hidden lg:inline-flex xl:hidden rounded-[6px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] p-1 text-[#d6cfc3] hover:text-[#f4f2ee] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5 stroke-[1.7]" />
+            </button>
+          )}
+        </div>
       </div>
 
       {rightTab === 'log' ? (
         <>
-          <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.08)] px-3 py-1.5 font-mono-num text-[11px] text-[#7c776e] shrink-0">
+          <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.08)] px-3 py-1.5 font-mono-num text-[11px] text-[#b0a89b] shrink-0">
             <span>Tung <b className="text-[#f4f2ee] font-medium">{sessionStats.rolls}</b></span>
             <span>Bạo <b className="text-[#d4a853] font-medium">{sessionStats.crits}</b></span>
             <span>Hạ <b className="text-[#3ea875] font-medium">{sessionStats.kills}</b></span>
@@ -2118,16 +2130,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </div>
           {drawerOpenLg && (
             <div className="absolute inset-y-0 right-0 z-20 w-[320px] shadow-2xl">
-              <div className="relative h-full">
-                <button
-                  onClick={() => setDrawerOpenLg(false)}
-                  aria-label="Đóng"
-                  className="absolute right-2.5 top-2.5 z-10 rounded-[6px] p-1 text-[#7c776e] hover:text-[#f4f2ee] cursor-pointer"
-                >
-                  <X className="h-4 w-4 stroke-[1.5]" />
-                </button>
-                {rightPanel}
-              </div>
+              {rightPanel}
             </div>
           )}
         </div>

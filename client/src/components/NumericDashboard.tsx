@@ -2253,7 +2253,11 @@ export const NumericDashboard: React.FC = () => {
             }`}
           >
             <MessageSquare className="h-3.5 w-3.5 stroke-[1.5]" />
-            <span>Chat ({Math.max(1, onlinePlayers.length)})</span>
+            <span>Chat</span>
+            <span className="inline-flex items-center gap-1 font-mono-num text-[10px] text-[#3ea875]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#3ea875]" />
+              {Math.max(1, onlinePlayers.length)}
+            </span>
           </button>
         </div>
 
@@ -2343,15 +2347,15 @@ export const NumericDashboard: React.FC = () => {
                     {entry.rolls.length > 0 && (
                       <div className="space-y-1 pt-1 border-t border-[rgba(244,242,238,0.05)] font-mono-num tabular-nums text-[11px]">
                         {entry.rolls.map((r, i) => (
-                          <div key={i} className="flex items-center justify-between gap-2">
-                            <span className="text-[#7c776e] truncate">{r.label}</span>
+                          <div key={i} className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                            <span className="text-[#7c776e] leading-snug">{r.label}</span>
                             <span
                               className={
                                 r.success === true
-                                  ? 'text-[#3ea875] shrink-0'
+                                  ? 'text-[#3ea875]'
                                   : r.success === false
-                                    ? 'text-[#dc4c4c] shrink-0'
-                                    : 'text-[#d4a853] shrink-0'
+                                    ? 'text-[#dc4c4c]'
+                                    : 'text-[#d4a853]'
                               }
                             >
                               {r.rolled} · {r.formula}
@@ -2368,8 +2372,8 @@ export const NumericDashboard: React.FC = () => {
           </div>
         </>
       ) : (
-        <div className="flex flex-1 flex-col min-h-[320px]">
-          <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs">
+        <div className="flex flex-1 flex-col min-h-0">
+          <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs min-h-0">
             {worldChat.length === 0 ? (
               <div className="text-[#7c776e] text-xs p-2">Chưa có tin nhắn thế giới nào</div>
             ) : (
@@ -2418,7 +2422,7 @@ export const NumericDashboard: React.FC = () => {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-num tabular-nums text-xs text-[#b5b0a6]">
-              <span>{seasonMeta.name} · {dateText}</span>
+              <span>{dateText}</span>
               <span className="text-[#f4f2ee]">{clockInfo.display24}</span>
               <span className="inline-flex items-center gap-1">
                 <WeatherIcon weather={char.farm?.weather} isNight={isNight} />
@@ -2538,7 +2542,11 @@ export const NumericDashboard: React.FC = () => {
         <div className="lg:hidden">
           {mobileTab === 'stats' && leftPanel}
           {mobileTab === 'control' && centerPanel}
-          {mobileTab === 'log' && <div className="h-[calc(100dvh-180px)]">{rightPanel}</div>}
+          {mobileTab === 'log' && (
+            <div className="h-[calc(100dvh-230px)] min-h-[360px] flex flex-col">
+              {rightPanel}
+            </div>
+          )}
         </div>
       </main>
 

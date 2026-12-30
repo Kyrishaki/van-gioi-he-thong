@@ -600,6 +600,7 @@ export type ItemCategory =
   | 'chest'
   | 'fish'
   | 'bait'
+  | 'lure'
   | 'pass'
   | 'artifact'
   | 'tool';
@@ -675,6 +676,8 @@ export interface PetInstance {
   specialSkill: string;
   color: string;
   active: boolean;
+  hunger?: number;
+  lastFedAt?: number;
 }
 
 export interface FarmPlot {
@@ -800,6 +803,7 @@ export interface FishingState {
   biggestFishName?: string;
   biggestFishKg?: number;
   caughtSpecies: string[];
+  lureDurability?: Record<string, number>;
 }
 
 export interface CharacterState {

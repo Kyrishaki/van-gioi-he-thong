@@ -63,12 +63,17 @@ import {
   DEFAULT_LAND_FISHING_LOCATION,
   evaluateFishingLocation,
   FISHING_SPOTS,
+  getFishingLocationForZone,
   getNextFishingRod,
   getRodForRank,
   getSystemOfficialPrice,
+  LURE_MAP,
   rollFishingCatch,
+  validateFishingCast,
   type WaterProximityInfo,
 } from '../../../shared/fishing';
+import { applyFeedPet, drainPetHunger, getItemPetFoodStats } from '../../../shared/pets';
+import { evaluatePlantingSuitability, SOIL_META } from '../../../shared/farming';
 
 const OPEN_WORLD_SERVICES: NearbyInteractionState = {
   services: {
@@ -116,7 +121,9 @@ import { createStaticItem, generateRandomEquipment, LIFE_ARTIFACT_IDS, openBlind
 import { canAccessModal } from '../../../shared/capabilities';
 import {
   ECONOMY_CONFIG,
+  FERTILIZER_FEE,
   getDungeonEntryFee,
+  getFarmPlotUnlockFee,
   getNpcBuyPrice,
   getStrictCraftFee,
   getSystemSellAfterTax,
@@ -247,6 +254,13 @@ interface GameStoreState {
   offlineSleepReport: OfflineSleepReport | null;
   daySummaryReport: DaySummaryReport | null;
   nearbyInteraction: NearbyInteractionState;
+  currencyLedger: Array<{
+    id: string;
+    ts: number;
+    delta: number;
+    reason: string;
+    balanceAfter: number;
+  }>;
 
   setAuthUser: (user: AuthUser | null) => void;
   setAuthChecked: (checked: boolean) => void;
@@ -298,7 +312,8 @@ interface GameStoreState {
 
   // Pets
   togglePetActive: (uid: string) => void;
-  feedPet: (uid: string) => void;
+  feedPet: (uid: string, foodItemUid?: string) => void;
+  drainActivePetsHunger: (turns?: number) => void;
   evolvePetByUid: (uid: string) => void;
   renamePet: (uid: string, name: string) => void;
 
@@ -333,18 +348,22 @@ interface GameStoreState {
   claimStoryChoice: (chapterIndex: number, choiceId: string) => void;
 
   // Fishing
-  completeFishingCatch: (
-    spotId: string,
-    baitId: string | null,
-    manualBonus: boolean
-  ) => {
+  completeFishingCatch: (params: {
+    spotId: string;
+    mode: 'bait' | 'lure';
+    baitId: string | null;
+    lureId: string | null;
+    manualBonus: boolean;
+  }) => {
     fishItem: ItemInstance;
     fishName: string;
     rank: RankTier;
     weightKg: number;
     officialPrice: number;
     bonusText?: string;
+    lureRemaining?: number;
   } | null;
+  consumeFishingFailResources: (mode: 'bait' | 'lure', baitId: string | null, lureId: string | null) => void;
   upgradeFishingRod: () => void;
   setFishingLocation: (info: WaterProximityInfo) => void;
 
@@ -539,6 +558,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   relicCarrierUntil: 0,
   legacyBonusPct: 0,
   fishingLocation: OPEN_FISHING_LOCATION,
+  currencyLedger: [],
   showHotkeysModal: false,
   inventoryDefaultTab: 'char_bag',
   offlineSleepReport: null,
@@ -580,6 +600,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       activePvp: null,
       offlineSleepReport: sleepReport,
       daySummaryReport: null,
+      fishingLocation: getFishingLocationForZone(normalizedChar.currentZone),
     });
     wsClient.connect(normalizedChar.id);
     api.getNpcMarket().then((m) => set({ npcMarket: m })).catch(() => {});
@@ -671,6 +692,19 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
       return next;
     });
+    const balanceAfter = get().character?.gold ?? cur.gold + total;
+    set((s) => ({
+      currencyLedger: [
+        {
+          id: `led_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          ts: Date.now(),
+          delta: total,
+          reason: reason ?? 'Thu nhập Linh Thạch',
+          balanceAfter,
+        },
+        ...s.currencyLedger,
+      ].slice(0, 25),
+    }));
     if (mult > 1) {
       sfx.playSystemDing();
       get().pushToast(
@@ -708,6 +742,19 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         totalGoldSpent: (c.systemState.totalGoldSpent ?? 0) + amount,
         totalRebateEarned: (c.systemState.totalRebateEarned ?? 0) + rebate,
       },
+    }));
+    const balanceAfterSpend = get().character?.gold ?? Math.max(0, cur.gold - amount + rebate);
+    set((s) => ({
+      currencyLedger: [
+        {
+          id: `led_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          ts: Date.now(),
+          delta: -(amount - rebate),
+          reason: reason ?? 'Chi tiêu Linh Thạch',
+          balanceAfter: balanceAfterSpend,
+        },
+        ...s.currencyLedger,
+      ].slice(0, 25),
     }));
     get().progressSystemMission('gold_spent', amount);
 
@@ -1273,43 +1320,51 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
   },
 
-  feedPet: (uid) => {
+  feedPet: (uid, foodItemUid) => {
     const cur = get().character;
     if (!cur) return;
-    if (!get().consumeTemplateFromInventory('mat_yeu_thu_nhuc', 1)) {
-      if (!get().spendGold(30, 'Mua thức ăn Linh Thú')) return;
+    const pet = cur.pets.find((p) => p.uid === uid);
+    if (!pet) return;
+
+    const foodItem = foodItemUid
+      ? cur.inventory.find((i) => i.uid === foodItemUid)
+      : cur.inventory.find((i) => Boolean(getItemPetFoodStats(i)));
+    const foodStats = foodItem ? getItemPetFoodStats(foodItem) : null;
+    if (!foodItem || !foodStats) {
+      get().pushToast(
+        'Không có thức ăn cho Linh Thú!',
+        'Hãy mua Lương Khô Linh Thú (18 LT), săn Thịt yêu thú, câu Cá hoặc trồng Linh thảo.',
+        'warn'
+      );
+      return;
     }
+
+    if (!get().removeItemFromInventory(foodItem.uid, 1)) return;
+    const fedRes = applyFeedPet(pet, foodStats);
     sfx.playHarvest();
     get().updateCharacter((c) => ({
       ...c,
-      pets: c.pets.map((p) => {
-        if (p.uid !== uid) return p;
-        const nextExp = p.exp + 45;
-        const leveled = nextExp >= p.level * 60;
-        const nextLevel = leveled ? p.level + 1 : p.level;
-        const nextMaxHp = leveled ? Math.round(p.maxHp * 1.12) : p.maxHp;
-        return {
-          ...p,
-          level: nextLevel,
-          exp: leveled ? nextExp - p.level * 60 : nextExp,
-          maxHp: nextMaxHp,
-          hp: nextMaxHp,
-          atk: leveled ? Math.round(p.atk * 1.12) : p.atk,
-          def: leveled ? Math.round(p.def * 1.1) : p.def,
-          loyalty: Math.min(100, p.loyalty + 8),
-        };
-      }),
+      pets: c.pets.map((p) => (p.uid === uid ? fedRes.pet : p)),
+    }));
+    get().pushToast(
+      fedRes.leveled ? `${pet.name} lên cấp Lv.${fedRes.pet.level}!` : `Đã cho ${pet.name} ăn`,
+      `Dùng 1 ${foodItem.name} (+${foodStats.hungerGain} No, +${foodStats.expGain} EXP)`,
+      fedRes.leveled ? 'system' : 'loot'
+    );
+  },
+
+  drainActivePetsHunger: (turns = 1) => {
+    const cur = get().character;
+    if (!cur || !cur.pets.some((p) => p.active)) return;
+    get().updateCharacter((c) => ({
+      ...c,
+      pets: c.pets.map((p) => (p.active ? drainPetHunger(p, turns) : p)),
     }));
   },
 
   evolvePetByUid: (uid) => {
     const cur = get().character;
     if (!cur) return;
-    const prox = canAccessWorldService('tamer_service', get().nearbyInteraction, get().adminGodMode);
-    if (!prox.allowed) {
-      get().pushToast('🔒 Cần Gặp Ngự Thú Sư / NPC!', prox.reason ?? 'Tìm NPC Công Hội / Sư Phụ hoặc Người Chơi Ngự Thú Sư.', 'warn');
-      return;
-    }
     const pet = cur.pets.find((p) => p.uid === uid);
     if (!pet) return;
     if (pet.rarity === 'mythic') {
@@ -1377,30 +1432,34 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const derived = get().derived;
     const seed = SEED_MAP[seedId];
     if (!cur || !derived || !seed) return;
-    const isAdminBypass = get().authUser?.role === 'admin' && get().adminBypassGates;
-    if (['rare', 'epic', 'legendary', 'mythic'].includes(seed.rarity) && !isAdminBypass) {
-      const hasProf = cur.unlockedProfessions?.includes('botanist');
-      const chk = checkProfessionRequirement(cur, 'botanist');
-      if (!hasProf && !chk.ok) {
-        const missStr = chk.missing.map((m) => `${STAT_META[m.stat].short} ${m.current}/${m.required}`).join(', ');
-        get().pushToast(
-          '🌿 Hạt Giống Hiếm Cần Nghề Linh Nông!',
-          `Yêu cầu chỉ số gốc: ${missStr}. Mở [I] → Danh Hiệu & Nghề để kiểm tra!`,
-          'warn'
-        );
-        return;
-      }
-    }
     const plot = cur.farm.plots[plotIndex];
     if (!plot || !plot.unlocked || plot.seedId) return;
+
+    const hasSeedInBag = get().countTemplateInInventory(seedId) > 0;
+    const hasHoe = get().countTemplateInInventory('tool_farm_hoe') > 0;
+    const suit = evaluatePlantingSuitability({
+      seedId,
+      plotIndex,
+      currentZone: cur.currentZone,
+      hasSeedInBag,
+      hasHoe,
+    });
+    if (!suit.allowed) {
+      get().pushToast('Không thể gieo trồng', suit.reason, 'warn');
+      return;
+    }
+
     if (!get().consumeTemplateFromInventory(seedId, 1)) {
-      get().pushToast('Hết hạt giống', `Bạn không có ${seed.name}. Mua thêm tại Thương Hội!`, 'warn');
+      get().pushToast('Hết hạt giống', `Bạn không có ${seed.name}. Mua thêm tại Chợ!`, 'warn');
       return;
     }
 
     const weatherBoost = cur.farm.weather === 'Linh Khí Bạo Phát' ? 0.65 : cur.farm.weather === 'Linh Vũ' ? 0.8 : 1;
-    const growMs = Math.max(12000, Math.round((seed.growSec * 2500 * weatherBoost) / derived.farmSpeedMult));
-    const mutated = Math.random() < 0.08 + derived.mutationBonus;
+    const growMs = Math.max(
+      10000,
+      Math.round((seed.growSec * 2500 * weatherBoost) / (derived.farmSpeedMult * suit.speedMult))
+    );
+    const mutated = Math.random() < 0.08 + derived.mutationBonus + suit.mutationBonus;
 
     sfx.playHarvest();
     get().updateCharacter((c) => ({
@@ -1450,7 +1509,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur) return;
     const plot = cur.farm.plots[plotIndex];
     if (!plot || !plot.seedId || plot.fertilized) return;
-    if (!get().spendGold(45, 'Bón Linh Phấn')) return;
+    if (!get().spendGold(FERTILIZER_FEE, 'Bón Linh Phấn')) return;
     sfx.playHarvest();
     get().updateCharacter((c) => ({
       ...c,
@@ -1543,15 +1602,40 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   plantAllEmptyPlots: (seedId) => {
     const cur = get().character;
     if (!cur) return;
+    const hasHoe = get().countTemplateInInventory('tool_farm_hoe') > 0;
+    if (!hasHoe) {
+      get().pushToast('Thiếu Cuốc Linh Điền', 'Hãy mua Cuốc Linh Điền (55 LT) trước khi gieo trồng.', 'warn');
+      return;
+    }
     let planted = 0;
+    let skippedUnsuitable = 0;
     for (const pl of cur.farm.plots) {
-      if (pl.unlocked && !pl.seedId && get().countTemplateInInventory(seedId) > 0) {
-        get().plantSeed(pl.index, seedId);
-        planted++;
+      if (!pl.unlocked || pl.seedId) continue;
+      if (get().countTemplateInInventory(seedId) <= 0) break;
+      const suit = evaluatePlantingSuitability({
+        seedId,
+        plotIndex: pl.index,
+        currentZone: cur.currentZone,
+        hasSeedInBag: true,
+        hasHoe,
+      });
+      if (!suit.allowed) {
+        skippedUnsuitable++;
+        continue;
       }
+      get().plantSeed(pl.index, seedId);
+      planted++;
     }
     if (planted === 0) {
-      get().pushToast('Không thể gieo thêm', 'Cần ô đất trống mở khóa và đủ hạt giống trong túi.', 'warn');
+      get().pushToast(
+        'Không thể gieo thêm',
+        skippedUnsuitable > 0
+          ? `Có ${skippedUnsuitable} ô trống không hợp loại đất của giống cây này.`
+          : 'Cần ô đất trống đã mở khóa và đủ hạt giống trong túi.',
+        'warn'
+      );
+    } else if (skippedUnsuitable > 0) {
+      get().pushToast('Đã gieo chọn lọc', `Đã gieo ${planted} ô phù hợp, bỏ qua ${skippedUnsuitable} ô lệch loại đất.`, 'system');
     }
   },
 
@@ -1581,7 +1665,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur) return;
     const plot = cur.farm.plots[plotIndex];
     if (!plot || plot.unlocked) return;
-    if (!get().spendGold(350, 'Mở rộng ô Linh Điền')) return;
+    const fee = getFarmPlotUnlockFee(plotIndex);
+    const soilName = SOIL_META[evaluatePlantingSuitability({ seedId: 'seed_linh_thao', plotIndex, currentZone: cur.currentZone, hasSeedInBag: true, hasHoe: true }).soilKind].label;
+    if (!get().spendGold(fee, `Mở khóa ô #${plotIndex + 1} (${soilName})`)) return;
     sfx.playForge();
     get().updateCharacter((c) => ({
       ...c,
@@ -1740,31 +1826,68 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   setFishingLocation: (info) => set({ fishingLocation: info }),
 
-  completeFishingCatch: (spotId, baitId, manualBonus) => {
+  consumeFishingFailResources: (mode, baitId, lureId) => {
+    const cur = get().character;
+    if (!cur) return;
+    if (mode === 'bait') {
+      if (baitId) get().consumeTemplateFromInventory(baitId, 1);
+      return;
+    }
+    if (!lureId) return;
+    const lureDef = LURE_MAP[lureId];
+    if (!lureDef || get().countTemplateInInventory(lureId) < 1) return;
+    const prevDur = cur.fishing?.lureDurability?.[lureId] ?? lureDef.maxDurability;
+    const nextDur = prevDur - 3;
+    if (nextDur <= 0) {
+      get().consumeTemplateFromInventory(lureId, 1);
+      const stillHave = get().countTemplateInInventory(lureId) > 0;
+      get().updateCharacter((c) => {
+        const nextMap = { ...(c.fishing?.lureDurability ?? {}) };
+        if (stillHave) nextMap[lureId] = lureDef.maxDurability;
+        else delete nextMap[lureId];
+        return { ...c, fishing: { ...(c.fishing ?? { rodRank: 'F', totalCatches: 0, caughtSpecies: [] }), lureDurability: nextMap } };
+      });
+      get().pushToast('Đứt dây — Mồi Lure hỏng!', `${lureDef.name} đã vỡ khi bị cá giật mạnh.`, 'warn');
+    } else {
+      get().updateCharacter((c) => ({
+        ...c,
+        fishing: {
+          ...(c.fishing ?? { rodRank: 'F', totalCatches: 0, caughtSpecies: [] }),
+          lureDurability: { ...(c.fishing?.lureDurability ?? {}), [lureId]: nextDur },
+        },
+      }));
+    }
+  },
+
+  completeFishingCatch: ({ spotId, mode, baitId, lureId, manualBonus }) => {
     const cur = get().character;
     if (!cur) return null;
 
-    const staminaCost = manualBonus ? 15 : 25;
-    if (cur.stamina < staminaCost) {
-      get().pushToast('😮‍💨 Hết Thể Lực Câu Cá!', `Cần ${staminaCost} Thể Lực để quăng cần.`, 'warn');
+    const spot = FISHING_SPOTS.find((s) => s.id === spotId) ?? FISHING_SPOTS[0];
+    const hasRod = get().countTemplateInInventory('tool_fishing_rod') > 0 || (cur.fishing?.rodRank && cur.fishing.rodRank !== 'F');
+    const loc = getFishingLocationForZone(cur.currentZone);
+    const baitCount = baitId ? get().countTemplateInInventory(baitId) : 0;
+    const lureCount = lureId ? get().countTemplateInInventory(lureId) : 0;
+
+    const check = validateFishingCast({
+      hasRod: Boolean(hasRod),
+      mode,
+      baitCount,
+      lureCount,
+      location: loc,
+      spotId,
+      charLevel: cur.level,
+      spotMinLevel: spot.minLevel,
+      quickMode: !manualBonus,
+    });
+    if (!check.ok) {
+      get().pushToast('Không thể câu cá', check.reason ?? 'Chưa đủ điều kiện thả cần.', 'warn');
       return null;
     }
 
-    const loc = get().fishingLocation;
-    if (!loc.canFish) {
-      get().pushToast(
-        '🚫 Phải Đứng Ở Hồ Hoặc Biển!',
-        loc.reason ?? 'Bạn đang đứng trên đất liền — hãy di chuyển tới bờ Hồ hoặc Biển Sâu để câu cá.',
-        'warn'
-      );
-      return null;
-    }
-    if (!loc.allowedSpotIds.includes(spotId)) {
-      get().pushToast(
-        '🚫 Sai Vùng Nước!',
-        'Bãi câu bạn chọn không khớp với vùng hồ/biển đang đứng.',
-        'warn'
-      );
+    const staminaCost = manualBonus ? 12 : 20;
+    if (cur.stamina < staminaCost) {
+      get().pushToast('Hết thể lực câu cá', `Cần ${staminaCost} thể lực để quăng cần.`, 'warn');
       return null;
     }
 
@@ -1773,15 +1896,45 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       stamina: Math.max(0, c.stamina - staminaCost),
     }));
 
-    if (!manualBonus && Math.random() > 0.35) {
-      sfx.playHit();
-      get().pushToast('🐟 Cá Đớp Rồi Sổng Mất!', 'Câu nhanh chỉ đạt 35% tỷ lệ! Dùng Câu Tay hoặc nâng Cần Câu.', 'warn');
-      return null;
+    // Consume bait strictly in bait mode OR wear lure durability in lure mode
+    let lureRemaining: number | undefined;
+    if (mode === 'bait') {
+      if (!baitId || !get().consumeTemplateFromInventory(baitId, 1)) {
+        get().pushToast('Hết mồi tươi!', 'Hãy mua thêm mồi hoặc chuyển sang Câu Lure.', 'warn');
+        return null;
+      }
+    } else if (lureId) {
+      const lureDef = LURE_MAP[lureId];
+      if (!lureDef) return null;
+      const prevDur = cur.fishing?.lureDurability?.[lureId] ?? lureDef.maxDurability;
+      const nextDur = prevDur - 1;
+      if (nextDur <= 0) {
+        get().consumeTemplateFromInventory(lureId, 1);
+        const stillHave = get().countTemplateInInventory(lureId) > 0;
+        get().updateCharacter((c) => {
+          const nextMap = { ...(c.fishing?.lureDurability ?? {}) };
+          if (stillHave) nextMap[lureId] = lureDef.maxDurability;
+          else delete nextMap[lureId];
+          return { ...c, fishing: { ...(c.fishing ?? { rodRank: 'F', totalCatches: 0, caughtSpecies: [] }), lureDurability: nextMap } };
+        });
+        lureRemaining = stillHave ? lureDef.maxDurability : 0;
+        get().pushToast('Mồi Lure đã mòn hết', `${lureDef.name} đã hỏng sau nhiều lượt câu.`, 'warn');
+      } else {
+        lureRemaining = nextDur;
+        get().updateCharacter((c) => ({
+          ...c,
+          fishing: {
+            ...(c.fishing ?? { rodRank: 'F', totalCatches: 0, caughtSpecies: [] }),
+            lureDurability: { ...(c.fishing?.lureDurability ?? {}), [lureId]: nextDur },
+          },
+        }));
+      }
     }
 
-    let usedBait: string | null = baitId;
-    if (usedBait && !get().consumeTemplateFromInventory(usedBait, 1)) {
-      usedBait = null;
+    if (!manualBonus && Math.random() > 0.35) {
+      sfx.playHit();
+      get().pushToast('Cá đớp mồi rồi sổng mất!', 'Đã tốn 1 mồi tươi. Hãy Câu Tay để chắc chắn dính cá hơn.', 'warn');
+      return null;
     }
 
     const rodRank: RankTier = cur.fishing?.rodRank ?? 'F';
@@ -1789,7 +1942,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const caught = rollFishingCatch({
       spotId,
       rodRank,
-      baitId: usedBait,
+      baitId: mode === 'bait' ? baitId : null,
+      lureId: mode === 'lure' ? lureId : null,
       luk: lukTotal,
       manualBonus,
     });
@@ -1800,7 +1954,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     get().addItemToInventory(caught.fishItem);
-    const bonuses: string[] = usedCritCheat ? ['💥 HACK x5 Cá!'] : [];
+    const bonuses: string[] = usedCritCheat ? ['HACK x5 Cá'] : [];
     if (caught.bonusMaterialId) {
       const mat = createStaticItem(caught.bonusMaterialId, 1);
       get().addItemToInventory(mat);
@@ -1822,6 +1976,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         ...c,
         exp: c.exp + (16 + caught.species.rank.length * 6) * (usedCritCheat ? 5 : 1),
         fishing: {
+          ...prev,
           rodRank: prev.rodRank,
           totalCatches: prev.totalCatches + 1,
           biggestFishName: isNewRecord ? caught.species.name : prev.biggestFishName,
@@ -1840,8 +1995,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const officialPrice = getSystemOfficialPrice(caught.fishItem);
     const bonusText = bonuses.length > 0 ? `+ ${bonuses.join(', ')}` : undefined;
     get().pushToast(
-      `Câu Trúng [${caught.species.rank}] ${caught.fishItem.name}!`,
-      `Giá niêm yết: ${officialPrice} LT${bonusText ? ` • ${bonusText}` : ''}`,
+      `Câu trúng [${caught.species.rank}] ${caught.fishItem.name}`,
+      `Giá niêm yết: ${officialPrice} LT${bonusText ? ` · ${bonusText}` : ''}`,
       'loot'
     );
 
@@ -1852,15 +2007,15 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       weightKg: caught.weightKg,
       officialPrice,
       bonusText,
+      lureRemaining,
     };
   },
 
   upgradeFishingRod: () => {
     const cur = get().character;
     if (!cur) return;
-    const prox = canAccessWorldService('angler_service', get().nearbyInteraction, get().adminGodMode);
-    if (!prox.allowed) {
-      get().pushToast('🔒 Cần Gặp Thợ Rèn / Ngư Ông!', prox.reason ?? 'Tìm NPC Lò Rèn / Thương Hội hoặc Người Chơi Ngư Ông.', 'warn');
+    if (get().countTemplateInInventory('tool_fishing_rod') < 1 && (cur.fishing?.rodRank ?? 'F') === 'F') {
+      get().pushToast('Chưa có Cần Câu Trúc', 'Hãy mua Cần Câu Trúc (65 LT) trước khi nâng cấp.', 'warn');
       return;
     }
     const curRank: RankTier = cur.fishing?.rodRank ?? 'F';
@@ -2353,6 +2508,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       zoneVisit: get().zoneVisit + 1,
       activeDungeon: zone === 'dungeon' ? get().activeDungeon : null,
       activeModal: null,
+      fishingLocation: getFishingLocationForZone(zone),
     });
     get().updateCharacter((c) => ({
       ...c,

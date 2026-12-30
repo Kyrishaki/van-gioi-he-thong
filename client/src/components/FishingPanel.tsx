@@ -1,22 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Anchor, ArrowUpCircle, Compass, Fish, MapPin, Sparkles, Trophy, Waves, Zap } from 'lucide-react';
+import { Anchor, ArrowUpCircle, Compass, Fish, MapPin, ShieldAlert, ShoppingBag, Waves, Zap } from 'lucide-react';
 import {
   FISH_SPECIES,
   FISHING_BAITS,
+  FISHING_LURES,
   FISHING_SPOTS,
+  getFishingLocationForZone,
   getNextFishingRod,
   getRodForRank,
+  validateFishingCast,
 } from '../../../shared/fishing';
 import { createStaticItem } from '../../../shared/items';
 import { getStrictCraftFee, getSystemSellAfterTax } from '../../../shared/economyConfig';
 import { RANK_META } from '../../../shared/ranks';
 import type { ItemInstance, RankTier } from '../../../shared/types';
 import { sfx } from '../audio/sfx';
-import { useGameStore, useShowFullDetails } from '../store/useGameStore';
+import { useGameStore } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
 import { RankBadge } from './RankBadge';
 
 type FishPhase = 'idle' | 'waiting' | 'reeling';
+type FishingMode = 'bait' | 'lure';
 
 interface CatchResult {
   fishItem: ItemInstance;
@@ -25,36 +29,23 @@ interface CatchResult {
   weightKg: number;
   officialPrice: number;
   bonusText?: string;
+  lureRemaining?: number;
 }
 
 export const FishingPanel: React.FC = () => {
   const char = useGameStore((s) => s.character);
-  const fishingLocation = useGameStore((s) => s.fishingLocation);
   const store = useGameStore();
-  const showFull = useShowFullDetails();
 
+  const [mode, setMode] = useState<FishingMode>('bait');
   const [spotId, setSpotId] = useState(FISHING_SPOTS[0].id);
   const [baitId, setBaitId] = useState<string>(FISHING_BAITS[0].templateId);
+  const [lureId, setLureId] = useState<string>(FISHING_LURES[0].templateId);
   const [phase, setPhase] = useState<FishPhase>('idle');
   const [lastCatch, setLastCatch] = useState<CatchResult | null>(null);
 
-  useEffect(() => {
-    if (fishingLocation.canFish && fishingLocation.allowedSpotIds.length > 0) {
-      if (!fishingLocation.allowedSpotIds.includes(spotId)) {
-        const bestAllowed = fishingLocation.allowedSpotIds[fishingLocation.allowedSpotIds.length - 1];
-        setSpotId(bestAllowed);
-      }
-    } else if (phase !== 'idle') {
-      if (waitTimerRef.current) clearTimeout(waitTimerRef.current);
-      holdingRef.current = false;
-      setPhase('idle');
-    }
-  }, [fishingLocation, spotId, phase]);
-
-  // Real-time reeling minigame state (rendered smoothly via state updated inside rAF)
-  const [barPos, setBarPos] = useState(0.5); // 0..1 center of green catch bar
-  const [fishPos, setFishPos] = useState(0.5); // 0..1 fish position
-  const [progress, setProgress] = useState(30); // 0..100
+  const [barPos, setBarPos] = useState(0.5);
+  const [fishPos, setFishPos] = useState(0.5);
+  const [progress, setProgress] = useState(35);
 
   const holdingRef = useRef(false);
   const simRef = useRef({
@@ -67,11 +58,28 @@ export const FishingPanel: React.FC = () => {
   });
   const waitTimerRef = useRef<number | null>(null);
 
+  const fishingLocation = char ? getFishingLocationForZone(char.currentZone) : null;
+
+  useEffect(() => {
+    if (!fishingLocation) return;
+    if (fishingLocation.canFish && fishingLocation.allowedSpotIds.length > 0) {
+      if (!fishingLocation.allowedSpotIds.includes(spotId)) {
+        setSpotId(fishingLocation.allowedSpotIds[fishingLocation.allowedSpotIds.length - 1]);
+      }
+    } else if (phase !== 'idle') {
+      if (waitTimerRef.current) clearTimeout(waitTimerRef.current);
+      holdingRef.current = false;
+      setPhase('idle');
+    }
+  }, [fishingLocation?.canFish, fishingLocation?.allowedSpotIds.join(','), spotId, phase]);
+
   const curRodRank: RankTier = char?.fishing?.rodRank ?? 'F';
   const curRod = getRodForRank(curRodRank);
-  const effectiveBarSize = Number(Math.max(0.14, curRod.barSize * 0.74).toFixed(3));
+  const effectiveBarSize = Number(Math.max(0.15, curRod.barSize * 0.78).toFixed(3));
   const nextRod = getNextFishingRod(curRodRank);
   const selectedSpot = FISHING_SPOTS.find((s) => s.id === spotId) ?? FISHING_SPOTS[0];
+  const selectedBait = FISHING_BAITS.find((b) => b.templateId === baitId) ?? FISHING_BAITS[0];
+  const selectedLure = FISHING_LURES.find((l) => l.templateId === lureId) ?? FISHING_LURES[0];
 
   useEffect(() => {
     return () => {
@@ -79,7 +87,6 @@ export const FishingPanel: React.FC = () => {
     };
   }, []);
 
-  // Keyboard Space control for fishing minigame
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' && phase === 'reeling') {
@@ -88,9 +95,7 @@ export const FishingPanel: React.FC = () => {
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        holdingRef.current = false;
-      }
+      if (e.code === 'Space') holdingRef.current = false;
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
@@ -100,7 +105,6 @@ export const FishingPanel: React.FC = () => {
     };
   }, [phase]);
 
-  // Minigame simulation loop when reeling
   useEffect(() => {
     if (phase !== 'reeling') return;
     let rafId = 0;
@@ -111,7 +115,6 @@ export const FishingPanel: React.FC = () => {
       last = now;
       const st = simRef.current;
 
-      // Player net bar physics (hold = pull right/up, release = drift left/down)
       const accel = holdingRef.current ? 1.85 : -1.55;
       st.barVel = (st.barVel + accel * dt) * 0.92;
       st.barPos += st.barVel * dt;
@@ -124,7 +127,6 @@ export const FishingPanel: React.FC = () => {
         st.barVel = 0;
       }
 
-      // Fish movement (faster & harder in survival mode)
       st.fishTimer -= dt;
       if (st.fishTimer <= 0) {
         st.fishTimer = Math.max(0.24, 0.88 - selectedSpot.difficulty * 0.14);
@@ -134,9 +136,8 @@ export const FishingPanel: React.FC = () => {
       const diff = st.fishTarget - st.fishPos;
       st.fishPos += Math.sign(diff) * Math.min(Math.abs(diff), fishSpd * dt);
 
-      // Overlap check
-      const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.025;
-      st.progress += (inside ? 24 : -26) * dt;
+      const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.03;
+      st.progress += (inside ? 26 : -24) * dt;
       st.progress = Math.max(0, Math.min(100, st.progress));
 
       setBarPos(st.barPos);
@@ -146,8 +147,13 @@ export const FishingPanel: React.FC = () => {
       if (st.progress >= 100) {
         holdingRef.current = false;
         setPhase('idle');
-        const activeBait = baitId && store.countTemplateInInventory(baitId) > 0 ? baitId : null;
-        const caught = store.completeFishingCatch(spotId, activeBait, true);
+        const caught = store.completeFishingCatch({
+          spotId,
+          mode,
+          baitId: mode === 'bait' ? baitId : null,
+          lureId: mode === 'lure' ? lureId : null,
+          manualBonus: true,
+        });
         if (caught) setLastCatch(caught);
         return;
       }
@@ -156,7 +162,14 @@ export const FishingPanel: React.FC = () => {
         holdingRef.current = false;
         setPhase('idle');
         sfx.playHit();
-        store.pushToast('Cá Giật Đứt Dây!', 'Hãy giữ Space hoặc chuột để giữ thanh xanh theo sát cá!', 'warn');
+        store.consumeFishingFailResources(mode, baitId, lureId);
+        store.pushToast(
+          'Cá giật đứt dây!',
+          mode === 'bait'
+            ? 'Đã mất 1 mồi tươi. Giữ Space hoặc chuột để giữ thanh xanh theo cá.'
+            : 'Mồi Lure bị hao 3 độ bền do vấp đá/cá giật mạnh.',
+          'warn'
+        );
         return;
       }
 
@@ -165,29 +178,53 @@ export const FishingPanel: React.FC = () => {
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, spotId, baitId, effectiveBarSize, selectedSpot.difficulty]);
+  }, [phase, spotId, mode, baitId, lureId, effectiveBarSize, selectedSpot.difficulty]);
 
-  if (!char) return null;
+  if (!char || !fishingLocation) return null;
+
+  const hasRod = store.countTemplateInInventory('tool_fishing_rod') > 0 || curRodRank !== 'F';
+  const baitCount = store.countTemplateInInventory(baitId);
+  const lureCount = store.countTemplateInInventory(lureId);
+
+  const castValidation = validateFishingCast({
+    hasRod,
+    mode,
+    baitCount,
+    lureCount,
+    location: fishingLocation,
+    spotId: selectedSpot.id,
+    charLevel: char.level,
+    spotMinLevel: selectedSpot.minLevel,
+    quickMode: false,
+  });
+
+  const quickValidation = validateFishingCast({
+    hasRod,
+    mode,
+    baitCount,
+    lureCount,
+    location: fishingLocation,
+    spotId: selectedSpot.id,
+    charLevel: char.level,
+    spotMinLevel: selectedSpot.minLevel,
+    quickMode: true,
+  });
 
   const startCast = () => {
-    if (!fishingLocation.canFish || !fishingLocation.allowedSpotIds.includes(selectedSpot.id)) {
-      store.pushToast(
-        '🚫 Không Thể Thả Cần Trên Đất Liền!',
-        fishingLocation.reason ?? 'Hãy di chuyển ra bờ Hồ hoặc tới Biển Sâu (Long Cung)!',
-        'warn'
-      );
+    if (!castValidation.ok) {
+      store.pushToast('Chưa đủ điều kiện câu', castValidation.reason ?? 'Kiểm tra cần câu, mồi và vùng nước.', 'warn');
       return;
     }
-    if (char.stamina < 15) {
-      store.pushToast('😮‍💨 Hết Thể Lực!', 'Cần tối thiểu 15 Thể Lực để quăng cần câu.', 'warn');
+    if (char.stamina < 12) {
+      store.pushToast('Hết thể lực', 'Cần tối thiểu 12 thể lực để quăng cần.', 'warn');
       return;
     }
-    if (char.level < selectedSpot.minLevel || phase !== 'idle') return;
+    if (phase !== 'idle') return;
     setLastCatch(null);
     setPhase('waiting');
     sfx.playCaptureThrow();
 
-    const waitMs = 800 + Math.floor(Math.random() * 850);
+    const waitMs = mode === 'lure' ? 750 + Math.floor(Math.random() * 650) : 900 + Math.floor(Math.random() * 800);
     waitTimerRef.current = window.setTimeout(() => {
       simRef.current = {
         barPos: 0.5,
@@ -206,27 +243,30 @@ export const FishingPanel: React.FC = () => {
   };
 
   const quickCatch = () => {
-    if (!fishingLocation.canFish || !fishingLocation.allowedSpotIds.includes(selectedSpot.id)) {
-      store.pushToast(
-        '🚫 Không Thể Câu Trên Đất Liền!',
-        fishingLocation.reason ?? 'Hãy di chuyển ra bờ Hồ hoặc tới Biển Sâu (Long Cung)!',
-        'warn'
-      );
+    if (!quickValidation.ok || phase !== 'idle') {
+      store.pushToast('Không thể câu nhanh', quickValidation.reason ?? 'Kiểm tra điều kiện câu.', 'warn');
       return;
     }
-    if (char.level < selectedSpot.minLevel || phase !== 'idle') return;
-    const activeBait = baitId && store.countTemplateInInventory(baitId) > 0 ? baitId : null;
-    const caught = store.completeFishingCatch(spotId, activeBait, false);
+    const caught = store.completeFishingCatch({
+      spotId,
+      mode: 'bait',
+      baitId,
+      lureId: null,
+      manualBonus: false,
+    });
     if (caught) setLastCatch(caught);
   };
 
-  const spotAllowedByWater =
-    fishingLocation.canFish && fishingLocation.allowedSpotIds.includes(selectedSpot.id);
-  const canFishNow = spotAllowedByWater && char.level >= selectedSpot.minLevel;
+  const buyRod = () => {
+    if (!store.spendGold(65, 'Mua Cần Câu Trúc Tân Thủ')) return;
+    store.addItemToInventory(createStaticItem('tool_fishing_rod', 1));
+    sfx.playTrade();
+    store.pushToast('Đã mua Cần Câu Trúc', 'Giờ bạn có thể chọn mồi tươi hoặc Lure để câu cá.', 'loot');
+  };
 
-  const buyQuickBait = (bId: string, price: number, name: string) => {
+  const buyItem = (templateId: string, price: number, name: string) => {
     if (!store.spendGold(price, `Mua ${name}`)) return;
-    store.addItemToInventory(createStaticItem(bId, 1));
+    store.addItemToInventory(createStaticItem(templateId, 1));
     sfx.playTrade();
   };
 
@@ -235,44 +275,60 @@ export const FishingPanel: React.FC = () => {
 
   return (
     <ModalShell
-      title="Hồ Câu Vạn Giới — Câu Cá & Thủy Tộc (F → SSS)"
-      subtitle={`Đã câu ${char.fishing?.totalCatches ?? 0} con • Bộ sưu tập ${caughtSpecies.length}/${FISH_SPECIES.length} loài • Bán Hệ Thống hoặc tuồn Chợ Đen kiếm lời!`}
+      title="Hồ Câu Vạn Giới"
+      subtitle={`Đã câu ${char.fishing?.totalCatches ?? 0} con · Bộ sưu tập ${caughtSpecies.length}/${FISH_SPECIES.length} loài`}
       accent="#38bdf8"
     >
       <div className="grid gap-4 lg:grid-cols-12">
-        {/* LEFT COLUMN: SPOTS, ROD & BAIT */}
+        {/* LEFT COLUMN: ROD, MODE (BAIT/LURE), SPOTS */}
         <div className="lg:col-span-5 space-y-3">
           {/* Rod Card */}
           <div
-            className="rounded-xl border p-3 text-xs"
-            style={{ borderColor: RANK_META[curRod.rank].border, background: RANK_META[curRod.rank].bg }}
+            className="rounded-[12px] border p-3.5 text-xs space-y-2.5"
+            style={{
+              borderColor: hasRod ? RANK_META[curRod.rank].border : 'rgba(220,76,76,0.45)',
+              background: hasRod ? RANK_META[curRod.rank].bg : 'rgba(32,16,18,0.8)',
+            }}
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">{curRod.icon}</span>
-                <div>
-                  <div className="flex items-center gap-1.5 font-extrabold text-white">
+            {hasRod ? (
+              <div className="flex items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#f4f2ee]">
                     <RankBadge rank={curRod.rank} />
                     <span>{curRod.name}</span>
                   </div>
-                  <div className="text-[11px] text-cyan-200">
-                    +{curRod.luckBonus} May Mắn • Thanh kéo {Math.round(curRod.barSize * 100)}%
+                  <div className="font-mono-num text-[11px] text-[#b5b0a6]">
+                    +{curRod.luckBonus} May mắn · Thanh kéo {Math.round(effectiveBarSize * 100)}%
                   </div>
                 </div>
               </div>
-            </div>
-
-            {nextRod ? (
-              <div className="mt-2.5 rounded-lg border border-slate-800 bg-slate-950/80 p-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-bold text-amber-300">Lên [{nextRod.rank}] {nextRod.name}</span>
-                  <span className="font-bold text-yellow-300">{getStrictCraftFee(nextRod.upgradeGold)} LT</span>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 font-semibold text-[#f87171]">
+                  <ShieldAlert className="h-4 w-4 shrink-0" />
+                  <span>Chưa có Cần Câu</span>
                 </div>
-                <div className="mt-1 flex flex-wrap gap-2 text-[10px]">
+                <button
+                  onClick={buyRod}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-[8px] bg-[#f4f2ee] py-2 text-xs font-medium text-[#0f0f11] cursor-pointer hover:bg-[#e5e2dc]"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  <span>Mua Cần Câu Trúc (65 LT)</span>
+                </button>
+              </div>
+            )}
+
+            {hasRod && nextRod && (
+              <div className="rounded-[8px] border border-[rgba(244,242,238,0.1)] bg-[#121214]/85 p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-medium text-[#f4f2ee]">Nâng lên [{nextRod.rank}] {nextRod.name}</span>
+                  <span className="font-mono-num font-medium text-[#d4a853]">{getStrictCraftFee(nextRod.upgradeGold)} LT</span>
+                </div>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono-num text-[10px]">
                   {nextRod.upgradeMaterials.map((m) => {
                     const have = store.countTemplateInInventory(m.templateId);
                     return (
-                      <span key={m.templateId} className={have >= m.count ? 'text-emerald-300' : 'text-rose-300'}>
+                      <span key={m.templateId} className={have >= m.count ? 'text-[#3ea875]' : 'text-[#f87171]'}>
                         {m.name}: {have}/{m.count}
                       </span>
                     );
@@ -280,320 +336,360 @@ export const FishingPanel: React.FC = () => {
                 </div>
                 <button
                   onClick={store.upgradeFishingRod}
-                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-400 py-1.5 text-[11px] font-extrabold text-slate-950 cursor-pointer hover:brightness-110"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-[7px] bg-[#d4a853] py-1.5 text-[11px] font-semibold text-[#12100e] cursor-pointer hover:brightness-105"
                 >
-                  <ArrowUpCircle className="h-3.5 w-3.5" /> Nâng Cấp Cần Câu
+                  <ArrowUpCircle className="h-3.5 w-3.5" />
+                  <span>Nâng cấp cần câu</span>
                 </button>
               </div>
+            )}
+          </div>
+
+          {/* Mode Toggle: Live Bait vs Reusable Lure */}
+          <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 text-xs space-y-2.5">
+            <div className="grid grid-cols-2 gap-1 rounded-[8px] bg-[#0c0c0f] p-1 border border-[rgba(244,242,238,0.06)]">
+              <button
+                type="button"
+                disabled={phase !== 'idle'}
+                onClick={() => setMode('bait')}
+                className={`rounded-[6px] py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  mode === 'bait' ? 'bg-[#26262b] text-[#3ea875]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
+                }`}
+              >
+                Câu Mồi Tươi
+              </button>
+              <button
+                type="button"
+                disabled={phase !== 'idle'}
+                onClick={() => setMode('lure')}
+                className={`rounded-[6px] py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  mode === 'lure' ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
+                }`}
+              >
+                Câu Lure (Mồi giả)
+              </button>
+            </div>
+
+            {mode === 'bait' ? (
+              <div className="space-y-1.5">
+                <div className="text-[11px] text-[#7c776e]">Tiêu hao 1 mồi mỗi lần quăng. Hết mồi sẽ không thể thả cần.</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {FISHING_BAITS.map((b) => {
+                    const count = store.countTemplateInInventory(b.templateId);
+                    const selected = baitId === b.templateId;
+                    return (
+                      <div
+                        key={b.templateId}
+                        onClick={() => setBaitId(b.templateId)}
+                        className={`rounded-[8px] border p-2 cursor-pointer transition-colors space-y-1 ${
+                          selected
+                            ? 'border-[#3ea875]/70 bg-[#121e18]'
+                            : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] hover:border-[rgba(244,242,238,0.2)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 font-medium text-[#f4f2ee]">
+                          <span className="truncate text-[11px]">{b.name.replace('Mồi ', '')}</span>
+                          <span className={`font-mono-num text-[11px] ${count > 0 ? 'text-[#3ea875]' : 'text-[#f87171]'}`}>
+                            x{count}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono-num">
+                          <span className="text-[#9c968c]">+{b.luckBonus} LUK</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              buyItem(b.templateId, b.price, b.name);
+                            }}
+                            className="rounded bg-[#262116] border border-[#d4a853]/35 px-1.5 py-0.5 text-[#d4a853] hover:bg-[#332c1c] cursor-pointer"
+                          >
+                            +{b.price} LT
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
-              <div className="mt-2 text-[11px] font-bold text-amber-300">👑 Cần câu đã đạt cực hạn Hồng Mông SSS!</div>
+              <div className="space-y-1.5">
+                <div className="text-[11px] text-[#7c776e]">
+                  Tái sử dụng theo độ bền, bắt buộc kéo tay, hút cá săn mồi & cá nặng.
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {FISHING_LURES.map((l) => {
+                    const count = store.countTemplateInInventory(l.templateId);
+                    const dur = char.fishing?.lureDurability?.[l.templateId] ?? l.maxDurability;
+                    const durPct = count > 0 ? Math.max(0, Math.min(100, (dur / l.maxDurability) * 100)) : 0;
+                    const selected = lureId === l.templateId;
+                    return (
+                      <div
+                        key={l.templateId}
+                        onClick={() => setLureId(l.templateId)}
+                        className={`rounded-[8px] border p-2 cursor-pointer transition-colors space-y-1 ${
+                          selected
+                            ? 'border-[#d4a853]/75 bg-[#201d17]'
+                            : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] hover:border-[rgba(244,242,238,0.2)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 font-medium text-[#f4f2ee]">
+                          <span className="truncate text-[11px]">{l.name.replace('Mồi ', '')}</span>
+                          <span className={`font-mono-num text-[11px] ${count > 0 ? 'text-[#d4a853]' : 'text-[#f87171]'}`}>
+                            x{count}
+                          </span>
+                        </div>
+                        <div className="h-1 w-full rounded bg-[#0c0c0f] overflow-hidden">
+                          <div className="h-full bg-[#d4a853]" style={{ width: `${durPct}%` }} />
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono-num">
+                          <span className="text-[#9c968c]">
+                            {count > 0 ? `Bền ${dur}/${l.maxDurability}` : `+${l.luckBonus} LUK`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              buyItem(l.templateId, l.price, l.name);
+                            }}
+                            className="rounded bg-[#262116] border border-[#d4a853]/35 px-1.5 py-0.5 text-[#d4a853] hover:bg-[#332c1c] cursor-pointer"
+                          >
+                            +{l.price} LT
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
 
           {/* Fishing Spots */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3 text-xs space-y-1.5">
-            <div className="font-extrabold uppercase text-[10px] tracking-wider text-cyan-300">
-              Chọn Bãi Câu ({FISHING_SPOTS.length} khu — Phải đứng đúng Hồ / Biển)
-            </div>
+          <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 text-xs space-y-1.5">
+            <div className="font-medium text-[#b5b0a6]">Bãi câu ({FISHING_SPOTS.length})</div>
             {FISHING_SPOTS.map((sp) => {
               const levelLocked = char.level < sp.minLevel;
               const waterLocked = !fishingLocation.canFish || !fishingLocation.allowedSpotIds.includes(sp.id);
-              const locked = levelLocked || waterLocked;
               const active = spotId === sp.id;
               return (
                 <button
                   key={sp.id}
-                  disabled={locked || phase !== 'idle'}
+                  disabled={levelLocked || waterLocked || phase !== 'idle'}
                   onClick={() => setSpotId(sp.id)}
-                  className={`w-full rounded-xl border p-2 text-left transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  className={`w-full rounded-[8px] border p-2 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                     active && !waterLocked
-                      ? 'border-cyan-400 bg-cyan-500/15'
-                      : 'border-slate-800 bg-slate-900/70 hover:border-slate-600'
+                      ? 'border-[#38bdf8]/65 bg-[#12202a]'
+                      : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] hover:border-[rgba(244,242,238,0.2)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-white">
-                      {sp.icon} {sp.name}
-                    </span>
-                    <span className="text-[10px] font-bold" style={{ color: sp.color }}>
-                      {sp.ranks.join('–')} • Lv.{sp.minLevel}+
+                    <span className="font-medium text-[#f4f2ee]">{sp.name}</span>
+                    <span className="font-mono-num text-[10px]" style={{ color: sp.color }}>
+                      {sp.ranks.join('–')} · Lv.{sp.minLevel}+
                     </span>
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between text-[10px]">
-                    <span className="text-slate-400">Yêu cầu: {sp.requiredWaterLabel}</span>
-                    {waterLocked && <span className="text-rose-300 font-semibold">Chưa tới nơi</span>}
+                  <div className="mt-0.5 flex items-center justify-between text-[10px] text-[#7c776e]">
+                    <span>{sp.requiredWaterLabel}</span>
+                    {waterLocked && <span className="text-[#f87171]">Sai vùng nước</span>}
                   </div>
-                  {showFull && <div className="text-[10px] text-slate-400 mt-0.5">{sp.desc}</div>}
                 </button>
               );
             })}
           </div>
-
-          {/* Baits */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3 text-xs">
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="font-extrabold uppercase text-[10px] tracking-wider text-emerald-300">
-                Chọn Mồi Câu
-              </span>
-              {showFull && <span className="text-[10px] text-slate-400">Tăng bậc cá & cân nặng</span>}
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {FISHING_BAITS.map((b) => {
-                const count = store.countTemplateInInventory(b.templateId);
-                const selected = baitId === b.templateId;
-                return (
-                  <div
-                    key={b.templateId}
-                    onClick={() => setBaitId(b.templateId)}
-                    className={`rounded-xl border p-2 cursor-pointer transition ${
-                      selected ? 'border-emerald-400 bg-emerald-500/15' : 'border-slate-800 bg-slate-900/70'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between font-bold text-white">
-                      <span className="truncate">
-                        {b.icon} {b.name.split(' ').slice(1, 3).join(' ')}
-                      </span>
-                      <span className={count > 0 ? 'text-emerald-300' : 'text-rose-400'}>x{count}</span>
-                    </div>
-                    <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
-                      <span>+{b.luckBonus} LUK</span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          buyQuickBait(b.templateId, b.price, b.name);
-                        }}
-                        className="rounded bg-amber-400/20 px-1.5 py-0.5 font-bold text-amber-200 hover:bg-amber-400/35 cursor-pointer"
-                      >
-                        +{b.price} LT
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
         </div>
 
-        {/* RIGHT COLUMN: REAL-TIME MINIGAME + LAST CATCH + COLLECTION */}
+        {/* RIGHT COLUMN: WATER STATUS + REELING STAGE + COLLECTION */}
         <div className="lg:col-span-7 space-y-3">
-          {/* Water Proximity Gate Banner */}
+          {/* Water Location Status */}
           <div
-            className={`rounded-2xl border p-3.5 text-xs ${
+            className={`rounded-[12px] border p-3.5 text-xs ${
               fishingLocation.canFish
-                ? 'border-emerald-400/50 bg-emerald-950/35 text-emerald-100'
-                : 'border-rose-500/50 bg-rose-950/40 text-rose-100'
+                ? 'border-[#3ea875]/40 bg-[#121c17] text-[#d1fae5]'
+                : 'border-[#dc4c4c]/45 bg-[#201214] text-[#fecaca]'
             }`}
           >
             {fishingLocation.canFish ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-bold text-emerald-200">
-                  <Waves className="h-4 w-4 text-cyan-300" />
-                  <span>Đang đứng tại: {fishingLocation.locationLabel}</span>
+                <div className="flex items-center gap-2 font-medium text-[#f4f2ee]">
+                  <Waves className="h-4 w-4 text-[#38bdf8]" />
+                  <span>{fishingLocation.locationLabel}</span>
                 </div>
-                <span className="text-[11px] text-emerald-300 font-semibold">✓ Đủ điều kiện thả cần!</span>
+                <span className="text-[11px] text-[#3ea875]">Đủ điều kiện vùng nước</span>
               </div>
             ) : (
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 font-extrabold text-rose-200">
-                  <Compass className="h-4 w-4 text-rose-300" />
-                  <span>Không Thể Câu Cá Trên Đất Liền!</span>
-                </div>
-                <p className="text-[11px] text-rose-200/90 leading-snug">{fishingLocation.reason}</p>
-                {fishingLocation.nearestWaterDistM !== undefined && (
-                  <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-200">
-                    <MapPin className="h-3.5 w-3.5" />
-                    <span>
-                      {fishingLocation.nearestWaterLabel ?? 'Hồ nước gần nhất'} • Cách ~{fishingLocation.nearestWaterDistM}m
-                      {fishingLocation.nearestWaterX !== undefined && fishingLocation.nearestWaterY !== undefined
-                        ? ` (${Math.round(fishingLocation.nearestWaterX)}, ${Math.round(fishingLocation.nearestWaterY)})`
-                        : ''}
-                    </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#f87171]">
+                    <Compass className="h-4 w-4" />
+                    <span>Không thể câu trên đất khô</span>
                   </div>
-                )}
+                  <p className="text-[11px] text-[#fca5a5]">{fishingLocation.reason}</p>
+                </div>
+                <button
+                  onClick={() => store.setActiveModal('rift')}
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer"
+                >
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span>Mở Bản đồ</span>
+                </button>
               </div>
             )}
           </div>
 
-          {/* Interactive Lake Stage */}
-          <div className="rounded-2xl border border-cyan-500/40 bg-gradient-to-b from-slate-950 via-sky-950/40 to-cyan-950/60 p-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          {/* Interactive Reeling Stage */}
+          <div className="rounded-[12px] border border-[#38bdf8]/30 bg-[#12161b] p-4 text-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-sm font-extrabold" style={{ color: selectedSpot.color }}>
-                  {selectedSpot.icon} {selectedSpot.name}
+                <div className="text-sm font-semibold" style={{ color: selectedSpot.color }}>
+                  {selectedSpot.name}
                 </div>
-                <div className="text-[11px] text-slate-300">
-                  Cá trong túi: <b className="text-cyan-300">{fishInBag.length}</b> con • Kỷ lục:{' '}
-                  <b className="text-amber-300">
-                    {char.fishing?.biggestFishKg ? `${char.fishing.biggestFishName} (${char.fishing.biggestFishKg}kg)` : 'Chưa có'}
+                <div className="font-mono-num text-[11px] text-[#9c968c]">
+                  Cá trong túi: <b className="text-[#f4f2ee]">{fishInBag.length}</b> · Chế độ:{' '}
+                  <b className="text-[#d4a853]">
+                    {mode === 'bait'
+                      ? `${selectedBait.name} (x${baitCount})`
+                      : `${selectedLure.name} (x${lureCount})`}
                   </b>
                 </div>
               </div>
               <button
                 onClick={() => store.setActiveModal('market')}
-                className="rounded-xl border border-yellow-400/50 bg-yellow-400/15 px-3 py-1.5 font-extrabold text-yellow-200 hover:bg-yellow-400/25 cursor-pointer"
+                className="rounded-[8px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c]"
               >
-                💰 Bán Cá (Hệ Thống / Chợ Đen)
+                Bán cá tại Chợ
               </button>
             </div>
 
-            {/* Visual Water Stage */}
-            <div className="relative rounded-xl border border-cyan-400/30 bg-slate-950/80 p-4 overflow-hidden">
+            <div className="rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#0c1015] p-4">
               {phase === 'idle' && (
                 <div className="py-5 text-center space-y-3">
-                  <div className="text-3xl">🎣</div>
-                  <div className="text-slate-200 font-semibold">
-                    {showFull
-                      ? 'Thả cần để chơi Minigame giữ [Space] hoặc chuột (+14 May Mắn & cơ hội cá khổng lồ x1.45) hoặc Câu Nhanh Auto!'
-                      : 'Chọn chế độ câu:'}
-                  </div>
+                  {!castValidation.ok && (
+                    <div className="mx-auto max-w-md rounded-[8px] border border-[#dc4c4c]/35 bg-[#201214] px-3 py-2 text-[11px] text-[#fca5a5]">
+                      {castValidation.reason}
+                    </div>
+                  )}
                   <div className="flex flex-wrap justify-center gap-2.5">
                     <button
                       onClick={startCast}
-                      disabled={!canFishNow}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-5 py-2.5 text-xs font-extrabold text-slate-950 shadow-lg cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      disabled={!castValidation.ok}
+                      className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#f4f2ee] px-5 py-2.5 text-xs font-semibold text-[#0f0f11] cursor-pointer hover:bg-[#e5e2dc] disabled:opacity-40 disabled:cursor-not-allowed"
                     >
-                      <Anchor className="h-4 w-4" /> Thả Cần Câu Tay (+LUK)
+                      <Anchor className="h-4 w-4" />
+                      <span>{mode === 'lure' ? 'Quăng Lure (Kéo tay)' : 'Thả cần (Mồi tươi)'}</span>
                     </button>
                     <button
                       onClick={quickCatch}
-                      disabled={!canFishNow}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-4 py-2.5 text-xs font-extrabold text-emerald-200 hover:bg-emerald-500/30 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      disabled={!quickValidation.ok}
+                      title={mode === 'lure' ? 'Câu Lure bắt buộc kéo tay' : 'Câu nhanh tỉ lệ 35%, tốn 1 mồi'}
+                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.14)] bg-[#1b1b1f] px-4 py-2.5 text-xs font-medium text-[#f4f2ee] cursor-pointer hover:border-[#3ea875]/60 disabled:opacity-35 disabled:cursor-not-allowed"
                     >
-                      <Zap className="h-4 w-4" /> Câu Nhanh (35% • 25 TL)
+                      <Zap className="h-4 w-4 text-[#d4a853]" />
+                      <span>Câu nhanh (35%)</span>
                     </button>
                   </div>
                 </div>
               )}
 
               {phase === 'waiting' && (
-                <div className="py-7 text-center space-y-2">
-                  <div className="text-4xl animate-bounce">🔴</div>
-                  <div className="text-sm font-extrabold text-cyan-300">Phao đang nhấp nhô... Chờ cá cắn câu!</div>
+                <div className="py-7 text-center space-y-1.5">
+                  <div className="text-sm font-semibold text-[#38bdf8] animate-pulse">
+                    {mode === 'lure' ? 'Đang rê Lure mặt nước... Chờ cá săn mồi lao tới' : 'Phao đang nhấp nhô... Chờ cá cắn câu'}
+                  </div>
                 </div>
               )}
 
               {phase === 'reeling' && (
-                <div className="space-y-3 py-2">
-                  <div className="flex items-center justify-between text-xs font-extrabold">
-                    <span className="text-amber-300 animate-pulse">🐟 CÁ ĐANG CẮN CÂU!</span>
-                    <span className="text-cyan-300">Tiến độ: {Math.round(progress)}%</span>
+                <div className="space-y-3 py-1">
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span className="text-[#d4a853]">Cá đang cắn câu</span>
+                    <span className="font-mono-num text-[#38bdf8]">{Math.round(progress)}%</span>
                   </div>
-
-                  {/* Progress bar */}
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-900 border border-slate-700">
-                    <div
-                      className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-75"
-                      style={{ width: `${progress}%` }}
-                    />
+                  <div className="h-2.5 w-full overflow-hidden rounded bg-[#141418] border border-[rgba(244,242,238,0.1)]">
+                    <div className="h-full bg-[#3ea875] transition-all duration-75" style={{ width: `${progress}%` }} />
                   </div>
-
-                  {/* Water Tension Track */}
                   <div
                     onMouseDown={() => (holdingRef.current = true)}
                     onMouseUp={() => (holdingRef.current = false)}
                     onMouseLeave={() => (holdingRef.current = false)}
-                    className="relative h-12 w-full rounded-xl border-2 border-cyan-400/60 bg-sky-950/70 select-none cursor-pointer overflow-hidden"
+                    className="relative h-12 w-full rounded-[8px] border border-[#38bdf8]/50 bg-[#0d1f2d] select-none cursor-pointer overflow-hidden"
                   >
-                    {/* Player Green Catch Zone */}
                     <div
-                      className="absolute top-1 bottom-1 rounded-lg border-2 border-emerald-300 bg-emerald-400/30"
+                      className="absolute top-1 bottom-1 rounded-[6px] border border-[#3ea875] bg-[#3ea875]/30"
                       style={{
                         width: `${effectiveBarSize * 100}%`,
                         left: `${Math.max(0, Math.min(1 - effectiveBarSize, barPos - effectiveBarSize / 2)) * 100}%`,
                       }}
                     />
-                    {/* Swimming Fish */}
                     <div
-                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 text-2xl transition-none"
+                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#d4a853] text-[#0f0f11]"
                       style={{ left: `${fishPos * 100}%` }}
                     >
-                      🐟
+                      <Fish className="h-4 w-4 stroke-[2]" />
                     </div>
                   </div>
-
                   <button
                     onMouseDown={() => (holdingRef.current = true)}
                     onMouseUp={() => (holdingRef.current = false)}
                     onMouseLeave={() => (holdingRef.current = false)}
                     onTouchStart={() => (holdingRef.current = true)}
                     onTouchEnd={() => (holdingRef.current = false)}
-                    className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-3 text-sm font-black text-slate-950 shadow-lg active:scale-[0.99] cursor-pointer select-none"
+                    className="w-full rounded-[8px] bg-[#d4a853] py-2.5 text-xs font-semibold text-[#12100e] cursor-pointer select-none"
                   >
-                    GIỮ CHUỘT HOẶC PHÍM [SPACE] ĐỂ KÉO LƯỚI BẮT CÁ!
+                    Giữ chuột hoặc [Space] để giữ khung xanh bám sát cá
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Last Catch Result Card */}
             {lastCatch && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/60 bg-slate-950/90 p-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="text-2xl">{lastCatch.fishItem.icon}</span>
-                  <div>
-                    <div className="flex items-center gap-1.5 text-sm font-extrabold text-white">
-                      <RankBadge rank={lastCatch.rank} />
-                      <span>{lastCatch.fishName}</span>
-                    </div>
-                    <div className="text-[11px] text-slate-300">
-                      Sau thuế Thương Hội 15%: <b className="text-emerald-300">{getSystemSellAfterTax(lastCatch.officialPrice).net} LT</b> (Niêm yết {lastCatch.officialPrice} LT) • Chợ Đen ước tính:{' '}
-                      <b className="text-fuchsia-300">~{Math.round(lastCatch.officialPrice * 1.9)} LT</b>
-                      {lastCatch.bonusText && <span className="ml-2 text-amber-300 font-bold">{lastCatch.bonusText}</span>}
-                    </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#d4a853]/45 bg-[#1a1813] p-3">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f4f2ee]">
+                    <RankBadge rank={lastCatch.rank} />
+                    <span>{lastCatch.fishName}</span>
+                  </div>
+                  <div className="font-mono-num text-[11px] text-[#b5b0a6]">
+                    Bán niêm yết sau thuế: <b className="text-[#3ea875]">{getSystemSellAfterTax(lastCatch.officialPrice).net} LT</b>
+                    {lastCatch.lureRemaining !== undefined && (
+                      <span className="ml-2 text-[#d4a853]">· Lure còn {lastCatch.lureRemaining} lượt</span>
+                    )}
+                    {lastCatch.bonusText && <span className="ml-2 text-[#f0cb78]">{lastCatch.bonusText}</span>}
                   </div>
                 </div>
-
-                <div className="flex gap-1.5">
-                  <button
-                    onClick={() => store.sellToSystemFixed(lastCatch.fishItem.uid, 1)}
-                    className="rounded-lg bg-emerald-500/20 border border-emerald-400/50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 cursor-pointer"
-                  >
-                    Bán Niêm Yết (+{getSystemSellAfterTax(lastCatch.officialPrice).net} LT)
-                  </button>
-                  <button
-                    onClick={() => store.setActiveModal('market')}
-                    className="rounded-lg bg-fuchsia-500/20 border border-fuchsia-400/50 px-2.5 py-1.5 text-[11px] font-bold text-fuchsia-200 cursor-pointer"
-                  >
-                    Qua Chợ Đen
-                  </button>
-                </div>
+                <button
+                  onClick={() => store.sellToSystemFixed(lastCatch.fishItem.uid, 1)}
+                  className="rounded-[7px] border border-[#3ea875]/45 bg-[#122019] px-3 py-1.5 text-[11px] font-medium text-[#3ea875] cursor-pointer"
+                >
+                  Bán nhanh (+{getSystemSellAfterTax(lastCatch.officialPrice).net} LT)
+                </button>
               </div>
             )}
           </div>
 
-          {/* Fish Collection Encyclopedia (16 species) */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3 text-xs">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 font-extrabold text-amber-300">
-                <Trophy className="h-3.5 w-3.5" /> Đồ Giám Thủy Tộc ({caughtSpecies.length}/{FISH_SPECIES.length})
-              </span>
-              {showFull && (
-                <span className="inline-flex items-center gap-1 text-[10px] text-cyan-300">
-                  <Fish className="h-3 w-3" /> <Sparkles className="h-3 w-3" /> Cá bậc B–SSS có thể rơi Vảy Long Ngư & Rương Báu
-                </span>
-              )}
+          {/* Fish Collection Grid */}
+          <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 text-xs">
+            <div className="mb-2 flex items-center justify-between font-medium text-[#b5b0a6]">
+              <span>Đồ giám thủy tộc ({caughtSpecies.length}/{FISH_SPECIES.length})</span>
+              <span className="text-[11px] text-[#7c776e]">Cá câu được có thể bán hoặc cho Linh Thú ăn</span>
             </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-48 overflow-y-auto pr-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-44 overflow-y-auto pr-1">
               {FISH_SPECIES.map((f) => {
                 const caught = caughtSpecies.includes(f.id);
                 return (
                   <div
                     key={f.id}
-                    className={`rounded-lg border p-2 ${
-                      caught ? 'border-slate-700 bg-slate-900' : 'border-slate-800/60 bg-slate-950 opacity-50'
+                    className={`rounded-[7px] border p-2 ${
+                      caught ? 'border-[rgba(244,242,238,0.14)] bg-[#19191d]' : 'border-[rgba(244,242,238,0.05)] bg-[#111114] opacity-55'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <span>{f.icon}</span>
+                      <Fish className="h-3.5 w-3.5" style={{ color: f.color }} />
                       <RankBadge rank={f.rank} />
                     </div>
-                    <div className="mt-1 font-bold text-[11px] text-white truncate">{f.name}</div>
-                    <div className="text-[10px] text-slate-400">
-                      {f.minKg}–{f.maxKg}kg • {f.basePrice} LT
+                    <div className="mt-1 font-medium text-[11px] text-[#f4f2ee] truncate">{f.name}</div>
+                    <div className="font-mono-num text-[10px] text-[#7c776e]">
+                      {f.minKg}–{f.maxKg}kg · {f.basePrice} LT
                     </div>
-                    {showFull && <div className="mt-1 text-[10px] leading-tight text-slate-300">{f.desc}</div>}
                   </div>
                 );
               })}

@@ -20,6 +20,34 @@ export const ECONOMY_CONFIG = {
   RECALL_FEE: 30,
 } as const;
 
+export const FERTILIZER_FEE = 30;
+
+export const CURRENCY_RATES = {
+  HA_PER_TRUNG: 1_000,
+  TRUNG_PER_THUONG: 100,
+  HA_PER_THUONG: 100_000,
+} as const;
+
+export function splitSpiritStones(amount: number): {
+  thuong: number;
+  trung: number;
+  ha: number;
+  totalHa: number;
+} {
+  const totalHa = Math.max(0, Math.floor(Number.isFinite(amount) ? amount : 0));
+  const thuong = Math.floor(totalHa / CURRENCY_RATES.HA_PER_THUONG);
+  const rem = totalHa % CURRENCY_RATES.HA_PER_THUONG;
+  const trung = Math.floor(rem / CURRENCY_RATES.HA_PER_TRUNG);
+  const ha = rem % CURRENCY_RATES.HA_PER_TRUNG;
+  return { thuong, trung, ha, totalHa };
+}
+
+export function getFarmPlotUnlockFee(plotIndex: number): number {
+  if (plotIndex < 8) return 180;
+  if (plotIndex < 12) return 320;
+  return 550;
+}
+
 export const DUNGEON_ENTRY_FEES: Record<RankTier, number> = {
   F: 30,
   D: 60,

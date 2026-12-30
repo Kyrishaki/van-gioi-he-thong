@@ -16,6 +16,7 @@ import { computeCarryWeight } from './survival';
 import { computeDistanceThreat, ZONES } from './zones';
 import { getEffectiveSkillMpCost } from './alchemy';
 import { SYSTEM_MAP } from './systems';
+import { getPetHungerStatus } from './pets';
 
 export interface RngRollRecord {
   label: string;
@@ -1047,14 +1048,19 @@ export function resolveEnemyAndPetTurn(params: {
   let remainShield = Math.max(0, params.shieldHp);
   const woundProcs = { bleedDelta: 0, infectionDelta: 0, painDelta: 0, fracture: false };
 
-  // 1. Active pets support
+  // 1. Active pets support (scales with hunger; starving pets refuse to fight)
   const activePets = (params.char.pets ?? []).filter((p) => p.active);
   for (const pet of activePets) {
     const target = enemies.find((e) => e.hp > 0);
     if (!target) break;
+    const hStatus = getPetHungerStatus(pet);
+    if (hStatus.atkMult <= 0) {
+      summaryLines.push(`${pet.name} đói lả, không thể tấn công!`);
+      continue;
+    }
     const hitRoll = rollD100(rng);
     const hitOk = hitRoll <= 82;
-    const rawMin = Math.max(4, Math.round(pet.atk * (params.derived.petPowerMult ?? 1) * 0.85));
+    const rawMin = Math.max(4, Math.round(pet.atk * (params.derived.petPowerMult ?? 1) * hStatus.atkMult * 0.85));
     const rawMax = Math.max(rawMin + 2, Math.round(rawMin * 1.25));
     const dmg = hitOk ? Math.max(1, rollInt(rawMin, rawMax, rng) - Math.round(target.def * 0.3)) : 0;
     if (hitOk) {

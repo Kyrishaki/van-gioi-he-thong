@@ -137,7 +137,14 @@ export function normalizeCharacter(raw: CharacterState): CharacterState {
 
   const pets = (Array.isArray(raw.pets) ? raw.pets : [])
     .filter((p) => p && typeof p === 'object')
-    .map((p) => (p.rank ? p : { ...p, rank: toRankTier(p.rarity) }));
+    .map((p) => ({
+      ...p,
+      ...(p.rank ? {} : { rank: toRankTier(p.rarity) }),
+      hunger:
+        typeof p.hunger === 'number' && Number.isFinite(p.hunger)
+          ? Math.max(0, Math.min(100, Math.round(p.hunger)))
+          : 85,
+    }));
   const currentZone = raw.currentZone && ZONES[raw.currentZone] ? raw.currentZone : 'open_world';
   const fishing = raw.fishing ?? {
     rodRank: 'F',
@@ -409,6 +416,7 @@ export function buildNewCharacterState(params: {
       createStaticItem('art_substitute_talisman', 1),
       createStaticItem('tool_fishing_rod', 1),
       createStaticItem('bait_worm', 5),
+      createStaticItem('pet_kibble', 3),
       createStaticItem('tool_smith_hammer', 1),
       createStaticItem('tool_alchemy_cauldron', 1),
       createStaticItem('tool_farm_hoe', 1),

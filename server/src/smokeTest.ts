@@ -30,8 +30,10 @@ import {
   getAuctionListingFee,
   getAuctionSellerProceeds,
   getDungeonEntryFee,
+  getFarmPlotUnlockFee,
   getNpcBuyPrice,
   getNpcSellPrice,
+  splitSpiritStones,
 } from '../../shared/economyConfig';
 import {
   computeDistanceThreat,
@@ -43,11 +45,16 @@ import {
 import {
   evaluateFishingLocation,
   FISH_SPECIES,
+  FISHING_LURES,
   FISHING_RODS,
   FISHING_SPOTS,
+  getFishingLocationForZone,
   getSystemOfficialPrice,
   rollFishingCatch,
+  validateFishingCast,
 } from '../../shared/fishing';
+import { applyFeedPet, drainPetHunger, getPetHungerStatus } from '../../shared/pets';
+import { evaluatePlantingSuitability } from '../../shared/farming';
 import { RANK_ORDER } from '../../shared/ranks';
 import { DUNGEONS } from '../../shared/dungeons';
 import { REALM_ORDER, REALMS, WORLD_MAP_ITEMS } from '../../shared/realms';
@@ -1681,6 +1688,104 @@ async function runSmokeTest() {
       'idle',
       'Auto-Pilot stops when character is dead'
     );
+
+    // Realistic Fishing (Rod + Bait / Lure + Zone water)
+    const lakeLoc = getFishingLocationForZone('open_world');
+    const volcanoLoc = getFishingLocationForZone('volcano');
+    assert.equal(lakeLoc.canFish, true, 'Open world allows fishing');
+    assert.equal(volcanoLoc.canFish, false, 'Volcano blocks fishing');
+    assert.equal(FISHING_LURES.length, 4, '4 lure tiers defined');
+    assert.equal(
+      validateFishingCast({ hasRod: false, mode: 'bait', baitCount: 5, lureCount: 0, location: lakeLoc, spotId: 'spot_hub_lake', charLevel: 1, spotMinLevel: 1, quickMode: false }).ok,
+      false,
+      'Rejects fishing without rod'
+    );
+    assert.equal(
+      validateFishingCast({ hasRod: true, mode: 'bait', baitCount: 0, lureCount: 0, location: lakeLoc, spotId: 'spot_hub_lake', charLevel: 1, spotMinLevel: 1, quickMode: false }).ok,
+      false,
+      'Rejects bait mode with 0 bait'
+    );
+    assert.equal(
+      validateFishingCast({ hasRod: true, mode: 'lure', baitCount: 0, lureCount: 1, location: lakeLoc, spotId: 'spot_hub_lake', charLevel: 1, spotMinLevel: 1, quickMode: true }).ok,
+      false,
+      'Rejects quick cast in lure mode'
+    );
+    assert.equal(
+      validateFishingCast({ hasRod: true, mode: 'lure', baitCount: 0, lureCount: 1, location: volcanoLoc, spotId: 'spot_hub_lake', charLevel: 1, spotMinLevel: 1, quickMode: false }).ok,
+      false,
+      'Rejects lure fishing in dry volcano zone'
+    );
+    assert.equal(
+      validateFishingCast({ hasRod: true, mode: 'lure', baitCount: 0, lureCount: 1, location: lakeLoc, spotId: 'spot_hub_lake', charLevel: 1, spotMinLevel: 1, quickMode: false }).ok,
+      true,
+      'Allows manual lure cast at lake'
+    );
+    const lureCatch = rollFishingCatch({ spotId: 'spot_ocean', rodRank: 'A', lureId: 'lure_crank', luk: 20, manualBonus: true });
+    assert.ok((lureCatch.fishItem.weightKg ?? 0) > 0, 'Lure fishing catch returns valid fish');
+
+    // Realistic Pet Hunger & Feeding
+    const testPet = {
+      uid: 'pet_test_1',
+      speciesId: 'slime_linh_khi',
+      name: 'Slime Test',
+      originalName: 'Slime Test',
+      rarity: 'common' as const,
+      rank: 'D' as const,
+      level: 1,
+      exp: 0,
+      hp: 100,
+      maxHp: 100,
+      atk: 20,
+      def: 10,
+      speed: 120,
+      loyalty: 75,
+      evolutionStage: 1,
+      personality: 'Tham Ăn' as const,
+      specialSkill: 'Phun Nhớt',
+      color: '#4ade80',
+      active: true,
+      hunger: 85,
+    };
+    assert.equal(getPetHungerStatus(testPet).atkMult, 1.1, 'Full pet gets +10% ATK');
+    assert.equal(getPetHungerStatus({ ...testPet, hunger: 50 }).atkMult, 1.0, 'Normal pet gets 1.0x ATK');
+    assert.equal(getPetHungerStatus({ ...testPet, hunger: 20 }).atkMult, 0.75, 'Hungry pet gets -25% ATK');
+    assert.equal(getPetHungerStatus({ ...testPet, hunger: 0 }).atkMult, 0, 'Starving pet refuses to fight');
+    const drainedPet = drainPetHunger(testPet, 2);
+    assert.equal(drainedPet.hunger, 75, 'Glutton pet loses 5 hunger/turn');
+    const fed = applyFeedPet({ ...testPet, hunger: 30 }, { hungerGain: 45, expGain: 70, loyaltyGain: 8, healPct: 0.35 });
+    assert.equal(fed.pet.hunger, 75, 'Feeding restores hunger');
+    assert.equal(fed.leveled, true, 'Feeding grants EXP & levels up');
+
+    // Starving pet deals 0 damage in combat
+    apChar.isDead = false;
+    apChar.pets = [{ ...testPet, hunger: 0 }];
+    const starveTurn = resolveEnemyAndPetTurn({
+      char: apChar,
+      derived: apDerived,
+      enemies: [{ ...apEnemy, hp: 500, maxHp: 500 }],
+      defendBuff: false,
+      shieldHp: 0,
+      isNight: false,
+    });
+    assert.ok(starveTurn.summaryLines.some((l) => l.includes('đói lả')), 'Combat warns when pet is starving');
+    assert.equal(starveTurn.enemies[0].hp, 500, 'Starving pet deals 0 damage');
+
+    // Realistic Farming (Soil + Climate + Seed + Hoe)
+    assert.equal(evaluatePlantingSuitability({ seedId: 'seed_linh_thao', plotIndex: 0, currentZone: 'open_world', hasSeedInBag: false, hasHoe: true }).allowed, false, 'Blocks without seed');
+    assert.equal(evaluatePlantingSuitability({ seedId: 'seed_linh_thao', plotIndex: 0, currentZone: 'open_world', hasSeedInBag: true, hasHoe: false }).allowed, false, 'Blocks without hoe');
+    assert.equal(evaluatePlantingSuitability({ seedId: 'seed_bang_tuyet_lien', plotIndex: 8, currentZone: 'open_world', hasSeedInBag: true, hasHoe: true }).allowed, false, 'Blocks frost lotus on volcanic soil');
+    const frostIdeal = evaluatePlantingSuitability({ seedId: 'seed_bang_tuyet_lien', plotIndex: 10, currentZone: 'glacier', hasSeedInBag: true, hasHoe: true });
+    assert.equal(frostIdeal.allowed, true, 'Allows frost lotus on frost crystal soil');
+    assert.equal(frostIdeal.speedMult, 1.25, 'Glacier climate gives +25% speed');
+
+    // Coherent 3-Tier Currency helpers
+    const split = splitSpiritStones(102500);
+    assert.equal(split.thuong, 1);
+    assert.equal(split.trung, 2);
+    assert.equal(split.ha, 500);
+    assert.equal(getFarmPlotUnlockFee(6), 180);
+    assert.equal(getFarmPlotUnlockFee(9), 320);
+    assert.equal(getFarmPlotUnlockFee(14), 550);
 
     console.log('[SMOKE] ALL CHECKS PASSED SUCCESSFULLY!');
   } finally {

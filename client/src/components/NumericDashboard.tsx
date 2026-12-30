@@ -69,6 +69,7 @@ import { sfx } from '../audio/sfx';
 import { type ModalId, useGameStore } from '../store/useGameStore';
 import { RankBadge } from './RankBadge';
 import { ActionStage, type ActionVisualEvent } from './ActionStage';
+import { CurrencyBadge } from './CurrencyBadge';
 
 type RightTab = 'log' | 'chat';
 type MobileTab = 'play' | 'menu' | 'log';
@@ -689,6 +690,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       setSkillTurnCds((prev) => prev.map((v) => Math.max(0, v - 1)) as [number, number, number, number]);
       setSystemTurnCd((v) => Math.max(0, v - 1));
       setTurnNumber((n) => n + 1);
+      store.drainActivePetsHunger(1);
       setCombatBusy(false);
     },
     [char, derived, combatBusy, enemies, skillTurnCds, systemTurnCd, selectedEnemyUid, appendLog, turnNumber, defendBuff, shieldHp, processDefeatedEnemies, store, triggerFx]
@@ -1432,7 +1434,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
               <span className="h-1.5 w-1.5 rounded-full bg-[#5b9bd5]" />
               {Math.round(char.mp)}/{Math.round(derived.maxMp)}
             </span>
-            <span className="text-[#d4a853] font-medium">{Math.round(char.gold).toLocaleString()} LT</span>
+            <CurrencyBadge amount={char.gold} compact />
 
             <div className="flex items-center gap-1 font-sans">
               <button

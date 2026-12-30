@@ -41,6 +41,7 @@ import { wsClient } from '../api/wsClient';
 import { sfx } from '../audio/sfx';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
+import { CurrencyBadge } from './CurrencyBadge';
 import { sysTipHandlers } from './SystemTooltip';
 import { buildItemTooltip } from '../utils/tooltipBuilders';
 
@@ -120,6 +121,12 @@ const SYSTEM_QUICK_BUY_IDS = [
   'bait_worm',
   'bait_herb',
   'bait_meat',
+  'lure_spoon',
+  'lure_minnow',
+  'lure_crank',
+  'lure_dragon',
+  'pet_kibble',
+  'pet_elixir_treat',
   ...SEEDS.map((s) => s.id),
 ];
 
@@ -195,7 +202,9 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
     itemName: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showLedger, setShowLedger] = useState(false);
   const [pendingActionKey, setPendingActionKey] = useState<string | null>(null);
+  const currencyLedger = useGameStore((s) => s.currencyLedger);
 
   const txInFlightRef = useRef(false);
 
@@ -730,6 +739,39 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
       }
       accent={activeStallMeta.color}
     >
+      {/* Currency Breakdown & Collapsible Ledger */}
+      <div className="mb-3 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-3.5 py-2.5 text-xs space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CurrencyBadge amount={char.gold} showRate />
+          <button
+            type="button"
+            onClick={() => setShowLedger((v) => !v)}
+            className="rounded-[6px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-2.5 py-1 text-[11px] font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
+          >
+            {showLedger ? 'Ẩn sổ thu chi' : `Sổ thu chi (${currencyLedger.length})`}
+          </button>
+        </div>
+        {showLedger && (
+          <div className="border-t border-[rgba(244,242,238,0.07)] pt-2 max-h-40 overflow-y-auto space-y-1 font-mono-num text-[11px]">
+            {currencyLedger.length === 0 ? (
+              <div className="font-sans text-[#7c776e]">Chưa có giao dịch trong phiên này.</div>
+            ) : (
+              currencyLedger.map((entry) => (
+                <div key={entry.id} className="flex items-center justify-between gap-2">
+                  <span className="font-sans text-[#b5b0a6] truncate">{entry.reason}</span>
+                  <span className="shrink-0 flex items-center gap-2">
+                    <span className={entry.delta >= 0 ? 'text-[#3ea875]' : 'text-[#f87171]'}>
+                      {entry.delta >= 0 ? `+${entry.delta.toLocaleString()}` : entry.delta.toLocaleString()} LT
+                    </span>
+                    <span className="text-[#7c776e]">(còn {entry.balanceAfter.toLocaleString()})</span>
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Stall Selector Strip (keeps 4 stalls distinct while preserving full General Market) */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(239,233,222,0.08)] bg-[#12110f] p-1.5">
         <div className="flex flex-wrap gap-1.5">

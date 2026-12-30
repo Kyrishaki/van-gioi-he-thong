@@ -52,6 +52,184 @@ export interface FishingBaitDef {
   price: number;
 }
 
+export interface FishingLureDef {
+  templateId: string;
+  name: string;
+  icon: string;
+  rank: RankTier;
+  maxDurability: number;
+  luckBonus: number;
+  weightBonus: number;
+  predatorBonus: number;
+  price: number;
+  desc: string;
+}
+
+export const FISHING_LURES: FishingLureDef[] = [
+  {
+    templateId: 'lure_spoon',
+    name: 'Mồi Lure Thìa Đồng',
+    icon: '🥄',
+    rank: 'D',
+    maxDurability: 18,
+    luckBonus: 10,
+    weightBonus: 1.18,
+    predatorBonus: 1.45,
+    price: 90,
+    desc: 'Lure kim loại phản sáng, tái sử dụng 18 lần, thu hút cá săn mồi nhỏ.',
+  },
+  {
+    templateId: 'lure_minnow',
+    name: 'Mồi Lure Cá Sắt (Minnow)',
+    icon: '🪝',
+    rank: 'C',
+    maxDurability: 25,
+    luckBonus: 22,
+    weightBonus: 1.35,
+    predatorBonus: 1.75,
+    price: 210,
+    desc: 'Mô phỏng cá nhỏ bơi giật, tăng 75% tỉ lệ dính cá săn mồi.',
+  },
+  {
+    templateId: 'lure_crank',
+    name: 'Mồi Lure Huyền Thiết',
+    icon: '⚙️',
+    rank: 'A',
+    maxDurability: 32,
+    luckBonus: 38,
+    weightBonus: 1.55,
+    predatorBonus: 2.1,
+    price: 460,
+    desc: 'Mồi giả lặn sâu chuyên săn Cá Mập, Cá Voi và cá biển lớn.',
+  },
+  {
+    templateId: 'lure_dragon',
+    name: 'Mồi Lure Long Lân',
+    icon: '🐲',
+    rank: 'SSS',
+    maxDurability: 45,
+    luckBonus: 60,
+    weightBonus: 1.85,
+    predatorBonus: 2.6,
+    price: 980,
+    desc: 'Mồi giả chế từ vảy giao long, dẫn dụ Giao Long & Côn Bằng SSS.',
+  },
+];
+
+export const LURE_MAP: Record<string, FishingLureDef> = Object.fromEntries(
+  FISHING_LURES.map((l) => [l.templateId, l])
+);
+
+export const PREDATOR_FISH_IDS = new Set([
+  'fish_tre',
+  'fish_kiem',
+  'fish_luon',
+  'fish_map',
+  'fish_voi',
+  'fish_giao_long',
+  'fish_huyet_long',
+  'fish_con_bang',
+]);
+
+export function getFishingLocationForZone(zone: ZoneId): WaterProximityInfo {
+  if (zone === 'hub' || zone === 'open_world' || zone === 'forest') {
+    return {
+      canFish: true,
+      waterKind: 'lake',
+      locationLabel: 'Hồ Vạn Giới & Suối Thanh Mộc',
+      allowedSpotIds: ['spot_hub_lake'],
+      nearestWaterDistM: 0,
+      nearestWaterLabel: 'Hồ Vạn Giới',
+    };
+  }
+  if (zone === 'poison_swamp') {
+    return {
+      canFish: true,
+      waterKind: 'swamp_lake',
+      locationLabel: 'Đầm Lầy Vạn Độc',
+      allowedSpotIds: ['spot_hub_lake', 'spot_swamp'],
+      nearestWaterDistM: 0,
+      nearestWaterLabel: 'Đầm Lầy Vạn Độc',
+    };
+  }
+  if (zone === 'glacier') {
+    return {
+      canFish: true,
+      waterKind: 'ice_lake',
+      locationLabel: 'Băng Hồ Tuyệt Vực',
+      allowedSpotIds: ['spot_hub_lake', 'spot_glacier'],
+      nearestWaterDistM: 0,
+      nearestWaterLabel: 'Băng Hồ Tuyệt Vực',
+    };
+  }
+  if (zone === 'deep_ocean') {
+    return {
+      canFish: true,
+      waterKind: 'ocean',
+      locationLabel: 'Long Cung Biển Sâu',
+      allowedSpotIds: ['spot_hub_lake', 'spot_ocean'],
+      nearestWaterDistM: 0,
+      nearestWaterLabel: 'Long Cung Biển Sâu',
+    };
+  }
+  if (zone === 'heaven_realm' || zone === 'sky_islands' || zone === 'chaos_abyss') {
+    return {
+      canFish: true,
+      waterKind: 'void_sea',
+      locationLabel: 'Hồ Tinh Hà Tiên Vực',
+      allowedSpotIds: ['spot_hub_lake', 'spot_ocean', 'spot_void_sea'],
+      nearestWaterDistM: 0,
+      nearestWaterLabel: 'Hồ Tinh Hà',
+    };
+  }
+  return {
+    canFish: false,
+    waterKind: null,
+    locationLabel: 'Đất khô (Không có vùng nước)',
+    allowedSpotIds: [],
+    reason:
+      'Vùng hiện tại không có hồ hay biển. Hãy sang Vạn Giới Thành, Đại Lục, Thanh Mộc Lâm, Đầm Lầy, Băng Tinh Cốc, Long Cung hoặc Thiên Giới để câu cá.',
+  };
+}
+
+export function validateFishingCast(params: {
+  hasRod: boolean;
+  mode: 'bait' | 'lure';
+  baitCount: number;
+  lureCount: number;
+  location: WaterProximityInfo;
+  spotId: string;
+  charLevel: number;
+  spotMinLevel: number;
+  quickMode: boolean;
+}): { ok: boolean; reason?: string } {
+  if (!params.hasRod) {
+    return { ok: false, reason: 'Cần có Cần Câu trong túi đồ mới thể thả cần.' };
+  }
+  if (!params.location.canFish || !params.location.allowedSpotIds.includes(params.spotId)) {
+    return {
+      ok: false,
+      reason: params.location.reason ?? 'Vùng hiện tại không phù hợp với bãi câu này.',
+    };
+  }
+  if (params.charLevel < params.spotMinLevel) {
+    return { ok: false, reason: `Cần đạt cấp ${params.spotMinLevel} để câu tại bãi này.` };
+  }
+  if (params.mode === 'bait') {
+    if (params.baitCount < 1) {
+      return { ok: false, reason: 'Hết mồi tươi! Hãy mua thêm mồi hoặc chuyển sang Câu Lure.' };
+    }
+  } else {
+    if (params.lureCount < 1) {
+      return { ok: false, reason: 'Chưa có Mồi Lure đã chọn! Hãy mua Lure tại cửa hàng.' };
+    }
+    if (params.quickMode) {
+      return { ok: false, reason: 'Câu Lure cần kéo cần thủ công, không hỗ trợ Câu nhanh.' };
+    }
+  }
+  return { ok: true };
+}
+
 export interface FishSpeciesDef {
   id: string;
   name: string;
@@ -511,6 +689,7 @@ export function rollFishingCatch(params: {
   spotId: string;
   rodRank: RankTier;
   baitId?: string | null;
+  lureId?: string | null;
   luk: number;
   manualBonus?: boolean;
 }): {
@@ -523,26 +702,29 @@ export function rollFishingCatch(params: {
   const spot = FISHING_SPOTS.find((s) => s.id === params.spotId) ?? FISHING_SPOTS[0];
   const rod = getRodForRank(params.rodRank);
   const bait = FISHING_BAITS.find((b) => b.templateId === params.baitId);
+  const lure = params.lureId ? LURE_MAP[params.lureId] : undefined;
 
   const luckScore =
     params.luk * 0.35 +
     rod.luckBonus +
     (bait?.luckBonus ?? 0) +
+    (lure?.luckBonus ?? 0) +
     (params.manualBonus ? 14 : 0);
 
   const pool = FISH_SPECIES.filter((f) => spot.ranks.includes(f.rank));
   const candidates = pool.length > 0 ? pool : FISH_SPECIES;
 
-  // Higher rank inside spot gets boosted by luckScore
+  // Higher rank inside spot gets boosted by luckScore; lures strongly attract predators
   const weighted = candidates.map((f) => {
     const posInSpot = spot.ranks.indexOf(f.rank);
-    const rankWeight =
+    const baseRankWeight =
       posInSpot === 0
         ? Math.max(18, 65 - luckScore * 0.45)
         : posInSpot === 1
           ? 28 + luckScore * 0.35
           : 10 + luckScore * 0.48;
-    return { fish: f, weight: Math.max(4, rankWeight) };
+    const predatorMult = lure && PREDATOR_FISH_IDS.has(f.id) ? lure.predatorBonus : 1;
+    return { fish: f, weight: Math.max(4, baseRankWeight * predatorMult) };
   });
 
   const totalW = weighted.reduce((s, w) => s + w.weight, 0);
@@ -558,9 +740,10 @@ export function rollFishingCatch(params: {
 
   const giantMult = params.manualBonus && Math.random() < 0.25 ? 1.45 : 1.0;
   const weightRatio = Math.random();
+  const weightMult = lure ? lure.weightBonus : (bait?.weightBonus ?? 1);
   const rawKg =
     (picked.minKg + (picked.maxKg - picked.minKg) * weightRatio) *
-    (bait?.weightBonus ?? 1) *
+    weightMult *
     giantMult;
   const weightKg = Number(rawKg.toFixed(1));
   const adjustedPrice = Math.round(picked.basePrice * (0.85 + weightRatio * 0.75) * giantMult);

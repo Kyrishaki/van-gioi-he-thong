@@ -595,6 +595,70 @@ export const STATIC_ITEMS: Record<string, StaticItemDef> = {
     description: 'Thần mồi câu Giao Long & Côn Bằng SSS (+45 May Mắn, +60% Cân Nặng).',
   },
 
+  // Reusable Fishing Lures (Durability-based, predatory fish attraction)
+  lure_spoon: {
+    templateId: 'lure_spoon',
+    name: 'Mồi Lure Thìa Đồng',
+    category: 'lure',
+    rarity: 'uncommon',
+    icon: '🥄',
+    color: '#d4a853',
+    basePrice: 90,
+    description: 'Lure kim loại tái sử dụng 18 lần, thu hút cá săn mồi nhỏ (+10 LUK, +45% cá săn mồi).',
+  },
+  lure_minnow: {
+    templateId: 'lure_minnow',
+    name: 'Mồi Lure Cá Sắt (Minnow)',
+    category: 'lure',
+    rarity: 'rare',
+    icon: '🪝',
+    color: '#38bdf8',
+    basePrice: 210,
+    description: 'Mồi giả lặn lửng tái sử dụng 25 lần (+22 LUK, +75% cá săn mồi).',
+  },
+  lure_crank: {
+    templateId: 'lure_crank',
+    name: 'Mồi Lure Huyền Thiết',
+    category: 'lure',
+    rarity: 'epic',
+    icon: '⚙️',
+    color: '#c084fc',
+    basePrice: 460,
+    description: 'Lure lặn sâu tái sử dụng 32 lần (+38 LUK, +110% cá săn mồi).',
+  },
+  lure_dragon: {
+    templateId: 'lure_dragon',
+    name: 'Mồi Lure Long Lân',
+    category: 'lure',
+    rarity: 'mythic',
+    icon: '🐲',
+    color: '#fde047',
+    basePrice: 980,
+    description: 'Lure vảy giao long tái sử dụng 45 lần (+60 LUK, +160% cá săn mồi).',
+  },
+
+  // Pet Foods
+  pet_kibble: {
+    templateId: 'pet_kibble',
+    name: 'Lương Khô Linh Thú',
+    category: 'consumable',
+    rarity: 'common',
+    icon: '🦴',
+    color: '#d4a853',
+    basePrice: 18,
+    description: 'Thức ăn khô cho Linh Thú: +35 Độ no, +25 EXP, +5 Thân thiện.',
+  },
+  pet_elixir_treat: {
+    templateId: 'pet_elixir_treat',
+    name: 'Linh Đan Dưỡng Thú',
+    category: 'consumable',
+    rarity: 'rare',
+    icon: '🍡',
+    color: '#3ea875',
+    basePrice: 75,
+    description: 'Đan dược thượng hạng cho Linh Thú: +80 Độ no, +110 EXP, +15 Thân thiện, hồi 100% HP.',
+  },
+
   // 7 Ranked Treasure Chests (F -> SSS)
   chest_F: {
     templateId: 'chest_F',

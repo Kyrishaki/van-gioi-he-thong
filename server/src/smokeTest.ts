@@ -73,6 +73,14 @@ import { BACKGROUND_POOL, rollRandomBackground } from '../../shared/bio';
 import { checkProfessionRequirement, PROFESSIONS } from '../../shared/professions';
 import { TITLES } from '../../shared/titles';
 import { getNextTutorialQuest, HIDDEN_QUESTS, isTutorialFinished, TUTORIAL_QUESTS } from '../../shared/progression';
+import {
+  ALL_FEATURE_UNLOCK_IDS,
+  getMilestoneStatus,
+  isDepthTierUnlocked,
+  isFeatureUnlocked,
+  PROGRESSION_MILESTONES,
+  rollSerendipityFate,
+} from '../../shared/milestones';
 import { computeCarryWeight, computeSurvivalMoodles, MANUAL_ACTION_META } from '../../shared/survival';
 import {
   computePlayerAttackPreview,
@@ -1413,12 +1421,13 @@ async function runSmokeTest() {
       age: 20,
       backgroundId: 'bg_orphan_alley',
     });
-    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'tool_fishing_rod'), 'New char starts with fishing rod (full freedom)');
-    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'tool_smith_hammer'), 'New char starts with smith hammer (full freedom)');
-    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'tool_alchemy_cauldron'), 'New char starts with alchemy cauldron (full freedom)');
-    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'tool_farm_hoe'), 'New char starts with farm hoe (full freedom)');
-    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'orb_basic'), 'New char starts with capture orbs (full freedom)');
-    assert.ok(neutralChar.inventory.some((i) => i.templateId === 'book_appraisal'), 'New char starts with appraisal book (full freedom)');
+    // Verify Progression & Capability-Gated Feature Unlocks (Quest / Fate / Innate Affinity)
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_fishing_rod'), 'Neutral char does not start with fishing rod');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_smith_hammer'), 'Neutral char does not start with smith hammer');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_alchemy_cauldron'), 'Neutral char does not start with alchemy cauldron');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'tool_farm_hoe'), 'Neutral char does not start with farm hoe');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'orb_basic'), 'Neutral char does not start with capture orbs');
+    assert.ok(!neutralChar.inventory.some((i) => i.templateId === 'book_appraisal'), 'Neutral char does not start with appraisal book');
 
     const strippedChar = { ...neutralChar, inventory: [] };
     const neutralCaps = getCharacterCapabilities(strippedChar);
@@ -1428,11 +1437,35 @@ async function runSmokeTest() {
     assert.equal(neutralCaps.farming.unlocked, false);
     assert.equal(neutralCaps.pets.unlocked, false);
     assert.equal(neutralCaps.appraisal.unlocked, false);
-    assert.equal(canAccessModal(neutralChar, 'fishing').allowed, true);
-    assert.equal(canAccessModal(neutralChar, 'craft').allowed, true);
-    assert.equal(canAccessModal(neutralChar, 'farm').allowed, true);
-    assert.equal(canAccessModal(neutralChar, 'pets').allowed, true);
+    assert.equal(canAccessModal(neutralChar, 'fishing').allowed, false);
+    assert.equal(canAccessModal(neutralChar, 'craft').allowed, false);
+    assert.equal(canAccessModal(neutralChar, 'farm').allowed, false);
+    assert.equal(canAccessModal(neutralChar, 'pets').allowed, false);
     assert.equal(canAccessModal(neutralChar, 'market').allowed, true);
+
+    // Structured 6-Chapter Progression & Serendipity Fate checks
+    assert.equal(PROGRESSION_MILESTONES.length, 8, 'Expected 8 progression milestones');
+    for (const fid of ALL_FEATURE_UNLOCK_IDS) {
+      assert.equal(isFeatureUnlocked(strippedChar, fid), false, `Neutral Lv.1 starts with ${fid} locked`);
+    }
+    assert.equal(isDepthTierUnlocked(strippedChar, 'tutorial').unlocked, true, 'Near-town depth unlocked at Lv.1');
+    assert.equal(isDepthTierUnlocked(strippedChar, 'outskirts').unlocked, false, 'Outskirts locked at Lv.1');
+    assert.equal(isDepthTierUnlocked({ ...strippedChar, kills: 3 }, 'outskirts').unlocked, true, 'Outskirts unlocks at 3 kills');
+    assert.equal(getMilestoneStatus(strippedChar, 'ms_autopilot').ready, false);
+    assert.equal(getMilestoneStatus({ ...strippedChar, kills: 2 }, 'ms_autopilot').ready, true, 'Auto-Pilot unlocks at 2 kills');
+    assert.equal(getMilestoneStatus({ ...strippedChar, kills: 3 }, 'ms_fishing').ready, false, 'Fishing needs allocated stat too');
+    assert.equal(
+      getMilestoneStatus({ ...strippedChar, kills: 3, allocatedStats: { ...strippedChar.allocatedStats, atk: 1 } }, 'ms_fishing').ready,
+      true,
+      'Fishing milestone ready at 3 kills + 1 stat point'
+    );
+    const fateHit = rollSerendipityFate(strippedChar, () => 0.01);
+    assert.ok(fateHit && fateHit.milestone.id, 'Low RNG roll triggers serendipity fate for locked feature');
+    const allUnlockedChar = {
+      ...strippedChar,
+      progression: { unlockedFeatures: [...ALL_FEATURE_UNLOCK_IDS], claimedMilestoneIds: [], discoveredFateIds: [] },
+    };
+    assert.equal(rollSerendipityFate(allUnlockedChar, () => 0.01), null, 'No fate triggers once all features unlocked');
 
     const appraisalBookChar = {
       ...strippedChar,

@@ -8,12 +8,14 @@ import {
   Dices,
   Droplets,
   Fish,
+  Flag,
   Flame,
   FlaskConical,
   Footprints,
   Hammer,
   Heart,
   LayoutGrid,
+  Lock,
   LogOut,
   MessageSquare,
   Pause,
@@ -60,6 +62,16 @@ import {
   type WildDepthTier,
 } from '../../../shared/numericCombat';
 import { SKILL_MAP } from '../../../shared/skills';
+import {
+  getLockedFeatureUnlockGuide,
+  getMilestoneStatus,
+  getNextActiveMilestone,
+  isDepthTierUnlocked,
+  isFeatureUnlocked,
+  PROGRESSION_MILESTONES,
+  rollSerendipityFate,
+} from '../../../shared/milestones';
+import type { FeatureUnlockId } from '../../../shared/types';
 import { applyExpGain, computeNextLevelExp, MAX_LEVEL } from '../../../shared/stats';
 import { SYSTEM_MAP } from '../../../shared/systems';
 import { ZONES } from '../../../shared/zones';
@@ -381,6 +393,36 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     setLastLootSummary(null);
     const res = rollWildEncounter(char.currentZone, selectedDepth, char.level, false);
     if (res.kind === 'event' && res.event) {
+      const fateHit = rollSerendipityFate(char);
+      if (fateHit) {
+        store.triggerSerendipityFate(fateHit.milestone.id);
+        triggerFx({ kind: 'explore', label: 'CƠ DUYÊN!', success: true, isCrit: true });
+        const fateRolls = [
+          {
+            label: 'Cơ duyên kỳ ngộ',
+            formula: `1d100 ≤ ${fateHit.chancePct}%`,
+            rolled: fateHit.rolled,
+            target: fateHit.chancePct,
+            success: true,
+          },
+          ...res.rolls,
+        ];
+        setLastTelemetry({
+          title: `Cơ duyên · ${fateHit.milestone.fateTitle}`,
+          summary: `${fateHit.milestone.fateStory} (Mở khóa: ${fateHit.milestone.featureLabel})`,
+          rolls: fateRolls,
+          tone: 'crit',
+        });
+        appendLog({
+          category: 'explore',
+          title: `Cơ duyên · ${fateHit.milestone.fateTitle}`,
+          summary: `Mở khóa ${fateHit.milestone.featureLabel}`,
+          rolls: fateRolls,
+          tone: 'crit',
+        });
+        return;
+      }
+
       const ev = res.event;
       if (ev.goldDelta && ev.goldDelta > 0) store.grantGold(ev.goldDelta, ev.title);
       if (ev.items) ev.items.forEach((it) => store.addItemToInventory(it));
@@ -696,9 +738,12 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     [char, derived, combatBusy, enemies, skillTurnCds, systemTurnCd, selectedEnemyUid, appendLog, turnNumber, defendBuff, shieldHp, processDefeatedEnemies, store, triggerFx]
   );
 
+  const isAdminBypass = Boolean(store.adminBypassGates && authUser?.role === 'admin');
+  const autoPilotUnlocked = char ? isFeatureUnlocked(char, 'auto_pilot', isAdminBypass) : false;
+
   // Smart Auto-Pilot Bot loop
   useEffect(() => {
-    if (!autoPilot.enabled || !char || !derived) return;
+    if (!autoPilot.enabled || !autoPilotUnlocked || !char || !derived) return;
     if (char.isDead) {
       setAutoPilot((p) => ({ ...p, enabled: false }));
       setAutoStatus('Đã dừng (nhân vật gục)');
@@ -738,6 +783,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     return () => window.clearTimeout(timer);
   }, [
     autoPilot,
+    autoPilotUnlocked,
     char,
     derived,
     activeModal,
@@ -757,10 +803,32 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     store,
   ]);
 
+  const modalFeatureMap: Partial<Record<Exclude<ModalId, null>, FeatureUnlockId>> = useMemo(
+    () => ({
+      fishing: 'fishing',
+      farm: 'farm',
+      pets: 'pets',
+      craft: 'craft',
+      rift: 'rift',
+      pvp: 'pvp',
+      faction: 'faction',
+    }),
+    []
+  );
+
   const navigate = useCallback((id: ModalId) => {
+    if (id !== null && char) {
+      const reqFeature = modalFeatureMap[id];
+      if (reqFeature && !isFeatureUnlocked(char, reqFeature, isAdminBypass)) {
+        store.pushToast('Tính năng chưa mở khóa', getLockedFeatureUnlockGuide(char, reqFeature), 'warn');
+        store.setActiveModal('progress');
+        setMobileTab('play');
+        return;
+      }
+    }
     store.setActiveModal(id);
     setMobileTab('play');
-  }, [store]);
+  }, [store, char, modalFeatureMap, isAdminBypass]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -768,7 +836,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const tag = el?.tagName ?? '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement)?.isContentEditable) return;
       if (e.key === 'F1') { e.preventDefault(); store.toggleHotkeysModal(); return; }
-      if (e.key === 'F8') { e.preventDefault(); setAutoPilot((p) => ({ ...p, enabled: !p.enabled })); return; }
+      if (e.key === 'F8') {
+        e.preventDefault();
+        if (!autoPilotUnlocked) {
+          store.pushToast('Auto-Pilot chưa mở khóa', char ? getLockedFeatureUnlockGuide(char, 'auto_pilot') : '', 'warn');
+          navigate('progress');
+          return;
+        }
+        setAutoPilot((p) => ({ ...p, enabled: !p.enabled }));
+        return;
+      }
       if (e.key === 'F9' && authUser?.role === 'admin') { e.preventDefault(); navigate(activeModal === 'admin' ? null : 'admin'); return; }
       if (e.key === 'Escape') {
         if (drawerOpenLg) return setDrawerOpenLg(false);
@@ -795,11 +872,17 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       else if (k === 't') executeCommand('skill', 3);
       else if (k === 'z') executeCommand('system_skill');
       else if (k === 'd') executeCommand('defend');
-      else if (k === 'c') executeCommand('capture');
+      else if (k === 'c') {
+        if (char && isFeatureUnlocked(char, 'pets', isAdminBypass)) {
+          executeCommand('capture');
+        } else {
+          store.pushToast('Ngự thú chưa mở khóa', char ? getLockedFeatureUnlockGuide(char, 'pets') : '', 'warn');
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModal, authUser?.role, drawerOpenLg, executeCommand, navigate, store, useQuickPotion]);
+  }, [activeModal, authUser?.role, autoPilotUnlocked, char, drawerOpenLg, executeCommand, isAdminBypass, navigate, store, useQuickPotion]);
 
   const sendChat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -818,9 +901,18 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const inBattle = aliveCount > 0;
   const primaryGaugeRoll = lastTelemetry?.rolls.find((r) => r.formula.includes('1d100')) ?? null;
   const activePetsCount = char.pets.filter((p) => p.active).length;
+  const petsUnlocked = isFeatureUnlocked(char, 'pets', isAdminBypass);
+  const readyMilestoneCount = PROGRESSION_MILESTONES.filter(
+    (m) => getMilestoneStatus(char, m.id, isAdminBypass).ready
+  ).length;
+  const unlockedFeatureCount = PROGRESSION_MILESTONES.filter(
+    (m) => getMilestoneStatus(char, m.id, isAdminBypass).unlocked
+  ).length;
+  const nextMilestone = getNextActiveMilestone(char, isAdminBypass);
 
   const mainNav: NavItemDef[] = [
     { id: null, label: 'Chiến đấu', icon: <Swords className="h-4 w-4 stroke-[1.5]" /> },
+    { id: 'progress', label: 'Tiến trình', icon: <Flag className="h-4 w-4 stroke-[1.5]" /> },
     { id: 'rift', label: 'Bản đồ', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
     { id: 'pvp', label: 'PvP', icon: <Trophy className="h-4 w-4 stroke-[1.5]" /> },
     { id: 'inventory', label: 'Nhân vật', icon: <Backpack className="h-4 w-4 stroke-[1.5]" /> },
@@ -836,6 +928,18 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   ];
 
   const renderBadge = (id: ModalId) => {
+    if (id !== null) {
+      const reqFeature = modalFeatureMap[id];
+      if (reqFeature && !isFeatureUnlocked(char, reqFeature, isAdminBypass)) {
+        return <Lock className="h-3.5 w-3.5 text-[#7c776e]" />;
+      }
+    }
+    if (id === 'progress') {
+      if (readyMilestoneCount > 0) {
+        return <span className="rounded bg-[#d4a853] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#12100e]">+{readyMilestoneCount}</span>;
+      }
+      return <span className="font-mono-num text-[11px] text-[#7c776e]">{unlockedFeatureCount}/{PROGRESSION_MILESTONES.length}</span>;
+    }
     if (id === 'inventory' && char.unspentStatPoints > 0) {
       return <span className="font-mono-num text-[11px] text-[#d4a853]">+{char.unspentStatPoints}</span>;
     }
@@ -981,7 +1085,67 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         </div>
       </section>
 
-      {/* Auto-Pilot Bot Control Strip */}
+      {/* Active Progression Tracker Strip */}
+      {nextMilestone && (
+        <section
+          className={`flex flex-wrap items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 text-xs ${
+            nextMilestone.status.ready
+              ? 'border-[#d4a853]/60 bg-[#201d15]'
+              : 'border-[rgba(244,242,238,0.08)] bg-[#141417]'
+          }`}
+        >
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Flag className="h-3.5 w-3.5 text-[#d4a853] shrink-0" />
+              <span className="font-medium text-[#d4a853]">Chương {nextMilestone.def.chapter}</span>
+              <span className="font-medium text-[#f4f2ee] truncate">{nextMilestone.def.title}</span>
+              <span className="font-mono-num text-[11px] text-[#9c968c]">
+                · {nextMilestone.status.current}/{nextMilestone.status.target}
+              </span>
+            </div>
+            <div className="h-1 w-full max-w-sm rounded bg-[#0c0c0f] overflow-hidden">
+              <div
+                className="h-full bg-[#d4a853] transition-all"
+                style={{ width: `${nextMilestone.status.percent}%` }}
+              />
+            </div>
+          </div>
+
+          {nextMilestone.status.ready ? (
+            <button
+              onClick={() => store.claimProgressionMilestone(nextMilestone.def.id)}
+              className="rounded-[8px] bg-[#d4a853] px-3 py-1.5 text-xs font-semibold text-[#12100e] cursor-pointer hover:brightness-105 shrink-0"
+            >
+              Nhận & Mở {nextMilestone.def.featureLabel}
+            </button>
+          ) : (
+            <button
+              onClick={() => navigate('progress')}
+              className="rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-3 py-1.5 text-[11px] font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer shrink-0"
+            >
+              Xem tiến trình
+            </button>
+          )}
+        </section>
+      )}
+
+      {/* Auto-Pilot Bot Control Strip (gated by progression/fate) */}
+      {!autoPilotUnlocked ? (
+        <section className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-[#9c968c]">
+            <Lock className="h-3.5 w-3.5 text-[#7c776e] shrink-0" />
+            <span>
+              <b className="text-[#d6cfc3]">Auto-Pilot [F8] đang khóa</b> — {getLockedFeatureUnlockGuide(char, 'auto_pilot')}
+            </span>
+          </div>
+          <button
+            onClick={() => navigate('progress')}
+            className="rounded-[7px] border border-[#d4a853]/35 bg-[#201d17] px-2.5 py-1 text-[11px] font-medium text-[#d4a853] cursor-pointer shrink-0"
+          >
+            Mở Tiến trình
+          </button>
+        </section>
+      ) : (
       <section className={`flex flex-wrap items-center justify-between gap-2 rounded-[12px] border px-3.5 py-2.5 transition-colors ${
         autoPilot.enabled
           ? 'border-[#3ea875]/45 bg-[#121916]'
@@ -1059,6 +1223,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           )}
         </div>
       </section>
+      )}
 
       <ActionStage
         zoneId={char.currentZone}
@@ -1166,17 +1331,19 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
               <button
                 onClick={() => executeCommand('capture')}
-                disabled={combatBusy || !targetEnemy || Boolean(targetEnemy.isPvp)}
+                disabled={combatBusy || !petsUnlocked || !targetEnemy || Boolean(targetEnemy.isPvp)}
                 className="rounded-[10px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] p-2.5 text-left hover:border-[#3ea875]/60 disabled:opacity-40 cursor-pointer space-y-0.5"
               >
                 <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
                   <span>Bắt</span>
                   <span className="sys-keycap">C</span>
                 </div>
-                <div className="font-mono-num text-[11px] text-[#3ea875]">
-                  {targetEnemy && !targetEnemy.isPvp
-                    ? `${Math.min(92, Math.max(8, Math.round((targetEnemy.captureBaseRate + (1 - targetEnemy.hp / Math.max(1, targetEnemy.maxHp)) * 0.45 + (derived.captureBonus ?? 0)) * 100)))}%`
-                    : '—'}
+                <div className={`font-mono-num text-[11px] ${petsUnlocked ? 'text-[#3ea875]' : 'text-[#7c776e]'}`}>
+                  {!petsUnlocked
+                    ? 'Khóa'
+                    : targetEnemy && !targetEnemy.isPvp
+                      ? `${Math.min(92, Math.max(8, Math.round((targetEnemy.captureBaseRate + (1 - targetEnemy.hp / Math.max(1, targetEnemy.maxHp)) * 0.45 + (derived.captureBonus ?? 0)) * 100)))}%`
+                      : '—'}
                 </div>
               </button>
 
@@ -1232,20 +1399,35 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           <div className="grid grid-cols-2 gap-2.5">
             {WILD_DEPTH_TIERS.map((d) => {
               const active = selectedDepthId === d.id;
+              const gate = isDepthTierUnlocked(char, d.id, isAdminBypass);
               return (
                 <button
                   key={d.id}
+                  disabled={!gate.unlocked}
                   onClick={() => setSelectedDepthId(d.id)}
-                  className={`rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer space-y-1 ${
-                    active ? 'border-[#d4a853]/65 bg-[#201d17]' : 'border-[rgba(244,242,238,0.08)] bg-[#121214] hover:border-[rgba(244,242,238,0.2)]'
+                  className={`rounded-[10px] border p-3.5 text-left transition-colors space-y-1 ${
+                    !gate.unlocked
+                      ? 'border-[rgba(244,242,238,0.06)] bg-[#101013] opacity-55 cursor-not-allowed'
+                      : active
+                        ? 'border-[#d4a853]/65 bg-[#201d17] cursor-pointer'
+                        : 'border-[rgba(244,242,238,0.08)] bg-[#121214] hover:border-[rgba(244,242,238,0.2)] cursor-pointer'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-[#f4f2ee]">{DEPTH_SHORT_LABEL[d.id]}</span>
+                    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#f4f2ee]">
+                      {!gate.unlocked && <Lock className="h-3.5 w-3.5 text-[#7c776e]" />}
+                      <span>{DEPTH_SHORT_LABEL[d.id]}</span>
+                    </span>
                     <span className="font-mono-num text-xs text-[#d4a853]">{d.rankRange}</span>
                   </div>
                   <div className="font-mono-num text-xs text-[#7c776e]">
-                    Quái {d.monsterChancePct}% · <span className="text-[#3ea875]">x{d.rewardMult.toFixed(1)}</span>
+                    {!gate.unlocked ? (
+                      <span className="font-sans text-[11px] text-[#9c968c]">{gate.reason}</span>
+                    ) : (
+                      <>
+                        Quái {d.monsterChancePct}% · <span className="text-[#3ea875]">x{d.rewardMult.toFixed(1)}</span>
+                      </>
+                    )}
                   </div>
                 </button>
               );

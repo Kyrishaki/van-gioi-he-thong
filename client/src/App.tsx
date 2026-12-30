@@ -33,6 +33,7 @@ const LeaderboardModal = lazy(() =>
   import('./components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
 );
 const AdminPanel = lazy(() => import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel })));
+const ProgressionPanel = lazy(() => import('./components/ProgressionPanel').then((m) => ({ default: m.ProgressionPanel })));
 
 export const App: React.FC = () => {
   const authUser = useGameStore((s) => s.authUser);
@@ -297,6 +298,7 @@ export const App: React.FC = () => {
         </div>
       }
     >
+      {modal === 'progress' && <ProgressionPanel />}
       {modal === 'system' && <SystemPanel />}
       {modal === 'inventory' && <InventoryPanel />}
       {modal === 'pets' && <PetPanel />}

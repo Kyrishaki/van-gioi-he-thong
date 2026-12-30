@@ -6,16 +6,19 @@ import type {
   CharacterAvatar,
   CharacterGender,
   CharacterOriginId,
+  CharacterProgressionState,
   CharacterState,
   CharacterStats,
   CoinStatRoll,
   FarmPlot,
+  FeatureUnlockId,
   PetInstance,
   RaceId,
   SkillProgress,
   SystemId,
 } from '../../shared/types';
 import { rollRandomCharacterBio } from '../../shared/bio';
+import { ALL_FEATURE_UNLOCK_IDS, createInitialProgressionState } from '../../shared/milestones';
 import { createInitialHiddenQuestState, createInitialTutorialState, TUTORIAL_QUESTS } from '../../shared/progression';
 import { computeDerivedStats, createEmptyStats, getExpToNextForLevel, INITIAL_EXP_TO_NEXT, MAX_LEVEL, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
 import { createInitialAdventurerState } from '../../shared/quests';
@@ -178,6 +181,27 @@ export function normalizeCharacter(raw: CharacterState): CharacterState {
     tutorial = { completedIds: allIds, claimedIds: allIds, dismissed: true };
   }
   const hiddenQuests = raw.hiddenQuests ?? createInitialHiddenQuestState();
+  let progression: CharacterProgressionState;
+  if (raw.progression && Array.isArray(raw.progression.unlockedFeatures)) {
+    progression = {
+      unlockedFeatures: Array.from(new Set(raw.progression.unlockedFeatures)),
+      claimedMilestoneIds: Array.isArray(raw.progression.claimedMilestoneIds) ? raw.progression.claimedMilestoneIds : [],
+      discoveredFateIds: Array.isArray(raw.progression.discoveredFateIds) ? raw.progression.discoveredFateIds : [],
+    };
+  } else {
+    const inferred: FeatureUnlockId[] = [];
+    if (clampedLevel >= 6 || safeKillsCheck >= 20) {
+      inferred.push(...ALL_FEATURE_UNLOCK_IDS);
+    } else {
+      if (safeKillsCheck >= 2) inferred.push('auto_pilot');
+      if (inventory.some((i) => i.templateId === 'tool_fishing_rod') || (fishing.totalCatches ?? 0) > 0) inferred.push('fishing');
+      if (inventory.some((i) => i.templateId === 'tool_farm_hoe') || (raw.farm?.plots ?? []).some((p) => Boolean(p.seedId))) inferred.push('farm');
+      if (inventory.some((i) => i.category === 'capture_orb') || pets.length > 0) inferred.push('pets');
+      if (inventory.some((i) => i.templateId === 'tool_smith_hammer' || i.templateId === 'tool_alchemy_cauldron')) inferred.push('craft');
+      if (clampedLevel >= 5 || safeKillsCheck >= 18) inferred.push('rift');
+    }
+    progression = createInitialProgressionState(inferred);
+  }
   const raceId: RaceId = raw.raceId && RACES[raw.raceId] ? raw.raceId : 'human';
   const skillTreeNodes = Array.isArray(raw.skillTreeNodes) ? raw.skillTreeNodes : [];
   const skillPoints =
@@ -236,6 +260,7 @@ export function normalizeCharacter(raw: CharacterState): CharacterState {
     unlockedTitleIds,
     tutorial,
     hiddenQuests,
+    progression,
     unlockedMaps,
     discoveredSettlements,
     activeTreasureMarker: raw.activeTreasureMarker ?? null,
@@ -407,22 +432,13 @@ export function buildNewCharacterState(params: {
       createStaticItem('mat_ngo_dao', 2),
       createStaticItem('pot_hp_small', 5),
       createStaticItem('pot_mp_small', 5),
-      createStaticItem('orb_basic', 5),
-      createStaticItem('mat_linh_moc', 2),
-      createStaticItem('mat_quai_hach', 2),
-      createStaticItem('mat_huyen_thiet', 3),
-      createStaticItem('mat_thao_duoc', 4),
-      createStaticItem('mat_nuoc_suoi', 4),
       createStaticItem('art_substitute_talisman', 1),
-      createStaticItem('tool_fishing_rod', 1),
-      createStaticItem('bait_worm', 5),
-      createStaticItem('pet_kibble', 3),
-      createStaticItem('tool_smith_hammer', 1),
-      createStaticItem('tool_alchemy_cauldron', 1),
-      createStaticItem('tool_farm_hoe', 1),
-      createStaticItem('seed_linh_thao', 4),
-      createStaticItem('seed_huyet_sam', 2),
-      createStaticItem('book_appraisal', 1),
+      ...(innate.fishing ? [createStaticItem('tool_fishing_rod', 1), createStaticItem('bait_worm', 5)] : []),
+      ...(innate.farming ? [createStaticItem('tool_farm_hoe', 1), createStaticItem('seed_linh_thao', 4)] : []),
+      ...(innate.pets ? [createStaticItem('orb_basic', 5), createStaticItem('pet_kibble', 3)] : []),
+      ...(innate.forging ? [createStaticItem('tool_smith_hammer', 1), createStaticItem('mat_huyen_thiet', 3)] : []),
+      ...(innate.alchemy ? [createStaticItem('tool_alchemy_cauldron', 1), createStaticItem('mat_thao_duoc', 4)] : []),
+      ...(innate.appraisal ? [createStaticItem('book_appraisal', 1)] : []),
       ...(originDef?.starterItemId ? [createStaticItem(originDef.starterItemId, 1)] : []),
       ...(originDef?.extraStarterItems ?? []).map((x) => createStaticItem(x.id, x.count)),
     ],
@@ -452,6 +468,12 @@ export function buildNewCharacterState(params: {
     unlockedTitleIds: [],
     tutorial: createInitialTutorialState(),
     hiddenQuests: createInitialHiddenQuestState(),
+    progression: createInitialProgressionState([
+      ...(innate.fishing ? (['fishing'] as FeatureUnlockId[]) : []),
+      ...(innate.farming ? (['farm'] as FeatureUnlockId[]) : []),
+      ...(innate.pets ? (['pets'] as FeatureUnlockId[]) : []),
+      ...(innate.forging || innate.alchemy ? (['craft'] as FeatureUnlockId[]) : []),
+    ]),
     unlockedMaps: [],
     discoveredSettlements: [],
     activeTreasureMarker: null,

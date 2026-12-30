@@ -797,6 +797,22 @@ export interface SkillProgress {
   uses: number;
 }
 
+export type FeatureUnlockId =
+  | 'auto_pilot'
+  | 'fishing'
+  | 'farm'
+  | 'pets'
+  | 'craft'
+  | 'rift'
+  | 'pvp'
+  | 'faction';
+
+export interface CharacterProgressionState {
+  unlockedFeatures: FeatureUnlockId[];
+  claimedMilestoneIds: string[];
+  discoveredFateIds: string[];
+}
+
 export interface FishingState {
   rodRank: RankTier;
   totalCatches: number;
@@ -847,6 +863,7 @@ export interface CharacterState {
   unlockedTitleIds?: string[];
   tutorial?: TutorialQuestState;
   hiddenQuests?: HiddenQuestState;
+  progression?: CharacterProgressionState;
   unlockedMaps?: string[];
   discoveredSettlements?: string[];
   activeTreasureMarker?: { zone: ZoneId; x: number; y: number; label: string } | null;

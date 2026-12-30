@@ -118,6 +118,7 @@ import {
 } from '../../../shared/systems';
 import { SKILL_MAP, SKILLS } from '../../../shared/skills';
 import { createStaticItem, generateRandomEquipment, LIFE_ARTIFACT_IDS, openBlindBox, openTreasureChest, RECIPES, rollRarity, SEED_MAP } from '../../../shared/items';
+import { getMilestoneStatus, PROGRESSION_MILESTONE_MAP } from '../../../shared/milestones';
 import { canAccessModal } from '../../../shared/capabilities';
 import {
   ECONOMY_CONFIG,
@@ -142,6 +143,7 @@ import { sfx } from '../audio/sfx';
 export type ModalId =
   | 'house'
   | null
+  | 'progress'
   | 'system'
   | 'inventory'
   | 'pets'
@@ -510,6 +512,8 @@ interface GameStoreState {
   grantTutorialSupplies: () => void;
   triggerHiddenQuest: (hqId: string) => void;
   claimHiddenQuestReward: (hqId: string) => void;
+  claimProgressionMilestone: (milestoneId: string) => boolean;
+  triggerSerendipityFate: (milestoneId: string) => boolean;
 }
 
 let saveTimer: number | null = null;
@@ -4686,6 +4690,98 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       `+${hqGold} LT, +${hq.rewardExp} EXP & Danh hiệu [${tDef?.name ?? hq.rewardTitleId}]!`,
       'loot'
     );
+  },
+
+  claimProgressionMilestone: (milestoneId) => {
+    const cur = get().character;
+    if (!cur) return false;
+    const def = PROGRESSION_MILESTONE_MAP[milestoneId];
+    if (!def) return false;
+    const st = getMilestoneStatus(cur, milestoneId, false);
+    if (st.claimed || !st.ready) return false;
+
+    const gainedGold = def.rewardGold > 0 ? get().grantGold(def.rewardGold, `Tiến trình: ${def.title}`) : 0;
+    for (const rw of def.rewardItems) {
+      get().addItemToInventory(createStaticItem(rw.templateId, rw.count));
+    }
+
+    get().updateCharacter((c) => {
+      const prevProg = c.progression ?? { unlockedFeatures: [], claimedMilestoneIds: [], discoveredFateIds: [] };
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(
+        c.level,
+        c.exp,
+        c.expToNext || getExpToNextForLevel(c.level),
+        def.rewardExp
+      );
+      return {
+        ...c,
+        level,
+        exp,
+        expToNext,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5,
+        skillPoints: (c.skillPoints ?? 0) + gainedLevels,
+        progression: {
+          unlockedFeatures: Array.from(new Set([...prevProg.unlockedFeatures, def.featureId])),
+          claimedMilestoneIds: Array.from(new Set([...prevProg.claimedMilestoneIds, def.id])),
+          discoveredFateIds: prevProg.discoveredFateIds,
+        },
+      };
+    });
+
+    sfx.playLevelUp();
+    get().pushToast(
+      `Đã mở khóa: ${def.featureLabel}!`,
+      `+${gainedGold} LT · +${def.rewardExp} EXP${def.rewardItems.length > 0 ? ` · +${def.rewardItems.map((i) => i.label).join(', ')}` : ''}`,
+      'system'
+    );
+    get().showGlobalBanner('Hoàn thành Tiến trình', `Đã mở khóa ${def.featureLabel} (${def.title})!`, 'event');
+    return true;
+  },
+
+  triggerSerendipityFate: (milestoneId) => {
+    const cur = get().character;
+    if (!cur) return false;
+    const def = PROGRESSION_MILESTONE_MAP[milestoneId];
+    if (!def) return false;
+
+    const fateGold = Math.round(def.rewardGold * 0.6);
+    const fateExp = Math.round(def.rewardExp * 0.6);
+    if (fateGold > 0) get().grantGold(fateGold, `Cơ duyên: ${def.fateTitle}`);
+    for (const rw of def.rewardItems) {
+      get().addItemToInventory(createStaticItem(rw.templateId, rw.count));
+    }
+
+    get().updateCharacter((c) => {
+      const prevProg = c.progression ?? { unlockedFeatures: [], claimedMilestoneIds: [], discoveredFateIds: [] };
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(
+        c.level,
+        c.exp,
+        c.expToNext || getExpToNextForLevel(c.level),
+        fateExp
+      );
+      return {
+        ...c,
+        level,
+        exp,
+        expToNext,
+        unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedLevels * 5,
+        skillPoints: (c.skillPoints ?? 0) + gainedLevels,
+        progression: {
+          unlockedFeatures: Array.from(new Set([...prevProg.unlockedFeatures, def.featureId])),
+          claimedMilestoneIds: prevProg.claimedMilestoneIds,
+          discoveredFateIds: Array.from(new Set([...prevProg.discoveredFateIds, def.fateId])),
+        },
+      };
+    });
+
+    sfx.playLevelUp();
+    get().pushToast(
+      `Cơ duyên: ${def.fateTitle}!`,
+      `Đã mở khóa ${def.featureLabel} (+${fateGold} LT, +${fateExp} EXP)`,
+      'system'
+    );
+    get().showGlobalBanner('Cơ duyên kỳ ngộ!', `${def.fateTitle} — Mở khóa ${def.featureLabel}`, 'event');
+    return true;
   },
 }));
 

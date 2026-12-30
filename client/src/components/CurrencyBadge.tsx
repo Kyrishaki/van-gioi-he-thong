@@ -30,7 +30,7 @@ export const CurrencyBadge: React.FC<Props> = ({ amount, showRate, compact }) =>
       )}
       <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-1.5 py-0.5 text-[#e5dfd3] font-medium">
         <span>{ha.toLocaleString()}</span>
-        <span className="font-sans text-[10px] text-[#9c968c]">Hạ</span>
+        <span className="font-sans text-[10px] text-[#9c968c]">{compact ? 'Hạ LT' : 'Hạ'}</span>
       </span>
       {showRate && (
         <span className="font-sans text-[10px] text-[#7c776e] ml-1">

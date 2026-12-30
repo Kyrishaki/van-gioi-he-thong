@@ -1764,44 +1764,51 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
             <div className="h-px w-full bg-[rgba(239,233,222,0.08)]" />
 
-            {/* Talents Snapshot */}
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[#9c958a]">Thiên phú ({talents.length})</span>
-                <span className="font-mono-num text-[11px] text-[#9c958a]">
-                  {step >= 3 ? 'Đã định' : 'Dự kiến'}
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                {talents.map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between gap-2 rounded-[6px] border border-[rgba(239,233,222,0.08)] bg-[#161513] px-2.5 py-1.5"
-                  >
-                    <span className="truncate text-[#efe9de]">{t.name}</span>
-                    <RankBadge rank={getTalentRank(t)} />
+            {/* Talents Snapshot (only revealed from Step 3+) */}
+            {step >= 3 && (
+              <>
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#9c958a]">Thiên phú ({talents.length})</span>
+                    <span className="font-mono-num text-[11px] text-[#d4a853]">Đã định</span>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="h-px w-full bg-[rgba(239,233,222,0.08)]" />
-
-            {/* System Snapshot */}
-            <div className="space-y-1.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[#9c958a]">Hệ thống</span>
-                <RankBadge rank={system.rank} />
-              </div>
-              <div className="rounded-[8px] border border-[rgba(239,233,222,0.1)] bg-[#161513] px-3 py-2">
-                <div className="font-medium truncate" style={{ color: system.color }}>
-                  {system.name}
+                  <div className="space-y-1.5">
+                    {talents.map((t) => (
+                      <div
+                        key={t.id}
+                        className="flex items-center justify-between gap-2 rounded-[6px] border border-[rgba(239,233,222,0.08)] bg-[#161513] px-2.5 py-1.5"
+                      >
+                        <span className="truncate text-[#efe9de]">{t.name}</span>
+                        <RankBadge rank={getTalentRank(t)} />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="mt-0.5 text-[11px] text-[#9c958a] truncate">
-                  {SYSTEM_GENRE_META[system.genre].label} · {system.debuffs.length} debuff
+                <div className="h-px w-full bg-[rgba(239,233,222,0.08)]" />
+              </>
+            )}
+
+            {/* System Snapshot (only revealed on Step 4) */}
+            {step >= 4 ? (
+              <div className="space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#9c958a]">Hệ thống</span>
+                  <RankBadge rank={system.rank} />
+                </div>
+                <div className="rounded-[8px] border border-[rgba(239,233,222,0.1)] bg-[#161513] px-3 py-2">
+                  <div className="font-medium truncate" style={{ color: system.color }}>
+                    {system.name}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[#9c958a] truncate">
+                    {SYSTEM_GENRE_META[system.genre].label} · {system.debuffs.length} debuff
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="rounded-[8px] border border-[rgba(239,233,222,0.06)] bg-[#141311] px-3 py-2 text-[11px] text-[#7c776e]">
+                {step < 3 ? 'Thiên phú & Hệ thống sẽ thức tỉnh ở Bước 3 và 4.' : 'Hệ thống sẽ thức tỉnh ở Bước 4.'}
+              </div>
+            )}
           </aside>
         </div>
       </div>

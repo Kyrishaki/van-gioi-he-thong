@@ -117,13 +117,14 @@ import {
   runLifeSimulation,
   SYSTEM_MAP,
 } from '../../../shared/systems';
-import { SKILL_MAP, SKILLS } from '../../../shared/skills';
+import { getSkillLearnRequirement, SKILL_MAP, SKILLS } from '../../../shared/skills';
 import { createStaticItem, generateRandomEquipment, LIFE_ARTIFACT_IDS, openBlindBox, openTreasureChest, RECIPES, rollRarity, SEED_MAP } from '../../../shared/items';
 import { getMilestoneStatus, PROGRESSION_MILESTONE_MAP } from '../../../shared/milestones';
 import { canAccessModal } from '../../../shared/capabilities';
 import {
   ECONOMY_CONFIG,
   FERTILIZER_FEE,
+  getBlackMarketSellUnitPrice,
   getDungeonEntryFee,
   getFarmPlotUnlockFee,
   getNpcBuyPrice,
@@ -1141,10 +1142,17 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để học chiêu mới.', 'warn');
       return;
     }
-    if (!get().spendGold(getStrictCraftFee(costGold), `Học chiêu ${def.name}`)) return;
+    const defRank = toRankTier(def.rarity);
+    const req = getSkillLearnRequirement(defRank);
+    if (cur.level < req.minLevel && !get().adminGodMode) {
+      get().pushToast('Chưa đủ cấp độ', `Kỹ năng hạng ${defRank} yêu cầu tối thiểu Lv.${req.minLevel}.`, 'warn');
+      return;
+    }
+    const finalCost = getStrictCraftFee(Math.max(costGold, req.gold));
+    if (!get().spendGold(finalCost, `Học chiêu ${def.name}`)) return;
     get().unlockSkill(skillId);
     sfx.playLevelUp();
-    get().pushToast('📖 Đã Học Chiêu Mới!', `Thông qua [${prox.sourceLabel}] lĩnh ngộ [${def.name}]!`, 'system');
+    get().pushToast('Đã Học Chiêu Mới', `Thông qua [${prox.sourceLabel}] lĩnh ngộ [${def.name}]!`, 'system');
   },
 
   trainSkillWithStone: (skillId) => {
@@ -1895,7 +1903,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return null;
     }
 
-    const staminaCost = manualBonus ? 12 : 20;
+    const staminaCost = manualBonus ? 10 : 15;
     if (cur.stamina < staminaCost) {
       get().pushToast('Hết thể lực câu cá', `Cần ${staminaCost} thể lực để quăng cần.`, 'warn');
       return null;
@@ -2333,7 +2341,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const item = cur.inventory.find((i) => i.uid === uid);
     if (!item) return null;
     const sellQty = Math.min(item.quantity, Math.max(1, qty));
-    const unitPrice = Math.max(1, Math.round(item.basePrice * Math.max(1, mult)));
+    const isHot = mult > 1.05;
+    const unitPrice = getBlackMarketSellUnitPrice(item, isHot, isHot ? mult : 1.0);
     const net = Math.max(1, unitPrice * sellQty);
 
     if (!get().removeItemFromInventory(uid, sellQty)) return null;
@@ -4726,8 +4735,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const def = PROGRESSION_MILESTONE_MAP[milestoneId];
     if (!def) return false;
 
-    const fateGold = Math.round(def.rewardGold * 0.6);
-    const fateExp = Math.round(def.rewardExp * 0.6);
+    const fateGold = def.rewardGold;
+    const fateExp = def.rewardExp;
     if (fateGold > 0) get().grantGold(fateGold, `Cơ duyên: ${def.fateTitle}`);
     for (const rw of def.rewardItems) {
       get().addItemToInventory(createStaticItem(rw.templateId, rw.count));
@@ -4750,7 +4759,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         skillPoints: (c.skillPoints ?? 0) + gainedLevels,
         progression: {
           unlockedFeatures: Array.from(new Set([...prevProg.unlockedFeatures, def.featureId])),
-          claimedMilestoneIds: prevProg.claimedMilestoneIds,
+          claimedMilestoneIds: Array.from(new Set([...prevProg.claimedMilestoneIds, def.id])),
           discoveredFateIds: Array.from(new Set([...prevProg.discoveredFateIds, def.fateId])),
         },
       };
@@ -4759,7 +4768,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     sfx.playLevelUp();
     get().pushToast(
       `Cơ duyên: ${def.fateTitle}!`,
-      `Đã mở khóa ${def.featureLabel} (+${fateGold} LT, +${fateExp} EXP)`,
+      `Đã mở khóa ${def.featureLabel} & nhận trọn thưởng (+${fateGold} LT, +${fateExp} EXP)`,
       'system'
     );
     get().showGlobalBanner('Cơ duyên kỳ ngộ!', `${def.fateTitle} — Mở khóa ${def.featureLabel}`, 'event');

@@ -616,12 +616,30 @@ export const TALENT_TIER_WEIGHTS: Record<RankTier, number> = {
   SSS: 0.4,
 };
 
+function talentsContradict(a: TalentDef, b: TalentDef): boolean {
+  const expA = a.effects?.expMult;
+  const expB = b.effects?.expMult;
+  if (expA !== undefined && expB !== undefined && ((expA > 1 && expB < 1) || (expA < 1 && expB > 1))) {
+    return true;
+  }
+  const flatA = a.effects?.statFlat ?? {};
+  const flatB = b.effects?.statFlat ?? {};
+  for (const key of Object.keys(flatA) as Array<keyof typeof flatA>) {
+    const va = flatA[key] ?? 0;
+    const vb = flatB[key] ?? 0;
+    if ((va >= 5 && vb <= -2) || (vb >= 5 && va <= -2)) return true;
+  }
+  return false;
+}
+
 export function rollRandomTalents(count = 3): TalentDef[] {
   const pool = [...TALENTS];
   const picked: TalentDef[] = [];
   for (let i = 0; i < count && pool.length > 0; i++) {
+    const eligible = pool.filter((t) => !picked.some((p) => talentsContradict(p, t)));
+    const source = eligible.length > 0 ? eligible : pool;
     const byTier: Partial<Record<RankTier, TalentDef[]>> = {};
-    for (const t of pool) {
+    for (const t of source) {
       const rk = getTalentRank(t);
       (byTier[rk] ??= []).push(t);
     }
@@ -636,7 +654,7 @@ export function rollRandomTalents(count = 3): TalentDef[] {
         break;
       }
     }
-    const candidates = byTier[pickedTier] ?? pool;
+    const candidates = byTier[pickedTier] ?? source;
     const chosen = candidates[Math.floor(Math.random() * candidates.length)];
     picked.push(chosen);
     const idx = pool.findIndex((t) => t.id === chosen.id);

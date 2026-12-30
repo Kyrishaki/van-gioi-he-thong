@@ -50,6 +50,7 @@ import {
   computePlayerAttackPreview,
   ENEMY_INTENT_META,
   getPlayerInjuryPenalties,
+  getSystemSkillPreview,
   type NumericCombatLogEntry,
   type NumericEnemy,
   type PlayerCommandKind,
@@ -415,6 +416,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     sfx.playSystemDing?.();
     triggerFx({ kind: 'rest', label: '+HP · +MP · +TL' });
     appendLog({ category: 'survival', title: 'Hồi đầy HP / MP / Thể lực', summary: '', rolls: [], tone: 'good' });
+    store.completeTutorialStep('tut_treat_or_rest');
   }, [char, derived, store, triggerFx, appendLog]);
 
   const handleExplore = useCallback(() => {
@@ -579,7 +581,12 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       if (defeated.some((d) => !d.isPvp)) {
         s.progressGuildQuests('kill_monsters', defeated.length, c.currentZone);
-        if (defeated.some((d) => d.isBoss)) s.progressGuildQuests('kill_boss', 1, c.currentZone);
+        s.progressSystemMission('kills', defeated.length);
+        s.completeTutorialStep('tut_first_explore');
+        const bossCnt = defeated.filter((d) => d.isBoss).length;
+        if (bossCnt > 0) {
+          s.progressGuildQuests('kill_boss', bossCnt, c.currentZone);
+        }
       }
 
       if (remainingAlive.length === 0) {
@@ -613,7 +620,15 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         if (skillTurnCds[skillSlotIdx] > 0) return;
         const prev = computePlayerAttackPreview(char, derived, alive[0], skillDef);
         if (char.mp < prev.mpCost) return store.pushToast('Thiếu MP', `Cần ${prev.mpCost} MP`, 'warn');
-      } else if (command === 'system_skill' && systemTurnCd > 0) return;
+        store.completeTutorialStep('tut_use_skill');
+        store.progressSystemMission('casts', 1);
+      } else if (command === 'system_skill') {
+        if (systemTurnCd > 0) return;
+        const sysPrev = getSystemSkillPreview(char, derived);
+        if (char.mp < sysPrev.mpCost) return store.pushToast('Thiếu MP', `Tuyệt kỹ hệ thống cần ${sysPrev.mpCost} MP`, 'warn');
+        store.completeTutorialStep('tut_use_skill');
+        store.progressSystemMission('casts', 1);
+      }
 
       setCombatBusy(true);
       const res = resolvePlayerCommand({
@@ -784,142 +799,140 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const farmUnlocked = char ? isFeatureUnlocked(char, 'farm', isAdminBypass) : false;
   const craftUnlocked = char ? isFeatureUnlocked(char, 'craft', isAdminBypass) : false;
 
-  // Smart Modular Auto-Pilot Bot loop
-  useEffect(() => {
-    if (!autoPilot.enabled || !autoPilotUnlocked || !char || !derived) return;
-    if (char.isDead) {
+  // Smart Modular Auto-Pilot Bot loop (ref-stabilized so store re-renders never cancel the timer!)
+  const autoStepRef = useRef<() => void>(() => {});
+  autoStepRef.current = () => {
+    const s = useGameStore.getState();
+    const curChar = s.character;
+    const curDerived = s.derived;
+    if (!curChar || !curDerived) return;
+    if (curChar.isDead) {
       setAutoPilot((p) => ({ ...p, enabled: false }));
       setAutoStatus('Đã dừng (nhân vật gục)');
-      store.pushToast('Auto-Pilot tạm dừng', 'Nhân vật đã gục', 'warn');
+      s.pushToast('Auto-Pilot tạm dừng', 'Nhân vật đã gục', 'warn');
       return;
     }
-    if (activeModal !== null || combatBusy) return;
+    if (s.activeModal !== null || combatBusy) return;
 
-    const fishLoc = getFishingLocationForZone(char.currentZone);
-    const autoFishSt = getDailyAutoFishStatus(char.fishing);
-    const firstAvailBait = FISHING_BAITS.find((b) => store.countTemplateInInventory(b.templateId) > 0);
-    const hasRod = store.countTemplateInInventory('tool_fishing_rod') > 0 || (char.fishing?.rodRank ?? 'F') !== 'F';
+    const fishLoc = getFishingLocationForZone(curChar.currentZone);
+    const autoFishSt = getDailyAutoFishStatus(curChar.fishing);
+    const firstAvailBait = FISHING_BAITS.find((b) => s.countTemplateInInventory(b.templateId) > 0);
+    const hasRod = s.countTemplateInInventory('tool_fishing_rod') > 0 || (curChar.fishing?.rodRank ?? 'F') !== 'F';
     const canAutoFish =
       fishingUnlocked &&
       fishLoc.canFish &&
       hasRod &&
       Boolean(firstAvailBait) &&
       autoFishSt.remaining > 0 &&
-      (char.stamina ?? 0) >= 12;
+      (curChar.stamina ?? 0) >= 15;
 
     const now = Date.now();
-    const hasSeedInBag = char.inventory.some((i) => i.category === 'seed' && i.quantity > 0);
-    const hasHoe = store.countTemplateInInventory('tool_farm_hoe') > 0;
+    const hasSeedInBag = curChar.inventory.some((i) => i.category === 'seed' && i.quantity > 0);
+    const hasHoe = s.countTemplateInInventory('tool_farm_hoe') > 0;
     const hasFarmWork =
       farmUnlocked &&
-      (char.farm?.plots ?? []).some((p) => {
+      (curChar.farm?.plots ?? []).some((p) => {
         if (!p.unlocked) return false;
         if (!p.seedId) return hasSeedInBag && hasHoe;
         return Boolean(p.ready || now >= p.plantedAt + p.growDurationMs || !p.watered);
       });
-    const canAutoCraft = craftUnlocked && store.countTemplateInInventory('mat_thao_duoc') >= 2 && hpPotCount < 5;
-    const hasTradeItems = char.inventory.some((i) => i.category === 'fish' || i.category === 'crop');
+    const curHpPots = countTemplate(curChar.inventory, (i) => i.category === 'consumable' && Boolean(i.effect?.healHp && i.effect.healHp > 0));
+    const curMpPots = countTemplate(curChar.inventory, (i) => i.category === 'consumable' && Boolean(i.effect?.healMp && i.effect.healMp > 0));
+    const canAutoCraft = craftUnlocked && s.countTemplateInInventory('mat_thao_duoc') >= 2 && curHpPots < 5;
+    const hasTradeItems = curChar.inventory.some((i) => i.category === 'fish' || i.category === 'crop');
 
-    const timer = window.setTimeout(() => {
-      const decision = decideAutoPilotAction({
-        config: autoPilot,
-        char,
-        derived,
-        enemies,
-        skillTurnCds,
-        systemTurnCd,
-        hpPotCount,
-        mpPotCount,
-        inPvp: Boolean(activePvp),
-        inDungeon: Boolean(activeDungeon && !activeDungeon.cleared),
-        canAutoFish,
-        hasFarmWork,
-        canAutoCraft,
-        hasTradeItems,
+    const decision = decideAutoPilotAction({
+      config: autoPilot,
+      char: curChar,
+      derived: curDerived,
+      enemies,
+      skillTurnCds,
+      systemTurnCd,
+      hpPotCount: curHpPots,
+      mpPotCount: curMpPots,
+      inPvp: Boolean(s.activePvp),
+      inDungeon: Boolean(s.activeDungeon && !s.activeDungeon.cleared),
+      canAutoFish,
+      hasFarmWork,
+      canAutoCraft,
+      hasTradeItems,
+    });
+    setAutoStatus(decision.reason);
+    if (decision.kind !== 'idle') {
+      setAutoActionCount((n) => n + 1);
+    }
+    if (decision.kind === 'rest') handleQuickRest();
+    else if (decision.kind === 'explore') handleExplore();
+    else if (decision.kind === 'boss') handleChallengeZoneBoss();
+    else if (decision.kind === 'auto_fish') {
+      const spot = fishLoc.allowedSpotIds[0] ?? 'spot_hub_lake';
+      const caught = s.completeFishingCatch({
+        spotId: spot,
+        mode: 'bait',
+        baitId: firstAvailBait?.templateId ?? 'bait_worm',
+        lureId: null,
+        manualBonus: false,
       });
-      setAutoStatus(decision.reason);
-      if (decision.kind !== 'idle') {
-        setAutoActionCount((n) => n + 1);
+      const rolled = caught ? 1 + Math.floor(Math.random() * 70) : 71 + Math.floor(Math.random() * 30);
+      setLastTelemetry({
+        title: caught ? `Auto Câu cá · ${caught.fishName}` : 'Auto Câu cá trượt',
+        summary: caught ? `Còn ${Math.max(0, autoFishSt.remaining - 1)}/50 lượt tự động hôm nay` : 'Cá thoát câu',
+        rolls: [{ label: 'Tự động câu (1d100)', formula: '1d100 ≤ 70%', rolled, target: 70, success: Boolean(caught) }],
+        tone: caught ? 'good' : 'warn',
+      });
+      setRollSeq((n) => n + 1);
+      appendLog({
+        category: 'loot',
+        title: caught ? `Auto Câu · ${caught.fishName}` : 'Auto Câu trượt',
+        summary: `Lượt ${autoFishSt.used + 1}/50 hôm nay`,
+        rolls: [],
+        tone: caught ? 'good' : 'warn',
+      });
+    } else if (decision.kind === 'auto_farm') {
+      const msg = s.runAutoFarmStep();
+      if (msg) {
+        triggerFx({ kind: 'explore', label: msg, success: true });
+        appendLog({ category: 'survival', title: `Auto Trồng · ${msg}`, summary: '', rolls: [], tone: 'good' });
       }
-      if (decision.kind === 'rest') handleQuickRest();
-      else if (decision.kind === 'explore') handleExplore();
-      else if (decision.kind === 'boss') handleChallengeZoneBoss();
-      else if (decision.kind === 'auto_fish') {
-        const spot = fishLoc.allowedSpotIds[0] ?? 'calm_lake';
-        const caught = store.completeFishingCatch({
-          spotId: spot,
-          mode: 'bait',
-          baitId: firstAvailBait?.templateId ?? 'bait_worm',
-          lureId: null,
-          manualBonus: false,
-        });
-        const rolled = caught ? 1 + Math.floor(Math.random() * 70) : 71 + Math.floor(Math.random() * 30);
-        setLastTelemetry({
-          title: caught ? `Auto Câu cá · ${caught.fishName}` : 'Auto Câu cá trượt',
-          summary: caught ? `Còn ${Math.max(0, autoFishSt.remaining - 1)}/50 lượt tự động hôm nay` : 'Cá thoát câu',
-          rolls: [{ label: 'Tự động câu (1d100)', formula: '1d100 ≤ 70%', rolled, target: 70, success: Boolean(caught) }],
-          tone: caught ? 'good' : 'warn',
-        });
-        setRollSeq((n) => n + 1);
-        appendLog({
-          category: 'loot',
-          title: caught ? `Auto Câu · ${caught.fishName}` : 'Auto Câu trượt',
-          summary: `Lượt ${autoFishSt.used + 1}/50 hôm nay`,
-          rolls: [],
-          tone: caught ? 'good' : 'warn',
-        });
-      } else if (decision.kind === 'auto_farm') {
-        const msg = store.runAutoFarmStep();
-        if (msg) {
-          triggerFx({ kind: 'explore', label: msg, success: true });
-          appendLog({ category: 'survival', title: `Auto Trồng · ${msg}`, summary: '', rolls: [], tone: 'good' });
-        }
-      } else if (decision.kind === 'auto_craft') {
-        const msg = store.runAutoCraftStep();
-        if (msg) {
-          triggerFx({ kind: 'rest', label: msg });
-          appendLog({ category: 'survival', title: `Auto Chế · ${msg}`, summary: '', rolls: [], tone: 'good' });
-        }
-      } else if (decision.kind === 'auto_trade') {
-        const msg = store.runAutoTradeStep();
-        if (msg) {
-          triggerFx({ kind: 'explore', label: msg, success: true });
-          appendLog({ category: 'loot', title: `Auto Bán · ${msg}`, summary: 'Chợ Đen 0% thuế', rolls: [], tone: 'good' });
-        }
-      } else if (decision.kind === 'potion_hp') useQuickPotion('hp');
-      else if (decision.kind === 'potion_mp') useQuickPotion('mp');
-      else if (decision.kind === 'command') {
-        if (decision.targetUid) setSelectedEnemyUid(decision.targetUid);
-        executeCommand(decision.command, decision.skillSlot, decision.targetUid);
+    } else if (decision.kind === 'auto_craft') {
+      const msg = s.runAutoCraftStep();
+      if (msg) {
+        triggerFx({ kind: 'rest', label: msg });
+        appendLog({ category: 'survival', title: `Auto Chế · ${msg}`, summary: '', rolls: [], tone: 'good' });
       }
-    }, AUTO_PILOT_DELAY_MS[autoPilot.speed]);
+    } else if (decision.kind === 'auto_trade') {
+      const msg = s.runAutoTradeStep();
+      if (msg) {
+        triggerFx({ kind: 'explore', label: msg, success: true });
+        appendLog({ category: 'loot', title: `Auto Bán · ${msg}`, summary: 'Chợ Đen 0% thuế', rolls: [], tone: 'good' });
+      }
+    } else if (decision.kind === 'potion_hp') useQuickPotion('hp');
+    else if (decision.kind === 'potion_mp') useQuickPotion('mp');
+    else if (decision.kind === 'command') {
+      if (decision.targetUid) setSelectedEnemyUid(decision.targetUid);
+      executeCommand(decision.command, decision.skillSlot, decision.targetUid);
+    }
+  };
 
+  useEffect(() => {
+    if (!autoPilot.enabled || !autoPilotUnlocked || !char?.id || char?.isDead) return;
+    if (activeModal !== null || combatBusy) return;
+    const delay = AUTO_PILOT_DELAY_MS[autoPilot.speed];
+    const timer = window.setTimeout(() => {
+      autoStepRef.current();
+    }, delay);
     return () => window.clearTimeout(timer);
   }, [
-    autoPilot,
+    autoPilot.enabled,
+    autoPilot.speed,
     autoPilotUnlocked,
-    fishingUnlocked,
-    farmUnlocked,
-    craftUnlocked,
-    char,
-    derived,
     activeModal,
     combatBusy,
+    char?.id,
+    char?.isDead,
     enemies,
-    skillTurnCds,
-    systemTurnCd,
-    hpPotCount,
-    mpPotCount,
-    activePvp,
-    activeDungeon,
-    handleQuickRest,
-    handleExplore,
-    handleChallengeZoneBoss,
-    useQuickPotion,
-    executeCommand,
-    appendLog,
-    triggerFx,
-    store,
+    turnNumber,
+    autoActionCount,
   ]);
 
   const modalFeatureMap: Partial<Record<Exclude<ModalId, null>, FeatureUnlockId>> = useMemo(
@@ -1022,9 +1035,17 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const activePetsCount = char.pets.filter((p) => p.active).length;
   const petsUnlocked = isFeatureUnlocked(char, 'pets', isAdminBypass);
   const injury = getPlayerInjuryPenalties(char);
+  const sysSkillPreview = getSystemSkillPreview(char, derived);
+  const totalInt = Math.round((char.baseStats?.int ?? 10) + (char.allocatedStats?.int ?? 0) + (char.permBonusStats?.int ?? 0));
+  const totalAgi = Math.round((char.baseStats?.agi ?? 10) + (char.allocatedStats?.agi ?? 0) + (char.permBonusStats?.agi ?? 0));
+  const totalLuk = Math.round((char.baseStats?.luk ?? 10) + (char.allocatedStats?.luk ?? 0) + (char.permBonusStats?.luk ?? 0));
+  const bandageCount = countTemplate(char.inventory, (i) => i.templateId === 'bandage_cloth');
+  const detoxCount = countTemplate(char.inventory, (i) => i.templateId === 'pot_detox');
+  const treatLabel = bandageCount > 0 ? 'Sơ cứu (Băng)' : detoxCount > 0 ? 'Sơ cứu (Đan)' : 'Sơ cứu (25 LT)';
+
   const liveFleePct = Math.min(
     92,
-    Math.max(8, Math.round(52 + (char.baseStats?.agi ?? 10) * 0.65 - injury.fleePenaltyPct))
+    Math.max(8, Math.round(52 + totalAgi * 0.65 - injury.fleePenaltyPct))
   );
   const liveDodgePct = Math.max(3, Math.round(derived.dodgeRate * 100) - injury.dodgePenaltyPct);
   const maxStamina = Math.round(derived.maxStamina ?? 100);
@@ -1182,19 +1203,19 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           <div className="flex justify-between">
             <span className="font-sans text-[#7c776e]">INT / AGI / LUK</span>
             <span className="text-[#e0dbd2]">
-              {Math.round(char.baseStats?.int ?? 10)} / {Math.round(char.baseStats?.agi ?? 10)} / {Math.round(char.baseStats?.luk ?? 10)}
+              {totalInt} / {totalAgi} / {totalLuk}
             </span>
           </div>
-          <div className="flex justify-between">
-            <span className="font-sans text-[#7c776e]">Trúng / Bạo / Né</span>
-            <span className="text-[#3ea875]">
-              {basicPreview.hitChancePct}% · {Math.round(derived.critRate * 100)}% · {liveDodgePct}%
+          <div className="flex justify-between items-center gap-1 whitespace-nowrap">
+            <span className="font-sans text-[#7c776e] text-[10px]">Trúng/Bạo/Né</span>
+            <span className="text-[#3ea875] text-[10px]">
+              {basicPreview.hitChancePct}%·{Math.round(derived.critRate * 100)}%·{liveDodgePct}%
             </span>
           </div>
         </div>
 
         <div className="border-t border-[rgba(244,242,238,0.07)] pt-1.5 space-y-1">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-1">
             <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#9c968c]">
               <Stethoscope className="h-3 w-3 text-[#d4a853]" />
               <span>Chấn thương</span>
@@ -1202,10 +1223,13 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
             {injury.activeLabels.length > 0 && (
               <button
                 type="button"
-                onClick={() => store.treatPlayerInjuries()}
-                className="rounded-[5px] border border-[#3ea875]/45 bg-[#121e18] px-1.5 py-0.5 text-[10px] font-medium text-[#3ea875] hover:bg-[#17281f] cursor-pointer"
+                onClick={() => {
+                  store.treatPlayerInjuries();
+                  store.completeTutorialStep('tut_treat_or_rest');
+                }}
+                className="rounded-[5px] border border-[#3ea875]/45 bg-[#121e18] px-1.5 py-0.5 text-[9.5px] font-medium text-[#3ea875] hover:bg-[#17281f] cursor-pointer whitespace-nowrap"
               >
-                Sơ cứu
+                {treatLabel}
               </button>
             )}
           </div>
@@ -1508,15 +1532,18 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
               <button
                 onClick={() => executeCommand('system_skill')}
-                disabled={combatBusy || systemTurnCd > 0}
+                disabled={combatBusy || systemTurnCd > 0 || char.mp < sysSkillPreview.mpCost}
+                title={`Tuyệt kỹ hệ thống: ${sysSkillPreview.mpCost} MP · CD ${sysSkillPreview.cdTurns} lượt · +${sysSkillPreview.healAmt} HP`}
                 className="rounded-[10px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] p-2.5 text-left hover:bg-[#232328] disabled:opacity-40 cursor-pointer space-y-0.5"
               >
-                <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
+                <div className="flex items-center justify-between gap-1 text-xs font-medium text-[#f4f2ee]">
                   <span className="truncate">{sysDef?.activeSkillName ?? 'Hệ thống'}</span>
                   <span className="sys-keycap shrink-0">Z</span>
                 </div>
-                <div className="font-mono-num text-[11px] text-[#d4a853]">
-                  {systemTurnCd > 0 ? `Hồi ${systemTurnCd}L` : 'Toàn bộ'}
+                <div className="font-mono-num text-[10px] text-[#d4a853]">
+                  {systemTurnCd > 0
+                    ? `Hồi ${systemTurnCd}L`
+                    : `${sysSkillPreview.mpCost} MP · CD ${sysSkillPreview.cdTurns}L`}
                 </div>
               </button>
 

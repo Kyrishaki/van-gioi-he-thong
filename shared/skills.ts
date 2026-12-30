@@ -1115,6 +1115,27 @@ export const SKILLS: SkillDef[] = [...BASE_SKILLS, ...EXPANDED_SKILLS];
 
 export const SKILL_MAP: Record<string, SkillDef> = Object.fromEntries(SKILLS.map((s) => [s.id, s]));
 
+export function getSkillLearnRequirement(rank: string): { gold: number; minLevel: number } {
+  switch (rank) {
+    case 'F':
+      return { gold: 50, minLevel: 1 };
+    case 'D':
+      return { gold: 120, minLevel: 2 };
+    case 'C':
+      return { gold: 280, minLevel: 4 };
+    case 'B':
+      return { gold: 650, minLevel: 8 };
+    case 'A':
+      return { gold: 1500, minLevel: 15 };
+    case 'S':
+      return { gold: 3800, minLevel: 25 };
+    case 'SSS':
+      return { gold: 9500, minLevel: 40 };
+    default:
+      return { gold: 120, minLevel: 2 };
+  }
+}
+
 export function pickStarterSkills(
   stats: CharacterStats,
   signatureSkillId?: string,

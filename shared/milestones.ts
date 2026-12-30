@@ -352,18 +352,13 @@ export function rollSerendipityFate(
   if (locked.length === 0) return null;
 
   const totalLuk = (char.baseStats?.luk ?? 10) + (char.allocatedStats?.luk ?? 0);
-  const chancePct = Math.min(48, Math.round(28 + totalLuk * 0.45));
+  const chancePct = Math.min(22, Math.round(10 + totalLuk * 0.2));
   const rolled = Math.floor(rng() * 100) + 1;
   if (rolled > chancePct) return null;
 
-  const pool = locked.slice(0, Math.min(3, locked.length));
+  const pool = locked.slice(0, Math.min(2, locked.length));
   const pickRoll = rng();
-  let chosen = pool[0];
-  if (pool.length === 2) {
-    chosen = pickRoll < 0.65 ? pool[0] : pool[1];
-  } else if (pool.length >= 3) {
-    chosen = pickRoll < 0.55 ? pool[0] : pickRoll < 0.85 ? pool[1] : pool[2];
-  }
+  const chosen = pool.length >= 2 && pickRoll >= 0.7 ? pool[1] : pool[0];
 
   return { milestone: chosen, rolled, chancePct };
 }

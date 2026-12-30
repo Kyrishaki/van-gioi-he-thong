@@ -6,7 +6,7 @@ import path from 'node:path';
 import { WebSocket } from 'ws';
 import { rollRandomSystem, SYSTEMS, SYSTEM_GENRE_META } from '../../shared/systems';
 import { getTalentRank, TALENTS, rollRandomTalents } from '../../shared/talents';
-import { SKILL_MAP, SKILLS } from '../../shared/skills';
+import { getSkillLearnRequirement, SKILL_MAP, SKILLS } from '../../shared/skills';
 import { generateZoneLayout } from '../../client/src/engine/ProceduralMap';
 import { FAUNA_GENERATIONS, MONSTERS, MONSTER_FORMS } from '../../shared/monsters';
 import {
@@ -29,6 +29,7 @@ import {
   formatSpiritStones,
   getAuctionListingFee,
   getAuctionSellerProceeds,
+  getBlackMarketSellUnitPrice,
   getDungeonEntryFee,
   getFarmPlotUnlockFee,
   getNpcBuyPrice,
@@ -50,6 +51,7 @@ import {
   FISHING_SPOTS,
   getDailyAutoFishStatus,
   getFishingLocationForZone,
+  getLocalDayKey,
   getSystemOfficialPrice,
   MAX_DAILY_AUTO_FISH,
   rollFishingCatch,
@@ -73,7 +75,7 @@ import {
   SYSTEM_ACTIVE_CD_MULT,
 } from '../../shared/alchemy';
 import { CHARACTER_ORIGINS, generatePersonalStoryline, ORIGIN_MAP, rollRandomOrigin } from '../../shared/story';
-import { BACKGROUND_POOL, rollRandomBackground } from '../../shared/bio';
+import { BACKGROUND_POOL, rollRandomBackground, rollRandomCharacterBio } from '../../shared/bio';
 import { checkProfessionRequirement, PROFESSIONS } from '../../shared/professions';
 import { TITLES } from '../../shared/titles';
 import { getNextTutorialQuest, HIDDEN_QUESTS, isTutorialFinished, TUTORIAL_QUESTS } from '../../shared/progression';
@@ -1850,7 +1852,7 @@ async function runSmokeTest() {
     // Daily 50 auto-fish limit & next-day reset
     assert.equal(getDailyAutoFishStatus(undefined).remaining, MAX_DAILY_AUTO_FISH, 'Fresh fishing gets 50 auto attempts');
     const todaySt = getDailyAutoFishStatus({
-      dailyAutoDate: new Date().toISOString().slice(0, 10),
+      dailyAutoDate: getLocalDayKey(),
       dailyAutoCount: 50,
     });
     assert.equal(todaySt.remaining, 0, 'Exhausted today auto-fish returns 0 remaining');
@@ -1907,6 +1909,32 @@ async function runSmokeTest() {
     for (const st of BEGINNER_GUIDE_STEPS) {
       assert.ok(st.title.trim().length > 0 && st.summary.trim().length > 0 && st.bullets.length >= 3, `Guide part ${st.part} complete`);
     }
+
+    // Playtest audit fixes verification
+    for (const cat of ['consumable', 'material', 'bait', 'seed']) {
+      const base = 14;
+      const buyP = getNpcBuyPrice(base, 1.0);
+      const sellHot = getBlackMarketSellUnitPrice({ basePrice: base, category: cat }, true, 1.35);
+      assert.ok(sellHot < buyP, `No arbitrage for ${cat}: sell ${sellHot} must be < buy ${buyP}`);
+    }
+    assert.equal(getSkillLearnRequirement('SSS').minLevel, 40, 'SSS skill requires Lv.40');
+    assert.ok(getSkillLearnRequirement('SSS').gold > getSkillLearnRequirement('F').gold * 50, 'SSS skill scaled much higher than F');
+    for (let i = 0; i < 40; i++) {
+      const fb = rollRandomCharacterBio('female');
+      assert.ok(!/(Cậu Bé|Thiếu Gia)/i.test(fb.backgroundTitle), `Female cannot get male title: ${fb.backgroundTitle}`);
+    }
+    const trivialEnemyTurn = resolveEnemyAndPetTurn({
+      char: apChar,
+      derived: { ...apDerived, defense: 5000, dodgeRate: 0 },
+      enemies: [{ ...apEnemy, atk: 5, intent: 'heavy', intentMult: 1.4, hp: 100 }],
+      defendBuff: true,
+      shieldHp: 0,
+      isNight: false,
+      rng: () => 0.01,
+    });
+    assert.equal(trivialEnemyTurn.woundProcs.fracture, false, 'Trivial 1-HP hit must never cause fracture');
+    const serendipityCheck = rollSerendipityFate(apChar, () => 0.45);
+    assert.equal(serendipityCheck, null, 'Serendipity proc chance capped well below 45%');
 
     console.log('[SMOKE] ALL CHECKS PASSED SUCCESSFULLY!');
   } finally {

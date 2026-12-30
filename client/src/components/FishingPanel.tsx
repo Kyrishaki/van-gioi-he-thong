@@ -49,14 +49,18 @@ export const FishingPanel: React.FC = () => {
   const [lureId, setLureId] = useState<string>(FISHING_LURES[0].templateId);
   const [phase, setPhase] = useState<FishPhase>('idle');
   const [lastCatch, setLastCatch] = useState<CatchResult | null>(null);
+  const [failNotice, setFailNotice] = useState<string | null>(null);
   const [lastFishRoll, setLastFishRoll] = useState<RngRollRecord | null>(null);
   const [fishRollSeq, setFishRollSeq] = useState(0);
+  const [isHoldingUi, setIsHoldingUi] = useState(false);
 
   const [barPos, setBarPos] = useState(0.5);
   const [fishPos, setFishPos] = useState(0.5);
   const [progress, setProgress] = useState(42);
 
   const holdingRef = useRef(false);
+  const trackTargetRef = useRef<number | null>(null);
+  const trackElRef = useRef<HTMLDivElement | null>(null);
   const simRef = useRef({
     barPos: 0.5,
     barVel: 0,
@@ -115,7 +119,22 @@ export const FishingPanel: React.FC = () => {
   }, [phase]);
 
   useEffect(() => {
-    if (phase !== 'reeling') return;
+    if (phase !== 'reeling') {
+      setIsHoldingUi(false);
+      trackTargetRef.current = null;
+      return;
+    }
+
+    const releaseAll = () => {
+      holdingRef.current = false;
+      trackTargetRef.current = null;
+      setIsHoldingUi(false);
+    };
+    window.addEventListener('pointerup', releaseAll);
+    window.addEventListener('mouseup', releaseAll);
+    window.addEventListener('pointercancel', releaseAll);
+    window.addEventListener('blur', releaseAll);
+
     let rafId = 0;
     let last = performance.now();
 
@@ -123,11 +142,17 @@ export const FishingPanel: React.FC = () => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const st = simRef.current;
-
-      const accel = holdingRef.current ? 1.85 : -1.55;
-      st.barVel = (st.barVel + accel * dt) * 0.92;
-      st.barPos += st.barVel * dt;
       const halfBar = effectiveBarSize / 2;
+
+      if (trackTargetRef.current !== null) {
+        const clampedT = Math.max(halfBar, Math.min(1 - halfBar, trackTargetRef.current));
+        st.barPos += (clampedT - st.barPos) * Math.min(1, dt * 11);
+        st.barVel = 0;
+      } else {
+        const accel = holdingRef.current ? 3.2 : -1.25;
+        st.barVel = (st.barVel + accel * dt) * 0.86;
+        st.barPos += st.barVel * dt;
+      }
       if (st.barPos < halfBar) {
         st.barPos = halfBar;
         st.barVel = 0;
@@ -138,15 +163,15 @@ export const FishingPanel: React.FC = () => {
 
       st.fishTimer -= dt;
       if (st.fishTimer <= 0) {
-        st.fishTimer = Math.max(0.32, 0.96 - selectedSpot.difficulty * 0.12);
-        st.fishTarget = 0.08 + Math.random() * 0.84;
+        st.fishTimer = Math.max(0.36, 1.05 - selectedSpot.difficulty * 0.12);
+        st.fishTarget = 0.1 + Math.random() * 0.8;
       }
-      const fishSpd = 0.48 + selectedSpot.difficulty * 0.16;
+      const fishSpd = 0.42 + selectedSpot.difficulty * 0.14;
       const diff = st.fishTarget - st.fishPos;
       st.fishPos += Math.sign(diff) * Math.min(Math.abs(diff), fishSpd * dt);
 
-      const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.04;
-      st.progress += (inside ? 32 : -15) * dt;
+      const inside = Math.abs(st.fishPos - st.barPos) <= halfBar + 0.045;
+      st.progress += (inside ? 34 : -13) * dt;
       st.progress = Math.max(0, Math.min(100, st.progress));
 
       setBarPos(st.barPos);
@@ -154,8 +179,9 @@ export const FishingPanel: React.FC = () => {
       setProgress(st.progress);
 
       if (st.progress >= 100) {
-        holdingRef.current = false;
+        releaseAll();
         setPhase('idle');
+        setFailNotice(null);
         const rolled = 1 + Math.floor(Math.random() * 100);
         const caught = storeRef.current.completeFishingCatch({
           spotId,
@@ -177,17 +203,16 @@ export const FishingPanel: React.FC = () => {
       }
 
       if (st.progress <= 0) {
-        holdingRef.current = false;
+        releaseAll();
         setPhase('idle');
         sfx.playHit();
         storeRef.current.consumeFishingFailResources(mode, baitId, lureId);
-        storeRef.current.pushToast(
-          'Cá giật đứt dây!',
+        const msg =
           mode === 'bait'
-            ? 'Đã mất 1 mồi tươi. Giữ Space hoặc chuột để giữ thanh xanh theo cá.'
-            : 'Mồi Lure bị hao 3 độ bền do vấp đá/cá giật mạnh.',
-          'warn'
-        );
+            ? 'Cá đã giật đứt dây! Đã mất 1 mồi tươi. Bấm/kéo trực tiếp trên thanh nước hoặc giữ [Space].'
+            : 'Cá đã thoát! Mồi Lure bị hao 3 độ bền.';
+        setFailNotice(msg);
+        storeRef.current.pushToast('Cá giật đứt dây!', msg, 'warn');
         return;
       }
 
@@ -195,7 +220,13 @@ export const FishingPanel: React.FC = () => {
     };
 
     rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('pointerup', releaseAll);
+      window.removeEventListener('mouseup', releaseAll);
+      window.removeEventListener('pointercancel', releaseAll);
+      window.removeEventListener('blur', releaseAll);
+    };
   }, [phase, spotId, mode, baitId, lureId, effectiveBarSize, selectedSpot.difficulty]);
 
   if (!char || !fishingLocation) return null;
@@ -233,12 +264,13 @@ export const FishingPanel: React.FC = () => {
       store.pushToast('Chưa đủ điều kiện câu', castValidation.reason ?? 'Kiểm tra cần câu, mồi và vùng nước.', 'warn');
       return;
     }
-    if (char.stamina < 12) {
-      store.pushToast('Hết thể lực', 'Cần tối thiểu 12 thể lực để quăng cần.', 'warn');
+    if (char.stamina < 10) {
+      store.pushToast('Hết thể lực', 'Cần tối thiểu 10 thể lực để quăng cần.', 'warn');
       return;
     }
     if (phase !== 'idle') return;
     setLastCatch(null);
+    setFailNotice(null);
     setPhase('waiting');
     sfx.playCaptureThrow();
 
@@ -619,7 +651,7 @@ export const FishingPanel: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-[rgba(244,242,238,0.08)] bg-[#0f1318] px-3 py-2">
               <div className="flex-1 min-w-[160px] space-y-1">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#b5b0a6]">Thể lực quăng cần (tối thiểu 12)</span>
+                  <span className="text-[#b5b0a6]">Thể lực (Kéo tay -10 TL · Tự động -15 TL)</span>
                   <span className={`font-mono-num font-semibold ${curStamina < 12 ? 'text-[#f87171]' : 'text-[#3ea875]'}`}>
                     {curStamina}/{maxStamina}
                   </span>
@@ -646,6 +678,11 @@ export const FishingPanel: React.FC = () => {
             <div className="rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#0c1015] p-4">
               {phase === 'idle' && (
                 <div className="py-5 text-center space-y-3">
+                  {failNotice && (
+                    <div className="mx-auto max-w-md rounded-[8px] border border-[#dc4c4c]/45 bg-[#201214] px-3 py-2 text-[11px] font-medium text-[#fca5a5]">
+                      {failNotice}
+                    </div>
+                  )}
                   {!castValidation.ok && (
                     <div className="mx-auto max-w-md rounded-[8px] border border-[#dc4c4c]/35 bg-[#201214] px-3 py-2 text-[11px] text-[#fca5a5]">
                       {castValidation.reason}
@@ -694,31 +731,38 @@ export const FishingPanel: React.FC = () => {
               {phase === 'reeling' && (
                 <div className="space-y-3 py-1">
                   <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="text-[#d4a853]">Cá đang cắn câu</span>
+                    <span className="text-[#d4a853]">
+                      Cá đang cắn câu · {isHoldingUi || trackTargetRef.current !== null ? 'Đang kéo lên' : 'Đang thả'}
+                    </span>
                     <span className="font-mono-num text-[#38bdf8]">{Math.round(progress)}%</span>
                   </div>
                   <div className="h-2.5 w-full overflow-hidden rounded bg-[#141418] border border-[rgba(244,242,238,0.1)]">
                     <div className="h-full bg-[#3ea875] transition-all duration-75" style={{ width: `${progress}%` }} />
                   </div>
                   <div
+                    ref={trackElRef}
                     onPointerDown={(e) => {
                       e.preventDefault();
-                      holdingRef.current = true;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      trackTargetRef.current = (e.clientX - rect.left) / Math.max(1, rect.width);
+                      setIsHoldingUi(true);
                     }}
-                    onPointerUp={() => (holdingRef.current = false)}
-                    onPointerCancel={() => (holdingRef.current = false)}
-                    onPointerLeave={() => (holdingRef.current = false)}
+                    onPointerMove={(e) => {
+                      if (trackTargetRef.current === null) return;
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      trackTargetRef.current = (e.clientX - rect.left) / Math.max(1, rect.width);
+                    }}
                     className="relative h-12 w-full rounded-[8px] border border-[#38bdf8]/50 bg-[#0d1f2d] select-none cursor-pointer overflow-hidden touch-none"
                   >
                     <div
-                      className="absolute top-1 bottom-1 rounded-[6px] border border-[#3ea875] bg-[#3ea875]/30"
+                      className="absolute top-1 bottom-1 rounded-[6px] border border-[#3ea875] bg-[#3ea875]/30 pointer-events-none"
                       style={{
                         width: `${effectiveBarSize * 100}%`,
                         left: `${Math.max(0, Math.min(1 - effectiveBarSize, barPos - effectiveBarSize / 2)) * 100}%`,
                       }}
                     />
                     <div
-                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#d4a853] text-[#0f0f11]"
+                      className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex h-7 w-7 items-center justify-center rounded-full bg-[#d4a853] text-[#0f0f11] pointer-events-none"
                       style={{ left: `${fishPos * 100}%` }}
                     >
                       <Fish className="h-4 w-4 stroke-[2]" />
@@ -728,13 +772,17 @@ export const FishingPanel: React.FC = () => {
                     onPointerDown={(e) => {
                       e.preventDefault();
                       holdingRef.current = true;
+                      setIsHoldingUi(true);
                     }}
-                    onPointerUp={() => (holdingRef.current = false)}
-                    onPointerCancel={() => (holdingRef.current = false)}
-                    onPointerLeave={() => (holdingRef.current = false)}
-                    className="w-full rounded-[8px] bg-[#d4a853] py-2.5 text-xs font-semibold text-[#12100e] cursor-pointer select-none touch-none"
+                    onPointerUp={() => {
+                      holdingRef.current = false;
+                      setIsHoldingUi(false);
+                    }}
+                    className={`w-full rounded-[8px] py-2.5 text-xs font-semibold cursor-pointer select-none touch-none transition-colors ${
+                      isHoldingUi ? 'bg-[#3ea875] text-[#0b120e]' : 'bg-[#d4a853] text-[#12100e]'
+                    }`}
                   >
-                    Giữ chuột / chạm hoặc [Space] để giữ khung xanh bám sát cá
+                    Kéo/chạm trực tiếp thanh nước hoặc giữ nút này / [Space]
                   </button>
                 </div>
               )}

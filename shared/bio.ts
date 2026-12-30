@@ -418,19 +418,37 @@ export const BACKGROUND_MAP: Record<string, BackgroundDef> = Object.fromEntries(
   BACKGROUND_POOL.map((b) => [b.id, b])
 );
 
+const CHILD_TITLE_RE = /(Cậu Bé|Cô Bé|Đứa Trẻ|Thiếu Niên|Tiểu Đệ|Tiểu Muội|Trẻ Mồ Côi)/i;
+const MALE_ONLY_TITLE_RE = /(Cậu Bé|Thiếu Gia|Tráng Sĩ|Lão Ông|Huynh Đệ|Đạo Sĩ)/i;
+const FEMALE_ONLY_TITLE_RE = /(Cô Bé|Tiểu Thư|Thiếu Nữ|Nương Tử|Tỷ Muội|Thánh Nữ)/i;
+
 export function rollRandomCharacterBio(
   gender?: CharacterGender,
   overrides?: { age?: number; backgroundId?: string }
 ): CharacterBio {
   const chosenGender: CharacterGender = gender === 'female' ? 'female' : 'male';
+  let bg =
+    (overrides?.backgroundId && BACKGROUND_MAP[overrides.backgroundId]) || null;
+  if (!bg) {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const cand = rollRandomBackground();
+      if (chosenGender === 'female' && MALE_ONLY_TITLE_RE.test(cand.title)) continue;
+      if (chosenGender === 'male' && FEMALE_ONLY_TITLE_RE.test(cand.title)) continue;
+      bg = cand;
+      break;
+    }
+    if (!bg) bg = rollRandomBackground();
+  }
+
   const rawAge = overrides?.age;
-  const age =
+  let age =
     typeof rawAge === 'number' && Number.isFinite(rawAge)
       ? Math.max(14, Math.min(80, Math.round(rawAge)))
       : rollRandomAge();
+  if (rawAge === undefined && CHILD_TITLE_RE.test(bg.title)) {
+    age = 14 + Math.floor(Math.random() * 6); // 14..19 for child/youth backgrounds
+  }
   const stage = getAgeStage(age);
-  const bg =
-    (overrides?.backgroundId && BACKGROUND_MAP[overrides.backgroundId]) || rollRandomBackground();
 
   return {
     gender: chosenGender,

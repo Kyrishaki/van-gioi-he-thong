@@ -323,9 +323,9 @@ export const OverviewWorldMap: React.FC = () => {
             <button
               onClick={() => setZoom((z) => clampZoom(z - 0.2))}
               title="Thu nhỏ"
-              className="rounded-[6px] p-1.5 text-[#b5b0a6] hover:bg-[#222228] hover:text-[#f4f2ee] cursor-pointer"
+              className="rounded-[6px] p-1.5 text-[#f4f2ee] hover:bg-[#222228] cursor-pointer"
             >
-              <ZoomOut className="h-3.5 w-3.5 stroke-[1.6]" />
+              <ZoomOut className="h-4 w-4 stroke-[2]" />
             </button>
             <span className="px-2 font-mono-num text-[11px] text-[#f4f2ee] min-w-[44px] text-center">
               {Math.round(zoom * 100)}%
@@ -333,9 +333,9 @@ export const OverviewWorldMap: React.FC = () => {
             <button
               onClick={() => setZoom((z) => clampZoom(z + 0.2))}
               title="Phóng to"
-              className="rounded-[6px] p-1.5 text-[#b5b0a6] hover:bg-[#222228] hover:text-[#f4f2ee] cursor-pointer"
+              className="rounded-[6px] p-1.5 text-[#f4f2ee] hover:bg-[#222228] cursor-pointer"
             >
-              <ZoomIn className="h-3.5 w-3.5 stroke-[1.6]" />
+              <ZoomIn className="h-4 w-4 stroke-[2]" />
             </button>
           </div>
 
@@ -381,7 +381,7 @@ export const OverviewWorldMap: React.FC = () => {
         className={`relative overflow-hidden rounded-[12px] border border-[rgba(212,168,83,0.22)] bg-[#0c0f14] select-none ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         } ${
-          isFullscreen ? 'flex-1 min-h-0' : 'h-[calc(100dvh-310px)] min-h-[380px] max-h-[600px]'
+          isFullscreen ? 'flex-1 min-h-0' : 'h-[calc(100dvh-365px)] min-h-[320px] max-h-[500px]'
         }`}
         style={{ touchAction: 'none' }}
       >

@@ -12,11 +12,7 @@ import {
 } from 'lucide-react';
 import type { RankTier, SystemGenre } from '../../../shared/types';
 import { getSystemCheatConfig } from '../../../shared/systemCheats';
-import {
-  getEffectiveSkillMpCost,
-  getEffectiveSystemActiveCooldown,
-  SYSTEM_ACTIVE_MP_MULT,
-} from '../../../shared/alchemy';
+import { getSystemSkillPreview } from '../../../shared/numericCombat';
 import { getDebuffScale, SYSTEM_GENRE_META, SYSTEM_MAP, SYSTEMS } from '../../../shared/systems';
 import { STAT_KEYS, STAT_META } from '../../../shared/stats';
 import { RANK_ORDER } from '../../../shared/ranks';
@@ -374,7 +370,7 @@ export const SystemPanel: React.FC = () => {
                 <span className="text-[11px] text-[#aaa398]">
                   {cheatCfg.supportsOfflineSleep
                     ? `Hack +${cheatCfg.sleepExpPerMin} EXP/phút & +${cheatCfg.sleepGoldPerMin} LT/phút (Tắt game đi ngủ vẫn tính EXP thật!)`
-                    : `Ngừng tụt No/Khát & hồi HP/MP nhanh (+${Math.round(cheatCfg.sleepExpPerMin * 0.35)} EXP/phút khi offline)`}
+                    : `Hồi nhanh HP / MP / Thể lực (+${Math.round(cheatCfg.sleepExpPerMin * 0.35)} EXP/phút khi offline)`}
                 </span>
               </button>
             </div>
@@ -466,10 +462,12 @@ export const SystemPanel: React.FC = () => {
               </div>
               <div className="rounded-[8px] border border-[rgba(239,233,222,0.1)] bg-[#161513] p-3 text-[#c4bdb2]">
                 <div className="font-semibold text-[#d4a853] mb-1 font-mono-num">
-                  [Z] {sysDef.activeSkillName} ({getEffectiveSystemActiveCooldown(sysDef.activeCooldown, derived.cooldownReduction)}s ·{' '}
-                  {getEffectiveSkillMpCost(sysDef.activeMpCost, derived.mpCostMult * SYSTEM_ACTIVE_MP_MULT)} MP)
+                  {(() => {
+                    const prev = getSystemSkillPreview(char, derived);
+                    return `[Z] ${sysDef.activeSkillName} (CD ${prev.cdTurns} lượt · ${prev.mpCost} MP · +${prev.healAmt} HP)`;
+                  })()}
                 </div>
-                <p className="leading-relaxed">{sysDef.activeSkillDesc}</p>
+                <p className="leading-relaxed">Gây sát thương toàn bộ mục tiêu và hồi lại 12% HP tối đa. Có hồi chiêu theo lượt trong giao tranh.</p>
               </div>
             </div>
           </div>

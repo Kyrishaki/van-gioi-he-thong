@@ -61,7 +61,7 @@ export const ProgressionPanel: React.FC = () => {
           }`}
         >
           <Compass className="h-3.5 w-3.5" />
-          <span>Lộ trình 6 Chương</span>
+          <span>Lộ trình 6 Chương ({PROGRESSION_MILESTONES.length} mốc)</span>
         </button>
         <button
           onClick={() => setTab('fates')}

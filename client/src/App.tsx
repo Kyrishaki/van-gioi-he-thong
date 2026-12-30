@@ -292,6 +292,7 @@ export const App: React.FC = () => {
 
   const renderPage = (modal: Exclude<ModalId, null>) => (
     <Suspense
+      key={modal}
       fallback={
         <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-8 text-center text-xs text-[#7c776e]">
           Đang tải giao diện...

@@ -87,6 +87,31 @@ export function getNpcBuyPrice(basePrice: number, tradeBuyMult: number, marketMu
   return Math.max(8, Math.round(basePrice * ECONOMY_CONFIG.NPC_BUY_MARKUP * marketMult * tradeBuyMult));
 }
 
+const NPC_RESELLABLE_CATEGORIES = new Set([
+  'consumable',
+  'pill',
+  'bait',
+  'seed',
+  'material',
+  'tool',
+  'lure',
+  'pass',
+]);
+
+export function getBlackMarketSellUnitPrice(
+  item: { basePrice: number; category: string },
+  isHot: boolean,
+  hotMult = 1.35
+): number {
+  const base = Math.max(1, Math.round(item.basePrice));
+  const raw = Math.max(1, Math.round(base * (isHot ? hotMult : 1.0)));
+  if (NPC_RESELLABLE_CATEGORIES.has(item.category)) {
+    const npcBuyFloor = getNpcBuyPrice(base, 1.0);
+    return Math.max(1, Math.min(raw, npcBuyFloor - 1));
+  }
+  return raw;
+}
+
 export function getNpcSellPrice(basePrice: number, tradeSellMult: number, marketMult = 1): number {
   return Math.max(1, Math.round(basePrice * ECONOMY_CONFIG.NPC_SELL_RATIO * marketMult * tradeSellMult));
 }

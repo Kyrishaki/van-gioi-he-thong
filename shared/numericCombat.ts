@@ -711,6 +711,25 @@ export function rollWildEncounter(
   return { kind: 'combat', enemies, rolls };
 }
 
+export const STATUS_VI_LABEL: Record<string, string> = {
+  burn: 'Thiêu đốt',
+  poison: 'Trúng độc',
+  bleed: 'Chảy máu',
+  stun: 'Choáng',
+  slow: 'Làm chậm',
+};
+
+export function getSystemSkillPreview(
+  char: CharacterState,
+  derived: DerivedStats
+): { mpCost: number; cdTurns: number; healAmt: number } {
+  const sysDef = SYSTEM_MAP[char.systemId];
+  const mpCost = Math.max(15, Math.round((sysDef?.activeMpCost ?? 22) * (derived.mpCostMult ?? 1)));
+  const cdTurns = clamp(Math.ceil((sysDef?.activeCooldown ?? 18) / 4), 3, 6);
+  const healAmt = Math.round(derived.maxHp * 0.12);
+  return { mpCost, cdTurns, healAmt };
+}
+
 export function getSkillTurnCooldown(skill: SkillDef): number {
   return clamp(Math.ceil((skill.cooldown || 3) / 2.2), 1, 8);
 }
@@ -948,18 +967,17 @@ export function resolvePlayerCommand(params: {
 
   if (params.command === 'system_skill') {
     const sysDef = SYSTEM_MAP[params.char.systemId];
-    const mpCost = Math.max(8, Math.round((sysDef?.activeMpCost ?? 18) * (params.derived.mpCostMult ?? 1)));
-    const cdTurns = clamp(Math.ceil((sysDef?.activeCooldown ?? 18) / 5), 2, 6);
-    baseResult.playerDelta.mp = -mpCost;
+    const preview = getSystemSkillPreview(params.char, params.derived);
+    baseResult.playerDelta.mp = -preview.mpCost;
     baseResult.playerDelta.stamina = -6;
-    baseResult.turnCooldownSet = cdTurns;
+    baseResult.turnCooldownSet = preview.cdTurns;
 
-    const healAmt = Math.round(params.derived.maxHp * 0.14);
-    baseResult.playerDelta.hp += healAmt;
+    baseResult.playerDelta.hp += preview.healAmt;
     let totalDmg = 0;
+    const baseOffense = Math.max(params.derived.physAtk, params.derived.magAtk);
     for (const enemy of living) {
-      const minD = Math.max(12, Math.round((params.derived.physAtk + params.derived.magAtk) * 0.92 - enemy.def * 0.35));
-      const maxD = Math.max(minD + 6, Math.round(minD * 1.28));
+      const minD = Math.max(10, Math.round(baseOffense * 1.05 - enemy.def * 0.4));
+      const maxD = Math.max(minD + 6, Math.round(baseOffense * 1.25 - enemy.def * 0.35));
       const dmg = rollInt(minD, maxD, rng);
       enemy.hp = Math.max(0, enemy.hp - dmg);
       totalDmg += dmg;
@@ -967,12 +985,12 @@ export function resolvePlayerCommand(params: {
     }
     rolls.push({
       label: sysDef?.activeSkillName ?? 'Tuyệt kỹ hệ thống',
-      formula: `Toàn mục tiêu · Hồi ${healAmt} HP`,
+      formula: `Toàn mục tiêu · -${preview.mpCost} MP · Hồi ${preview.healAmt} HP`,
       rolled: totalDmg,
       success: true,
-      detail: `CD ${cdTurns} lượt`,
+      detail: `CD ${preview.cdTurns} lượt`,
     });
-    baseResult.logSummary = `Kích hoạt ${sysDef?.activeSkillName ?? 'Tuyệt kỹ hệ thống'} gây ${totalDmg} sát thương lên ${living.length} mục tiêu, hồi ${healAmt} HP`;
+    baseResult.logSummary = `Kích hoạt ${sysDef?.activeSkillName ?? 'Tuyệt kỹ hệ thống'} gây ${totalDmg} sát thương lên ${living.length} mục tiêu, hồi ${preview.healAmt} HP`;
     baseResult.tone = 'crit';
     return baseResult;
   }
@@ -1053,8 +1071,9 @@ export function resolvePlayerCommand(params: {
       const effRoll = rollD100(rng);
       const effChance = params.skillDef.statusEffect === 'stun' ? 35 : 55;
       const effOk = effRoll <= effChance;
+      const effVi = STATUS_VI_LABEL[params.skillDef.statusEffect] ?? params.skillDef.statusEffect;
       rolls.push({
-        label: `Hiệu ứng ${params.skillDef.statusEffect}`,
+        label: `Hiệu ứng ${effVi}`,
         formula: `1d100 ≤ ${effChance}%`,
         rolled: effRoll,
         target: effChance,
@@ -1161,7 +1180,7 @@ export function resolveEnemyAndPetTurn(params: {
       } else if (st.kind === 'burn' || st.kind === 'poison' || st.kind === 'bleed') {
         enemy.hp = Math.max(0, enemy.hp - st.potency);
         rolls.push({
-          label: `DoT ${st.kind}`,
+          label: `Sát thương ${STATUS_VI_LABEL[st.kind] ?? st.kind}`,
           formula: enemy.appraised ? enemy.name : enemy.obscuredName,
           rolled: st.potency,
         });
@@ -1220,22 +1239,26 @@ export function resolveEnemyAndPetTurn(params: {
       });
       summaryLines.push(`${displayName} gây ${netLoss} HP${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}`);
 
-      // Inflict realistic combat injuries/debuffs when unblocked hit connects
-      if (netLoss > 0 && !enemy.isTraining) {
+      // Inflict realistic combat injuries/debuffs only on meaningful unblocked hits
+      const meaningfulHitMin = Math.max(8, Math.round(params.derived.maxHp * 0.05));
+      const heavyHitMin = Math.max(12, Math.round(params.derived.maxHp * 0.07));
+      if (netLoss >= meaningfulHitMin && !enemy.isTraining) {
         const wRoll = rollD100(rng);
-        if ((enemy.intent === 'heavy' || enemy.intent === 'charge') && wRoll <= 28) {
+        if ((enemy.intent === 'heavy' || enemy.intent === 'charge') && netLoss >= heavyHitMin && wRoll <= 18) {
           woundProcs.fracture = true;
           woundProcs.painDelta += 22;
           summaryLines.push('Chấn thương: Gãy chân (-30% Chạy, -12% Né)');
-        } else if (enemy.intent === 'bleed_claw' && wRoll <= 45) {
+        } else if (enemy.intent === 'bleed_claw' && wRoll <= 30) {
           woundProcs.bleedDelta += 25;
           summaryLines.push('Chấn thương: Chảy máu');
-        } else if (enemy.intent === 'poison_spit' && wRoll <= 45) {
+        } else if (enemy.intent === 'poison_spit' && wRoll <= 30) {
           woundProcs.infectionDelta += 22;
           summaryLines.push('Chấn thương: Nhiễm độc (-15% Trúng)');
-        } else if (wRoll <= 14) {
-          woundProcs.painDelta += 16;
-          summaryLines.push('Chấn thương: Đau nhức (-12% Sát thương)');
+        } else if (wRoll <= 10) {
+          woundProcs.painDelta += 14;
+          if ((params.char.survival?.painLevel ?? 0) + woundProcs.painDelta >= 20) {
+            summaryLines.push('Chấn thương: Đau nhức (-12% Sát thương)');
+          }
         }
       }
     }

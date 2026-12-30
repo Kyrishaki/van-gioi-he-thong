@@ -5,7 +5,7 @@ import { getRealmName, STAT_KEYS, STAT_META } from '../../../shared/stats';
 import { canAccessWorldService } from '../../../shared/worldInteraction';
 import { getEffectiveSkillCooldown, getEffectiveSkillMpCost } from '../../../shared/alchemy';
 import { getCharacterRank, getNextRank, RANK_META, toRankTier } from '../../../shared/ranks';
-import { SKILL_MAP, SKILLS } from '../../../shared/skills';
+import { getSkillLearnRequirement, SKILL_MAP, SKILLS } from '../../../shared/skills';
 import { RACES } from '../../../shared/races';
 import {
   getRecommendedBranchesForCharacter,
@@ -673,12 +673,25 @@ export const InventoryPanel: React.FC = () => {
                         )}
                       </>
                     ) : (
-                      <button
-                        onClick={() => store.learnSkillFromMentor(sk.id, 140)}
-                        className="w-full rounded-lg border border-amber-400/40 bg-amber-400/10 py-1.5 text-[11px] font-bold text-amber-300 cursor-pointer"
-                      >
-                        {mentorProx.allowed ? `Học Chiêu (${getStrictCraftFee(140)} LT)` : `🔒 Cần Sư Phụ [F] (${getStrictCraftFee(140)} LT)`}
-                      </button>
+                      (() => {
+                        const skRank = toRankTier(sk.rarity);
+                        const req = getSkillLearnRequirement(skRank);
+                        const fee = getStrictCraftFee(req.gold);
+                        const lvOk = char.level >= req.minLevel || store.adminGodMode;
+                        return (
+                          <button
+                            disabled={!lvOk}
+                            onClick={() => store.learnSkillFromMentor(sk.id, req.gold)}
+                            className="w-full rounded-lg border border-amber-400/40 bg-amber-400/10 py-1.5 text-[11px] font-bold text-amber-300 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            {!lvOk
+                              ? `Cần Lv.${req.minLevel} · ${fee.toLocaleString()} LT`
+                              : mentorProx.allowed
+                                ? `Học Chiêu [${skRank}] (${fee.toLocaleString()} LT)`
+                                : `Cần Sư Phụ [F] (${fee.toLocaleString()} LT)`}
+                          </button>
+                        );
+                      })()
                     )}
                   </div>
                 </div>

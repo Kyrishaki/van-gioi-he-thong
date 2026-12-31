@@ -2501,6 +2501,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().pushToast(access.gate?.gateTitle ?? 'Cổng Vùng Bị Phong Ấn!', access.reason, 'warn');
       return;
     }
+    const zMin = ZONES[zone]?.minLevel ?? 1;
+    if (!isAdminBypass && !god && cur.level < zMin) {
+      sfx.playHit();
+      get().pushToast('Chưa đủ cấp độ', `${ZONES[zone].name} yêu cầu tối thiểu Lv.${zMin} (hiện Lv.${cur.level}).`, 'warn');
+      return;
+    }
     const nextFloor = floor ?? (zone === 'rift' ? Math.max(1, cur.riftFloor) : 1);
     const baseFee = getTeleportFee(zone, nextFloor, ZONES[zone]?.baseThreat ?? 1);
     const fee =

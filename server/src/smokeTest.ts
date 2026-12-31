@@ -12,6 +12,7 @@ import { FAUNA_GENERATIONS, MONSTERS, MONSTER_FORMS } from '../../shared/monster
 import {
   applyExpGain,
   computeDerivedStats,
+  computeFatedComebackBonus,
   computeNextLevelExp,
   getExpToNextForLevel,
   getRealmName,
@@ -91,10 +92,12 @@ import { computeCarryWeight, computeSurvivalMoodles, MANUAL_ACTION_META } from '
 import {
   computePlayerAttackPreview,
   getPlayerInjuryPenalties,
+  getZoneEnvironmentHazard,
   resolveEnemyAndPetTurn,
   resolvePlayerCommand,
   rollEnemyLootDrops,
   rollWildEncounter,
+  spawnCitadelBossEncounter,
   TOWN_STATIONS,
   WILD_DEPTH_TIERS,
 } from '../../shared/numericCombat';
@@ -260,13 +263,20 @@ async function runSmokeTest() {
     assert.equal(threats[0].rank, 'F', 'Near starter safe zone should be Rank F');
     assert.ok(threats[0].hpMult >= 1.7 && threats[0].atkMult >= 1.5, 'Starter wild monsters must be genuinely dangerous');
     assert.ok(RANK_ORDER.indexOf(threats[threats.length - 1].rank) >= 5, 'Far edge should reach S or SSS');
-    assert.ok(INITIAL_EXP_TO_NEXT >= 300 && computeNextLevelExp(INITIAL_EXP_TO_NEXT) > 650, 'Hardcore EXP curve must be steep');
+    assert.equal(INITIAL_EXP_TO_NEXT, 900, 'Stretched EXP curve starts at 900');
+    assert.ok(computeNextLevelExp(INITIAL_EXP_TO_NEXT) > 1600, 'Hardcore EXP curve must be steep');
+    assert.ok(getExpToNextForLevel(10) > 15000, 'Lv.10 EXP req must be stretched substantially');
     assert.equal(MAX_LEVEL, 9999, 'Max level cap must be 9999');
     const req9999 = getExpToNextForLevel(9999);
     assert.ok(Number.isFinite(req9999) && req9999 < Number.MAX_SAFE_INTEGER, 'Lv.9999 EXP req must be finite and safe');
     const capped = applyExpGain(9998, 0, getExpToNextForLevel(9998), 1e12);
     assert.equal(capped.level, 9999, 'applyExpGain must reach and cap cleanly at Lv.9999');
     assert.ok(getRealmName(9999) !== getRealmName(1), 'Lv.9999 realm must differ from Lv.1');
+    assert.ok(getRealmName(1).includes('Sơ Kỳ'), 'Lv.1 realm shows sub-stage');
+    assert.ok(getRealmName(16) !== getRealmName(1) && getRealmName(31) !== getRealmName(16), 'Base realms span 15 levels each');
+    assert.equal(ZONES.chaos_abyss.minLevel, 150, 'Chaos Abyss requires Lv.150');
+    assert.equal(DUNGEONS[DUNGEONS.length - 1].minLevel, 180, 'SSS Dungeon requires Lv.180');
+    assert.equal(FISHING_SPOTS[FISHING_SPOTS.length - 1].minLevel, 120, 'Void Sea fishing requires Lv.120');
 
     // Verify WASD 8-way & diagonal Dash direction calculation
     const eps = 1e-6;
@@ -1462,14 +1472,14 @@ async function runSmokeTest() {
     }
     assert.equal(isDepthTierUnlocked(strippedChar, 'tutorial').unlocked, true, 'Near-town depth unlocked at Lv.1');
     assert.equal(isDepthTierUnlocked(strippedChar, 'outskirts').unlocked, false, 'Outskirts locked at Lv.1');
-    assert.equal(isDepthTierUnlocked({ ...strippedChar, kills: 3 }, 'outskirts').unlocked, true, 'Outskirts unlocks at 3 kills');
+    assert.equal(isDepthTierUnlocked({ ...strippedChar, kills: 12 }, 'outskirts').unlocked, true, 'Outskirts unlocks at 12 kills');
     assert.equal(getMilestoneStatus(strippedChar, 'ms_autopilot').ready, false);
-    assert.equal(getMilestoneStatus({ ...strippedChar, kills: 2 }, 'ms_autopilot').ready, true, 'Auto-Pilot unlocks at 2 kills');
-    assert.equal(getMilestoneStatus({ ...strippedChar, kills: 3 }, 'ms_fishing').ready, false, 'Fishing needs allocated stat too');
+    assert.equal(getMilestoneStatus({ ...strippedChar, kills: 6 }, 'ms_autopilot').ready, true, 'Auto-Pilot unlocks at 6 kills');
+    assert.equal(getMilestoneStatus({ ...strippedChar, kills: 4 }, 'ms_fishing').ready, false, 'Fishing needs allocated stat too');
     assert.equal(
-      getMilestoneStatus({ ...strippedChar, kills: 3, allocatedStats: { ...strippedChar.allocatedStats, atk: 1 } }, 'ms_fishing').ready,
+      getMilestoneStatus({ ...strippedChar, kills: 4, allocatedStats: { ...strippedChar.allocatedStats, atk: 1 } }, 'ms_fishing').ready,
       true,
-      'Fishing milestone ready at 3 kills + 1 stat point'
+      'Fishing milestone ready at 4 kills + 1 stat point'
     );
     const fateHit = rollSerendipityFate(strippedChar, () => 0.01);
     assert.ok(fateHit && fateHit.milestone.id, 'Low RNG roll triggers serendipity fate for locked feature');
@@ -1937,8 +1947,29 @@ async function runSmokeTest() {
       const sellHot = getBlackMarketSellUnitPrice({ basePrice: base, category: cat }, true, 1.35);
       assert.ok(sellHot < buyP, `No arbitrage for ${cat}: sell ${sellHot} must be < buy ${buyP}`);
     }
-    assert.equal(getSkillLearnRequirement('SSS').minLevel, 40, 'SSS skill requires Lv.40');
+    assert.equal(getSkillLearnRequirement('SSS').minLevel, 150, 'SSS skill requires Lv.150');
     assert.ok(getSkillLearnRequirement('SSS').gold > getSkillLearnRequirement('F').gold * 50, 'SSS skill scaled much higher than F');
+    // Verify new gameplay upgrades: Citadel scaling, Perfect Parry counter, Realm Hazards, F-rank comeback
+    const citBoss = spawnCitadelBossEncounter('open_world', 12);
+    assert.ok(citBoss.maxHp >= 1500 && citBoss.isCitadelExclusive, 'Citadel boss scaled robustly');
+    const parryTurn = resolveEnemyAndPetTurn({
+      char: { ...apChar, currentZone: 'open_world' },
+      derived: { ...apDerived, defense: 40, physAtk: 60, dodgeRate: 0 },
+      enemies: [{ ...apEnemy, atk: 45, intent: 'heavy', intentMult: 1.45, hp: 500, maxHp: 500 }],
+      defendBuff: true,
+      shieldHp: 0,
+      isNight: false,
+      rng: () => 0.99,
+    });
+    assert.ok(
+      parryTurn.rolls.some((r) => r.label === 'Phản kích hoàn hảo') && parryTurn.enemies[0].hp < 500,
+      'Defending a telegraphed heavy hit must trigger Perfect Parry counter damage'
+    );
+    assert.ok(getZoneEnvironmentHazard('volcano')?.turnHpDrainPct === 0.03, 'Volcano hazard drains HP/turn');
+    assert.ok(getZoneEnvironmentHazard('poison_swamp')?.accuracyPenaltyPct === 10, 'Poison swamp reduces accuracy');
+    assert.equal(getZoneEnvironmentHazard('open_world'), null, 'Open world starter zone has no combat hazard');
+    const fChar = { ...apChar, raceId: 'mortal_cripple' as const, systemId: 'debt_curse' as const };
+    assert.ok(computeFatedComebackBonus(fChar).stacks >= 2, 'F-rank starts grant bounded Nghịch Thiên Cải Mệnh bonus');
     for (let i = 0; i < 40; i++) {
       const fb = rollRandomCharacterBio('female');
       assert.ok(!/(Cậu Bé|Thiếu Gia)/i.test(fb.backgroundTitle), `Female cannot get male title: ${fb.backgroundTitle}`);

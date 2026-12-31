@@ -44,7 +44,7 @@ export const PROGRESSION_MILESTONES: ProgressionMilestoneDef[] = [
     title: 'Đánh Thức Khôi Lỗi Hộ Vệ',
     featureId: 'auto_pilot',
     featureLabel: 'Auto-Pilot [F8]',
-    requirementLabel: 'Hạ gục 2 quái vật',
+    requirementLabel: 'Hạ gục 6 quái vật hoặc đạt Lv.3',
     rewardGold: 35,
     rewardExp: 40,
     rewardItems: [],
@@ -60,7 +60,7 @@ export const PROGRESSION_MILESTONES: ProgressionMilestoneDef[] = [
     title: 'Bến Nước & Cần Câu Đầu Tiên',
     featureId: 'fishing',
     featureLabel: 'Câu cá',
-    requirementLabel: 'Hạ 3 quái & cộng ít nhất 1 điểm thuộc tính',
+    requirementLabel: 'Hạ 4 quái & cộng ít nhất 1 điểm thuộc tính',
     rewardGold: 45,
     rewardExp: 60,
     rewardItems: [
@@ -79,7 +79,7 @@ export const PROGRESSION_MILESTONES: ProgressionMilestoneDef[] = [
     title: 'Khai Hoang Linh Điền',
     featureId: 'farm',
     featureLabel: 'Trồng trọt',
-    requirementLabel: 'Đạt Lv.2 hoặc hạ 6 quái',
+    requirementLabel: 'Đạt Lv.5 hoặc hạ 15 quái',
     rewardGold: 55,
     rewardExp: 75,
     rewardItems: [
@@ -99,7 +99,7 @@ export const PROGRESSION_MILESTONES: ProgressionMilestoneDef[] = [
     title: 'Khai Mở Ấn Ngự Thú',
     featureId: 'pets',
     featureLabel: 'Thú cưng & Bắt thú [C]',
-    requirementLabel: 'Đạt Lv.3 hoặc hạ 10 quái',
+    requirementLabel: 'Đạt Lv.12 hoặc hạ 35 quái',
     rewardGold: 70,
     rewardExp: 95,
     rewardItems: [
@@ -118,7 +118,7 @@ export const PROGRESSION_MILESTONES: ProgressionMilestoneDef[] = [
     title: 'Kế Thừa Lò Rèn & Đan Đỉnh',
     featureId: 'craft',
     featureLabel: 'Chế tạo (Rèn & Luyện Đan)',
-    requirementLabel: 'Đạt Lv.4 hoặc hạ 14 quái',
+    requirementLabel: 'Đạt Lv.8 hoặc hạ 24 quái',
     rewardGold: 90,
     rewardExp: 120,
     rewardItems: [
@@ -139,7 +139,7 @@ export const PROGRESSION_MILESTONES: ProgressionMilestoneDef[] = [
     title: 'Giải Ấn Cổ Đồ 7 Giới Vực',
     featureId: 'rift',
     featureLabel: 'Bản đồ & Phó bản',
-    requirementLabel: 'Đạt Lv.5, hạ 1 Boss hoặc hạ 18 quái',
+    requirementLabel: 'Đạt Lv.15, hạ 1 Boss hoặc hạ 50 quái',
     rewardGold: 120,
     rewardExp: 160,
     rewardItems: [],
@@ -155,7 +155,7 @@ export const PROGRESSION_MILESTONES: ProgressionMilestoneDef[] = [
     title: 'Thiếp Mời Đài Luận Võ',
     featureId: 'pvp',
     featureLabel: 'Đấu trường PvP',
-    requirementLabel: 'Đạt Lv.6 hoặc hạ 25 quái',
+    requirementLabel: 'Đạt Lv.20 hoặc hạ 70 quái',
     rewardGold: 150,
     rewardExp: 180,
     rewardItems: [],
@@ -171,7 +171,7 @@ export const PROGRESSION_MILESTONES: ProgressionMilestoneDef[] = [
     title: 'Lệnh Bài Tông Môn',
     featureId: 'faction',
     featureLabel: 'Bang hội & Thành trì',
-    requirementLabel: 'Đạt Lv.6 và đã mở Bản đồ 7 Giới vực',
+    requirementLabel: 'Đạt Lv.25 và đã mở Bản đồ 7 Giới vực',
     rewardGold: 160,
     rewardExp: 180,
     rewardItems: [],
@@ -248,45 +248,45 @@ export function getMilestoneStatus(
 
   switch (def.id) {
     case 'ms_autopilot':
-      target = 2;
-      current = Math.min(target, char.kills ?? 0);
-      met = (char.kills ?? 0) >= 2;
+      target = 6;
+      current = char.level >= 3 ? 6 : Math.min(target, char.kills ?? 0);
+      met = char.level >= 3 || (char.kills ?? 0) >= 6;
       break;
     case 'ms_fishing':
-      target = 4;
-      current = Math.min(3, char.kills ?? 0) + (allocSum >= 1 ? 1 : 0);
-      met = (char.kills ?? 0) >= 3 && allocSum >= 1;
+      target = 5;
+      current = Math.min(4, char.kills ?? 0) + (allocSum >= 1 ? 1 : 0);
+      met = (char.kills ?? 0) >= 4 && allocSum >= 1;
       break;
     case 'ms_farm':
-      target = 6;
-      current = char.level >= 2 ? 6 : Math.min(6, char.kills ?? 0);
-      met = char.level >= 2 || (char.kills ?? 0) >= 6;
+      target = 15;
+      current = char.level >= 5 ? 15 : Math.min(15, char.kills ?? 0);
+      met = char.level >= 5 || (char.kills ?? 0) >= 15;
       break;
     case 'ms_pets':
-      target = 10;
-      current = char.level >= 3 ? 10 : Math.min(10, char.kills ?? 0);
-      met = char.level >= 3 || (char.kills ?? 0) >= 10;
+      target = 35;
+      current = char.level >= 12 ? 35 : Math.min(35, char.kills ?? 0);
+      met = char.level >= 12 || (char.kills ?? 0) >= 35;
       break;
     case 'ms_craft':
-      target = 14;
-      current = char.level >= 4 ? 14 : Math.min(14, char.kills ?? 0);
-      met = char.level >= 4 || (char.kills ?? 0) >= 14;
+      target = 24;
+      current = char.level >= 8 ? 24 : Math.min(24, char.kills ?? 0);
+      met = char.level >= 8 || (char.kills ?? 0) >= 24;
       break;
     case 'ms_rift':
-      target = 18;
-      current = char.level >= 5 || (char.bossKills ?? 0) >= 1 ? 18 : Math.min(18, char.kills ?? 0);
-      met = char.level >= 5 || (char.bossKills ?? 0) >= 1 || (char.kills ?? 0) >= 18;
+      target = 50;
+      current = char.level >= 15 || (char.bossKills ?? 0) >= 1 ? 50 : Math.min(50, char.kills ?? 0);
+      met = char.level >= 15 || (char.bossKills ?? 0) >= 1 || (char.kills ?? 0) >= 50;
       break;
     case 'ms_pvp':
-      target = 25;
-      current = char.level >= 6 ? 25 : Math.min(25, char.kills ?? 0);
-      met = char.level >= 6 || (char.kills ?? 0) >= 25;
+      target = 70;
+      current = char.level >= 20 ? 70 : Math.min(70, char.kills ?? 0);
+      met = char.level >= 20 || (char.kills ?? 0) >= 70;
       break;
     case 'ms_faction': {
       const riftOk = isFeatureUnlocked(char, 'rift', bypassAll);
       target = 2;
-      current = (char.level >= 6 ? 1 : 0) + (riftOk ? 1 : 0);
-      met = char.level >= 6 && riftOk;
+      current = (char.level >= 25 ? 1 : 0) + (riftOk ? 1 : 0);
+      met = char.level >= 25 && riftOk;
       break;
     }
   }
@@ -333,15 +333,15 @@ export function isDepthTierUnlocked(
 ): { unlocked: boolean; reason?: string } {
   if (bypassAll || depthId === 'tutorial') return { unlocked: true };
   if (depthId === 'outskirts') {
-    const ok = char.level >= 2 || (char.kills ?? 0) >= 3;
-    return ok ? { unlocked: true } : { unlocked: false, reason: 'Cần Lv.2 hoặc hạ 3 quái' };
+    const ok = char.level >= 5 || (char.kills ?? 0) >= 12;
+    return ok ? { unlocked: true } : { unlocked: false, reason: 'Cần Lv.5 hoặc hạ 12 quái' };
   }
   if (depthId === 'deep_wild') {
-    const ok = char.level >= 4 || (char.kills ?? 0) >= 10;
-    return ok ? { unlocked: true } : { unlocked: false, reason: 'Cần Lv.4 hoặc hạ 10 quái' };
+    const ok = char.level >= 15 || (char.kills ?? 0) >= 40;
+    return ok ? { unlocked: true } : { unlocked: false, reason: 'Cần Lv.15 hoặc hạ 40 quái' };
   }
-  const ok = char.level >= 6 || isFeatureUnlocked(char, 'rift', false);
-  return ok ? { unlocked: true } : { unlocked: false, reason: 'Cần Lv.6 hoặc mở khóa Bản đồ' };
+  const ok = char.level >= 30 || isFeatureUnlocked(char, 'rift', false);
+  return ok ? { unlocked: true } : { unlocked: false, reason: 'Cần Lv.30 hoặc mở khóa Bản đồ' };
 }
 
 export function rollSerendipityFate(

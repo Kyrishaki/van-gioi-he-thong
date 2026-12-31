@@ -57,6 +57,7 @@ import {
   ENEMY_INTENT_META,
   getPlayerInjuryPenalties,
   getSystemSkillPreview,
+  getZoneEnvironmentHazard,
   type NumericCombatLogEntry,
   type NumericEnemy,
   type PlayerCommandKind,
@@ -1354,6 +1355,18 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           <h1 className="text-sm font-semibold text-[#f4f2ee] shrink-0">
             {ZONES[char.currentZone]?.name ?? 'Đại Lục Vạn Giới'}
           </h1>
+          {(() => {
+            const hz = getZoneEnvironmentHazard(char.currentZone);
+            return hz ? (
+              <span
+                title={`${hz.label}: ${hz.summary}. ${hz.counterHint}`}
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[#e5484d]/40 bg-[#231416] px-2 py-0.5 text-[10px] font-medium text-[#f2a3a6] cursor-help"
+              >
+                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{hz.label} ({hz.summary})</span>
+              </span>
+            ) : null;
+          })()}
           {nextMilestone && (
             <div className={`inline-flex flex-wrap items-center gap-2 rounded-[7px] border px-2 py-1 text-[11px] ${
               nextMilestone.status.ready
@@ -1616,17 +1629,29 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                 </div>
               </button>
 
-              <button
-                onClick={() => executeCommand('defend')}
-                disabled={combatBusy}
-                className="rounded-[10px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] p-2.5 text-left hover:bg-[#232328] disabled:opacity-45 cursor-pointer space-y-0.5"
-              >
-                <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
-                  <span>Thủ</span>
-                  <span className="sys-keycap">D</span>
-                </div>
-                <div className="font-mono-num text-[11px] text-[#3ea875]">+DEF · +MP</div>
-              </button>
+              {(() => {
+                const canParryHeavy = enemies.some((e) => e.hp > 0 && (e.intent === 'heavy' || e.intent === 'charge'));
+                return (
+                  <button
+                    onClick={() => executeCommand('defend')}
+                    disabled={combatBusy}
+                    title={canParryHeavy ? 'Địch sắp tung trọng kích! Bấm Thủ [D] để đỡ hoàn hảo (-45% ST) và phản kích!' : 'Tăng DEF, né đòn và hồi MP'}
+                    className={`rounded-[10px] border p-2.5 text-left hover:bg-[#232328] disabled:opacity-45 cursor-pointer space-y-0.5 ${
+                      canParryHeavy
+                        ? 'border-[#d4a853]/70 bg-[#231e13]'
+                        : 'border-[rgba(244,242,238,0.12)] bg-[#1b1b1f]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
+                      <span>Thủ</span>
+                      <span className="sys-keycap">D</span>
+                    </div>
+                    <div className={`font-mono-num text-[11px] ${canParryHeavy ? 'font-semibold text-[#f0cb78]' : 'text-[#3ea875]'}`}>
+                      {canParryHeavy ? 'Phản kích!' : '+DEF · +MP'}
+                    </div>
+                  </button>
+                );
+              })()}
 
               <button
                 onClick={() => executeCommand('system_skill')}

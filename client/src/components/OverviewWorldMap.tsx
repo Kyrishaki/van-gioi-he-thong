@@ -284,6 +284,7 @@ export const OverviewWorldMap: React.FC = () => {
   const selRealm = REALMS[getRealmForZone(selectedZone)];
   const selOnlineCount = onlinePlayers.filter((p) => p.zone === selectedZone).length;
   const selAccess = checkZoneAccess(char, selectedZone, isAdminBypass);
+  const levelOk = isAdminBypass || char.level >= (selMeta?.minLevel ?? 1);
   const isHere = currentZone === selectedZone;
   const hasMap = !selMeta?.isOpenWorld || Boolean(char.unlockedMaps?.includes(selectedZone));
   const tpFee = selectedZone === 'hub' ? 30 : getTeleportFee(selectedZone, 1, selMeta?.baseThreat ?? 1);
@@ -639,6 +640,9 @@ export const OverviewWorldMap: React.FC = () => {
           {!selAccess.allowed && (
             <div className="text-[11px] text-[#dc4c4c]">{selAccess.reason}</div>
           )}
+          {!levelOk && (
+            <div className="text-[11px] text-[#f0cb78]">Cần đạt tối thiểu Lv.{selMeta.minLevel} để di chuyển (hiện tại Lv.{char.level}).</div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -660,12 +664,12 @@ export const OverviewWorldMap: React.FC = () => {
             </button>
           )}
           <button
-            disabled={isHere || !selAccess.allowed}
+            disabled={isHere || !selAccess.allowed || !levelOk}
             onClick={() => (selectedZone === 'hub' ? store.recallToHub() : store.travelToZone(selectedZone))}
             className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#f4f2ee] px-4 py-2 text-xs font-medium text-[#0f0f11] disabled:opacity-45 cursor-pointer hover:bg-[#e5e2dc]"
           >
             <Navigation className="h-3.5 w-3.5 stroke-[1.5]" />
-            <span>{isHere ? 'Đang ở đây' : `Đến vùng (${tpFee} LT)`}</span>
+            <span>{isHere ? 'Đang ở đây' : !levelOk ? `Cần Lv.${selMeta.minLevel}` : `Đến vùng (${tpFee} LT)`}</span>
           </button>
         </div>
       </div>

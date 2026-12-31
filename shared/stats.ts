@@ -6,7 +6,7 @@ import type {
   DerivedStats,
   StatKey,
 } from './types';
-import { TALENT_MAP } from './talents';
+import { getTalentRank, TALENT_MAP } from './talents';
 import { getDebuffScale, SYSTEM_MAP } from './systems';
 import { RACES } from './races';
 import { SKILL_TREE_NODE_MAP } from './skillTree';
@@ -18,20 +18,20 @@ import { TITLE_MAP } from './titles';
 export const STAT_KEYS: StatKey[] = ['atk', 'def', 'int', 'agi', 'vit', 'luk', 'spi', 'cha'];
 
 export const MAX_LEVEL = 9999;
-export const INITIAL_EXP_TO_NEXT = 360;
+export const INITIAL_EXP_TO_NEXT = 900;
 
 export function getExpToNextForLevel(level: number): number {
   const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level || 1)));
-  return Math.round(360 + (lvl - 1) * 350 + Math.pow(lvl - 1, 2.35) * 18);
+  return Math.round(900 + (lvl - 1) * 780 + Math.pow(lvl - 1, 2.45) * 48);
 }
 
 export function computeNextLevelExp(currentReq: number, nextLevel?: number): number {
   if (typeof nextLevel === 'number') {
     return getExpToNextForLevel(nextLevel);
   }
-  if (currentReq < 50_000) return Math.round(currentReq * 1.52 + 160);
-  if (currentReq < 5_000_000) return Math.round(currentReq * 1.12 + 4500);
-  return Math.min(50_000_000_000, Math.round(currentReq * 1.015 + 250_000));
+  if (currentReq < 120_000) return Math.round(currentReq * 1.58 + 420);
+  if (currentReq < 10_000_000) return Math.round(currentReq * 1.16 + 9500);
+  return Math.min(100_000_000_000, Math.round(currentReq * 1.02 + 500_000));
 }
 
 export function applyExpGain(
@@ -158,19 +158,56 @@ export const HIGH_REALMS = [
   'Vạn Giới Độc Tôn',
 ];
 
+export const REALM_SUB_STAGES = ['Sơ Kỳ', 'Trung Kỳ', 'Hậu Kỳ', 'Đỉnh Phong'] as const;
+
 export function getRealmName(level: number): string {
   const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level || 1)));
-  if (lvl <= REALMS.length * 3) {
-    const idx = Math.min(REALMS.length - 1, Math.floor((lvl - 1) / 3));
-    return REALMS[idx];
+  const levelsPerBaseRealm = 15;
+  if (lvl <= REALMS.length * levelsPerBaseRealm) {
+    const idx = Math.min(REALMS.length - 1, Math.floor((lvl - 1) / levelsPerBaseRealm));
+    const localLvl = (lvl - 1) % levelsPerBaseRealm; // 0..14
+    const stageIdx = localLvl < 4 ? 0 : localLvl < 8 ? 1 : localLvl < 12 ? 2 : 3;
+    return `${REALMS[idx]} · ${REALM_SUB_STAGES[stageIdx]}`;
   }
   if (lvl >= MAX_LEVEL) {
     return 'Vạn Giới Độc Tôn · Cực Hạn Lv.9999';
   }
-  const offset = lvl - REALMS.length * 3 - 1;
-  const highIdx = Math.min(HIGH_REALMS.length - 1, Math.floor(offset / 1245));
-  const subTier = 1 + Math.floor((offset % 1245) / 138);
+  const offset = lvl - REALMS.length * levelsPerBaseRealm - 1;
+  const spanPerHigh = Math.ceil((MAX_LEVEL - REALMS.length * levelsPerBaseRealm) / HIGH_REALMS.length);
+  const highIdx = Math.min(HIGH_REALMS.length - 1, Math.floor(offset / spanPerHigh));
+  const subTier = 1 + Math.floor(((offset % spanPerHigh) / Math.max(1, spanPerHigh)) * 9);
   return `${HIGH_REALMS[highIdx]} · Tầng ${subTier}`;
+}
+
+export interface FatedComebackBonus {
+  stacks: number;
+  expPct: number;
+  atkDefPct: number;
+  critPct: number;
+  label: string | null;
+}
+
+export function computeFatedComebackBonus(char: Pick<CharacterState, 'raceId' | 'story' | 'bio' | 'systemId' | 'talents'>): FatedComebackBonus {
+  let fCount = 0;
+  if (RACES[char.raceId ?? 'human']?.rank === 'F') fCount++;
+  if (char.story?.originId && ORIGIN_MAP[char.story.originId]?.rank === 'F') fCount++;
+  if (char.bio?.backgroundId && BACKGROUND_MAP[char.bio.backgroundId]?.rank === 'F') fCount++;
+  if (SYSTEM_MAP[char.systemId]?.rank === 'F') fCount++;
+  for (const tid of char.talents ?? []) {
+    const tDef = TALENT_MAP[tid];
+    if (tDef && getTalentRank(tDef) === 'F') fCount++;
+  }
+  const stacks = Math.min(5, fCount);
+  if (stacks < 2) {
+    return { stacks: 0, expPct: 0, atkDefPct: 0, critPct: 0, label: null };
+  }
+  return {
+    stacks,
+    expPct: stacks * 4,
+    atkDefPct: stacks * 3,
+    critPct: stacks * 2,
+    label: `Nghịch Thiên Cải Mệnh · Tầng ${stacks}`,
+  };
 }
 
 export const COIN_VALUE: Record<CoinFace, number> = {
@@ -480,6 +517,16 @@ export function computeDerivedStats(char: CharacterState, now = Date.now()): Der
       if (bgPct.goldPct) goldGainMult += bgPct.goldPct / 100;
       if (bgPct.critPct) critRate += bgPct.critPct / 100;
     }
+  }
+
+  // Bounded F-rank comeback passive ("Nghịch Thiên Cải Mệnh")
+  const comeback = computeFatedComebackBonus(char);
+  if (comeback.stacks >= 2) {
+    physAtkPct += comeback.atkDefPct / 100;
+    magAtkPct += comeback.atkDefPct / 100;
+    defPct += comeback.atkDefPct / 100;
+    critRate += comeback.critPct / 100;
+    expGainMult += comeback.expPct / 100;
   }
 
   // Unlocked Professions passive bonuses

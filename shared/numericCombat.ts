@@ -449,7 +449,7 @@ function buildEnemyFromSpecies(
     def,
     speed: Math.max(50, species.speed),
     captureBaseRate: species.captureBaseRate,
-    expReward: Math.max(8, Math.round(species.expReward * (opts.isTraining ? 0.45 : threatMult * 0.9))),
+    expReward: Math.max(8, Math.round(species.expReward * (opts.isTraining ? 0.35 : threatMult * 0.65))),
     goldRange: [goldLo, goldHi],
     drops: species.drops,
     appraised: true,
@@ -509,9 +509,9 @@ function buildEnemyFromCitadelMonster(
   const isBoss = Boolean(m.isBoss);
   const lvlScale = 1 + Math.max(0, level - m.minLevel) * 0.085;
   const mult = Math.max(0.95, threatMult * lvlScale);
-  const maxHp = Math.max(isBoss ? 420 : 105, Math.round(m.maxHp * mult * (isBoss ? 1.45 : 1.35)));
-  const atk = Math.max(14, Math.round(m.atk * Math.pow(mult, 0.72) * 1.25));
-  const def = Math.max(4, Math.round(m.def * Math.pow(mult, 0.65) * 1.2));
+  const maxHp = Math.max(isBoss ? 520 : 145, Math.round(m.maxHp * mult * (isBoss ? 3.2 : 2.35)));
+  const atk = Math.max(15, Math.round(m.atk * Math.pow(mult, 0.72) * (isBoss ? 2.05 : 1.8)));
+  const def = Math.max(5, Math.round(m.def * Math.pow(mult, 0.65) * (isBoss ? 1.75 : 1.6)));
   const intent = rollEnemyIntent({ isBoss, behavior: isBoss ? 'boss' : 'chaser' }, rng);
   const goldLo = Math.max(6, Math.round(m.goldRange[0] * threatMult));
   const goldHi = Math.max(goldLo + 4, Math.round(m.goldRange[1] * threatMult));
@@ -533,7 +533,7 @@ function buildEnemyFromCitadelMonster(
     def,
     speed: m.speed,
     captureBaseRate: isBoss ? 0.05 : 0.14,
-    expReward: Math.max(20, Math.round(m.expReward * Math.max(1, threatMult * 0.95))),
+    expReward: Math.max(18, Math.round(m.expReward * Math.max(0.9, threatMult * 0.75))),
     goldRange: [goldLo, goldHi],
     drops: m.drops,
     appraised: true,
@@ -877,6 +877,72 @@ export function getPlayerInjuryPenalties(char: CharacterState, now = Date.now())
   return { fleePenaltyPct, dodgePenaltyPct, hitPenaltyPct, atkMult, turnBleedDmg, activeLabels };
 }
 
+export interface ZoneHazardInfo {
+  label: string;
+  summary: string;
+  counterHint: string;
+  turnHpDrainPct?: number;
+  turnMpDrainPct?: number;
+  accuracyPenaltyPct?: number;
+  dodgePenaltyPct?: number;
+  healReductionPct?: number;
+}
+
+export function getZoneEnvironmentHazard(zoneId: ZoneId): ZoneHazardInfo | null {
+  switch (zoneId) {
+    case 'volcano':
+    case 'demon_realm':
+      return {
+        label: zoneId === 'volcano' ? 'Địa Hỏa Thiêu Đốt' : 'Ma Khí Ăn Mòn',
+        summary: '-3% HP mỗi lượt',
+        counterHint: 'Dùng Bách Độc Đan hoặc hồi phục đều đặn.',
+        turnHpDrainPct: 0.03,
+      };
+    case 'glacier':
+    case 'deep_ocean':
+      return {
+        label: zoneId === 'glacier' ? 'Cực Hàn Đóng Băng' : 'Áp Suất Biển Sâu',
+        summary: '-10% Né tránh',
+        counterHint: 'Tăng AGI hoặc dùng Thủ [D] để đỡ đòn nặng.',
+        dodgePenaltyPct: 10,
+      };
+    case 'poison_swamp':
+      return {
+        label: 'Chướng Khí Vạn Độc',
+        summary: '-10% Chính xác',
+        counterHint: 'Mang Giải Độc Đan & tăng LUK/AGI.',
+        accuracyPenaltyPct: 10,
+      };
+    case 'ghost_nether':
+      return {
+        label: 'Âm Khí Hoàng Tuyền',
+        summary: '-30% Hiệu quả hồi máu',
+        counterHint: 'Ưu tiên Khiên hộ thể & đánh dứt điểm.',
+        healReductionPct: 0.3,
+      };
+    case 'thunder_plains':
+    case 'heaven_realm':
+    case 'sky_islands':
+      return {
+        label: 'Thiên Lôi Áp Bách',
+        summary: '-2% HP & -4% MP mỗi lượt',
+        counterHint: 'Chuẩn bị đan hồi MP trước khi giao tranh dài.',
+        turnHpDrainPct: 0.02,
+        turnMpDrainPct: 0.04,
+      };
+    case 'chaos_abyss':
+      return {
+        label: 'Hỗn Độn Loạn Lưu',
+        summary: '-4% HP/lượt & -8% Chính xác',
+        counterHint: 'Cần trang bị & đan dược S/SSS trước khi tiến nhập.',
+        turnHpDrainPct: 0.04,
+        accuracyPenaltyPct: 8,
+      };
+    default:
+      return null;
+  }
+}
+
 export function computePlayerAttackPreview(
   char: CharacterState,
   derived: DerivedStats,
@@ -890,9 +956,11 @@ export function computePlayerAttackPreview(
   const support = Boolean(skillDef && isSkillSupport(skillDef));
   const aoe = Boolean(skillDef && isSkillAoE(skillDef));
   const inj = getPlayerInjuryPenalties(char);
+  const hazard = getZoneEnvironmentHazard(char.currentZone);
+  const hazAccPen = hazard?.accuracyPenaltyPct ?? 0;
   const hitChancePct = support
     ? 100
-    : clamp(Math.round(84 + (agi - enemySpeed * 0.25) * 0.35 + luk * 0.15 - inj.hitPenaltyPct), 40, 98);
+    : clamp(Math.round(84 + (agi - enemySpeed * 0.25) * 0.35 + luk * 0.15 - inj.hitPenaltyPct - hazAccPen), 35, 98);
   const critChancePct = clamp(Math.round((derived.critRate ?? 0.08) * 100), 3, 95);
   const critMult = Number(Math.max(1.3, derived.critMult ?? 1.5).toFixed(2));
   const staminaCost = skillDef ? 5 : 8;
@@ -1229,16 +1297,27 @@ export function resolveEnemyAndPetTurn(params: {
     });
   }
 
-  // 2. DoT & enemy actions (with player injury penalties & enemy wound procs)
+  // 2. DoT & enemy actions (with player injury penalties, realm hazards, perfect defend counter & wound procs)
   const inj = getPlayerInjuryPenalties(params.char);
+  const isNonHazardFight = enemies.every((e) => e.isTraining || e.isPvp);
+  const hasImmune = (params.char.buffs ?? []).some((b) => b.expiresAt > Date.now() && b.id.includes('immune'));
+  const hazard = !isNonHazardFight && !hasImmune ? getZoneEnvironmentHazard(params.char.currentZone) : null;
   const dodgeChancePct = clamp(
-    Math.round((params.derived.dodgeRate ?? 0.05) * 100) + (params.defendBuff ? 25 : 0) - inj.dodgePenaltyPct,
+    Math.round((params.derived.dodgeRate ?? 0.05) * 100) +
+      (params.defendBuff ? 25 : 0) -
+      inj.dodgePenaltyPct -
+      (hazard?.dodgePenaltyPct ?? 0),
     3,
     78
   );
   if (inj.turnBleedDmg > 0) {
     playerHpLoss += inj.turnBleedDmg;
     summaryLines.push(`Chấn thương mất ${inj.turnBleedDmg} HP`);
+  }
+  if (hazard?.turnHpDrainPct && hazard.turnHpDrainPct > 0) {
+    const hazDmg = Math.max(2, Math.round(params.derived.maxHp * hazard.turnHpDrainPct));
+    playerHpLoss += hazDmg;
+    summaryLines.push(`${hazard.label}: -${hazDmg} HP`);
   }
   const effectiveDef = Math.round(params.derived.defense * (params.defendBuff ? 1.45 : 1));
 
@@ -1297,27 +1376,46 @@ export function resolveEnemyAndPetTurn(params: {
       summaryLines.push(`Né đòn ${ENEMY_INTENT_META[enemy.intent].label} của ${displayName}`);
     } else {
       const nightMult = params.isNight && !enemy.isTraining ? 1.12 : 1.0;
+      const isTelegraphedHeavy = enemy.intent === 'heavy' || enemy.intent === 'charge';
+      const perfectParry = Boolean(params.defendBuff && isTelegraphedHeavy);
       const raw = enemy.atk * Math.max(0.8, enemy.intentMult) * nightMult;
       const rolledDmg = rollInt(Math.max(2, Math.round(raw * 0.85)), Math.max(4, Math.round(raw * 1.15)), rng);
-      const afterDef = Math.max(1, Math.round(rolledDmg - effectiveDef * 0.55));
+      const baseAfterDef = Math.max(1, Math.round(rolledDmg - effectiveDef * 0.55));
+      const afterDef = perfectParry ? Math.max(1, Math.round(baseAfterDef * 0.55)) : baseAfterDef;
       const absorbed = Math.min(remainShield, afterDef);
       remainShield -= absorbed;
       const netLoss = Math.max(0, afterDef - absorbed);
       playerHpLoss += netLoss;
       rolls.push({
         label: `${displayName} đánh`,
-        formula: `Gốc ${rolledDmg} - Giáp ${Math.round(effectiveDef * 0.55)}${absorbed > 0 ? ` - Khiên ${absorbed}` : ''}`,
+        formula: `Gốc ${rolledDmg} - Giáp ${Math.round(effectiveDef * 0.55)}${perfectParry ? ' · Đỡ hoàn hảo (-45%)' : ''}${absorbed > 0 ? ` - Khiên ${absorbed}` : ''}`,
         rolled: netLoss,
         success: false,
       });
-      summaryLines.push(`${displayName} gây ${netLoss} HP${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}`);
+      summaryLines.push(`${displayName} gây ${netLoss} HP${perfectParry ? ' (đỡ hoàn hảo)' : ''}${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}`);
+
+      if (perfectParry) {
+        const counterDmg = Math.max(10, Math.round(params.derived.defense * 1.15 + params.derived.physAtk * 0.45));
+        enemy.hp = Math.max(0, enemy.hp - counterDmg);
+        rolls.push({
+          label: 'Phản kích hoàn hảo',
+          formula: 'Thủ [D] chặn trọng kích',
+          rolled: counterDmg,
+          success: true,
+        });
+        summaryLines.push(`Đỡ hoàn hảo & Phản kích ${displayName}: -${counterDmg} HP`);
+        if (enemy.hp <= 0) {
+          defeatedByDot.push(enemy);
+          continue;
+        }
+      }
 
       // Inflict realistic combat injuries/debuffs only on meaningful unblocked hits
       const meaningfulHitMin = Math.max(8, Math.round(params.derived.maxHp * 0.05));
       const heavyHitMin = Math.max(12, Math.round(params.derived.maxHp * 0.07));
       if (netLoss >= meaningfulHitMin && !enemy.isTraining) {
         const wRoll = rollD100(rng);
-        if ((enemy.intent === 'heavy' || enemy.intent === 'charge') && netLoss >= heavyHitMin && wRoll <= 18) {
+        if (!perfectParry && isTelegraphedHeavy && netLoss >= heavyHitMin && wRoll <= 18) {
           woundProcs.fracture = true;
           woundProcs.painDelta += 22;
           summaryLines.push('Chấn thương: Gãy chân (-30% Chạy, -12% Né)');

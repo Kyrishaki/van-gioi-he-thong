@@ -23,7 +23,7 @@ export const DUNGEONS: DungeonDef[] = [
   {
     rank: 'F',
     name: 'Hang Động Slime',
-    minLevel: 1,
+    minLevel: 10,
     waves: 3,
     enemyHpMult: 0.9,
     enemyAtkMult: 0.85,
@@ -40,7 +40,7 @@ export const DUNGEONS: DungeonDef[] = [
   {
     rank: 'D',
     name: 'Hầm Mộ Yêu Lang',
-    minLevel: 3,
+    minLevel: 25,
     waves: 3,
     enemyHpMult: 1.3,
     enemyAtkMult: 1.2,
@@ -57,7 +57,7 @@ export const DUNGEONS: DungeonDef[] = [
   {
     rank: 'C',
     name: 'Phế Tích Cổ Thụ',
-    minLevel: 5,
+    minLevel: 45,
     waves: 3,
     enemyHpMult: 1.8,
     enemyAtkMult: 1.55,
@@ -74,7 +74,7 @@ export const DUNGEONS: DungeonDef[] = [
   {
     rank: 'B',
     name: 'Lò Luyện Dung Nham',
-    minLevel: 8,
+    minLevel: 70,
     waves: 3,
     enemyHpMult: 2.5,
     enemyAtkMult: 2.0,
@@ -90,7 +90,7 @@ export const DUNGEONS: DungeonDef[] = [
   {
     rank: 'A',
     name: 'Băng Cung Vĩnh Hằng',
-    minLevel: 11,
+    minLevel: 100,
     waves: 3,
     enemyHpMult: 3.4,
     enemyAtkMult: 2.6,
@@ -106,7 +106,7 @@ export const DUNGEONS: DungeonDef[] = [
   {
     rank: 'S',
     name: 'Khe Nứt Hư Không',
-    minLevel: 15,
+    minLevel: 135,
     waves: 3,
     enemyHpMult: 4.8,
     enemyAtkMult: 3.4,
@@ -122,7 +122,7 @@ export const DUNGEONS: DungeonDef[] = [
   {
     rank: 'SSS',
     name: 'Thánh Địa Hồng Mông',
-    minLevel: 20,
+    minLevel: 180,
     waves: 3,
     enemyHpMult: 7.0,
     enemyAtkMult: 4.6,

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowUpCircle, CheckCircle2, Lock, PackageOpen, RotateCcw, Search, Sparkles, Trash2 } from 'lucide-react';
 import type { EquipSlot, ItemCategory, RankTier } from '../../../shared/types';
-import { getRealmName, STAT_KEYS, STAT_META } from '../../../shared/stats';
+import { computeFatedComebackBonus, getRealmName, STAT_KEYS, STAT_META } from '../../../shared/stats';
 import { canAccessWorldService } from '../../../shared/worldInteraction';
 import { getEffectiveSkillCooldown, getEffectiveSkillMpCost } from '../../../shared/alchemy';
 import { getCharacterRank, getNextRank, RANK_META, RANK_ORDER, toRankTier } from '../../../shared/ranks';
@@ -423,6 +423,20 @@ export const InventoryPanel: React.FC = () => {
             </div>
 
             {/* Compact Talents Row */}
+            {(() => {
+              const comeback = computeFatedComebackBonus(char);
+              return comeback.stacks >= 2 ? (
+                <div
+                  title={`Bù có giới hạn cho nhân vật khởi đầu nhiều hạng F (${comeback.stacks} mục F): +${comeback.expPct}% EXP, +${comeback.atkDefPct}% Công/Thủ, +${comeback.critPct}% Bạo kích.`}
+                  className="rounded-[9px] border border-[#d4a853]/45 bg-[#201c13] px-3 py-1.5 text-[11px] flex flex-wrap items-center justify-between gap-1.5"
+                >
+                  <span className="font-semibold text-[#f0cb78]">{comeback.label}</span>
+                  <span className="font-mono-num text-[#d6cfc3]">
+                    +{comeback.expPct}% EXP · +{comeback.atkDefPct}% Công/Thủ · +{comeback.critPct}% Bạo
+                  </span>
+                </div>
+              ) : null;
+            })()}
             <div className="flex flex-wrap gap-1.5">
               {char.talents.map((tid) => {
                 const t = TALENT_MAP[tid];

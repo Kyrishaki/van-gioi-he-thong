@@ -1118,21 +1118,21 @@ export const SKILL_MAP: Record<string, SkillDef> = Object.fromEntries(SKILLS.map
 export function getSkillLearnRequirement(rank: string): { gold: number; minLevel: number } {
   switch (rank) {
     case 'F':
-      return { gold: 50, minLevel: 1 };
+      return { gold: 60, minLevel: 1 };
     case 'D':
-      return { gold: 120, minLevel: 2 };
+      return { gold: 160, minLevel: 8 };
     case 'C':
-      return { gold: 280, minLevel: 4 };
+      return { gold: 420, minLevel: 20 };
     case 'B':
-      return { gold: 650, minLevel: 8 };
+      return { gold: 1050, minLevel: 40 };
     case 'A':
-      return { gold: 1500, minLevel: 15 };
+      return { gold: 2600, minLevel: 70 };
     case 'S':
-      return { gold: 3800, minLevel: 25 };
+      return { gold: 6200, minLevel: 105 };
     case 'SSS':
-      return { gold: 9500, minLevel: 40 };
+      return { gold: 15000, minLevel: 150 };
     default:
-      return { gold: 120, minLevel: 2 };
+      return { gold: 160, minLevel: 8 };
   }
 }
 

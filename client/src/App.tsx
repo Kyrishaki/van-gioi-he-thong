@@ -36,6 +36,7 @@ const LeaderboardModal = lazy(() =>
 const AdminPanel = lazy(() => import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel })));
 const ProgressionPanel = lazy(() => import('./components/ProgressionPanel').then((m) => ({ default: m.ProgressionPanel })));
 const CityPlazaPanel = lazy(() => import('./components/CityPlazaPanel').then((m) => ({ default: m.CityPlazaPanel })));
+const ExpeditionPanel = lazy(() => import('./components/ExpeditionPanel').then((m) => ({ default: m.ExpeditionPanel })));
 
 export const App: React.FC = () => {
   const authUser = useGameStore((s) => s.authUser);
@@ -248,6 +249,15 @@ export const App: React.FC = () => {
           sfx.playLevelUp();
           api.getCurrentWorldBoss().then(store.setWorldBoss).catch(() => {});
           break;
+        case 'expedition:invited':
+          store.setIncomingExpeditionInvite(msg.invite);
+          store.pushToast(
+            `Lời mời Thám hiểm đội`,
+            `${msg.invite.fromName} mời bạn tham gia ${msg.invite.expeditionName}`,
+            'system'
+          );
+          sfx.playSystemDing();
+          break;
         case 'error':
           store.pushToast('Thông Báo', msg.message, 'warn');
           break;
@@ -339,6 +349,7 @@ export const App: React.FC = () => {
       <Suspense key={modal} fallback={<PanelSkeleton label="Đang tải giao diện..." />}>
         {modal === 'progress' && <ProgressionPanel />}
         {modal === 'city' && <CityPlazaPanel />}
+        {modal === 'expedition' && <ExpeditionPanel />}
         {modal === 'system' && <SystemPanel />}
         {modal === 'inventory' && <InventoryPanel />}
         {modal === 'pets' && <PetPanel />}

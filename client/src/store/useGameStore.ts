@@ -5,9 +5,11 @@ import type {
   CaravanMissionState,
   CharacterState,
   CharacterStats,
+  CombatClassId,
   DaySummaryReport,
   DerivedStats,
   EquipSlot,
+  ExpeditionInvitePayload,
   ItemInstance,
   NearbyInteractionState,
   OfflineSleepReport,
@@ -46,6 +48,7 @@ import {
 } from '../../../shared/alchemy';
 import { WORLD_MAP_BY_ID, WORLD_MAP_ITEMS } from '../../../shared/realms';
 import { checkZoneAccess, PASS_ITEMS, RACES } from '../../../shared/races';
+import { CLASS_CHANGE_FEE, COMBAT_CLASS_MAP } from '../../../shared/classes';
 import { checkProfessionRequirement, PROFESSION_MAP } from '../../../shared/professions';
 import { TITLE_MAP } from '../../../shared/titles';
 import {
@@ -145,6 +148,7 @@ import { sfx } from '../audio/sfx';
 export type ModalId =
   | 'house'
   | 'city'
+  | 'expedition'
   | null
   | 'progress'
   | 'system'
@@ -254,6 +258,8 @@ interface GameStoreState {
   relicCarrierUntil: number;
   legacyBonusPct: number;
   coopPartner: { id: string; name: string; zone: ZoneId } | null;
+  incomingExpeditionInvite: ExpeditionInvitePayload | null;
+  pendingJoinExpeditionId: string | null;
   fishingLocation: WaterProximityInfo;
   showHotkeysModal: boolean;
   inventoryDefaultTab: 'char_bag' | 'skills' | 'skill_tree' | 'titles_professions';
@@ -524,6 +530,17 @@ interface GameStoreState {
   runAutoCraftStep: () => string | null;
   runAutoTradeStep: () => string | null;
   setCoopPartner: (partner: { id: string; name: string; zone: ZoneId } | null) => void;
+  setIncomingExpeditionInvite: (invite: ExpeditionInvitePayload | null) => void;
+  setPendingJoinExpeditionId: (roomId: string | null) => void;
+  selectCombatClass: (classId: CombatClassId) => void;
+  applyExpeditionReward: (reward: {
+    gold: number;
+    exp: number;
+    chestRank: RankTier;
+    bonusItems: Array<{ templateId: string; count: number; name: string }>;
+    expeditionName: string;
+    synergyBonusText: string;
+  }) => void;
   restAtCitadelInn: (fee: number) => boolean;
 }
 
@@ -573,6 +590,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   relicCarrierUntil: 0,
   legacyBonusPct: 0,
   coopPartner: null,
+  incomingExpeditionInvite: null,
+  pendingJoinExpeditionId: null,
   fishingLocation: OPEN_FISHING_LOCATION,
   currencyLedger: [],
   showHotkeysModal: false,
@@ -4916,6 +4935,67 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setCoopPartner: (partner) => set({ coopPartner: partner }),
+  setIncomingExpeditionInvite: (invite) => set({ incomingExpeditionInvite: invite }),
+  setPendingJoinExpeditionId: (roomId) => set({ pendingJoinExpeditionId: roomId }),
+
+  selectCombatClass: (classId) => {
+    const cur = get().character;
+    if (!cur) return;
+    if (cur.classId === classId) return;
+    const def = COMBAT_CLASS_MAP[classId];
+    if (!def) return;
+    const isFirstPick = !cur.classId;
+    if (!isFirstPick && !get().spendGold(CLASS_CHANGE_FEE, `Đổi Class sang ${def.name}`)) return;
+    get().updateCharacter((c) => ({ ...c, classId }));
+    wsClient.send({
+      type: 'hub:move',
+      zone: cur.currentZone,
+      x: 500,
+      y: 500,
+      professions: cur.unlockedProfessions ?? [],
+      classId,
+    });
+    sfx.playLevelUp();
+    get().pushToast(
+      isFirstPick ? `Chọn Class: ${def.name}` : `Chuyển Class: ${def.name}`,
+      def.partyAuraText,
+      'system'
+    );
+  },
+
+  applyExpeditionReward: (reward) => {
+    const cur = get().character;
+    if (!cur) return;
+    const expRes = applyExpGain(cur.level, cur.exp, cur.expToNext || getExpToNextForLevel(cur.level), reward.exp);
+    get().updateCharacter((c) => ({
+      ...c,
+      gold: c.gold + reward.gold,
+      level: Math.min(MAX_LEVEL, expRes.level),
+      exp: expRes.exp,
+      expToNext: expRes.expToNext,
+      unspentStatPoints: c.unspentStatPoints + expRes.gainedLevels * 5,
+      skillPoints: (c.skillPoints ?? 0) + expRes.gainedLevels,
+    }));
+    const chestId = `chest_${reward.chestRank}`;
+    try {
+      get().addItemToInventory(createStaticItem(chestId, 1));
+    } catch {
+      // skip missing chest template
+    }
+    for (const bi of reward.bonusItems) {
+      try {
+        get().addItemToInventory(createStaticItem(bi.templateId, bi.count));
+      } catch {
+        // skip unknown drop
+      }
+    }
+    sfx.playLevelUp();
+    get().pushToast(
+      `Thưởng ${reward.expeditionName}`,
+      `+${reward.gold} LT · +${reward.exp} EXP · ${reward.synergyBonusText}`,
+      'loot'
+    );
+  },
 
   restAtCitadelInn: (fee) => {
     const cur = get().character;

@@ -7,6 +7,7 @@ import type {
   StatKey,
 } from './types';
 import { getTalentRank, TALENT_MAP } from './talents';
+import { COMBAT_CLASS_MAP } from './classes';
 import { getDebuffScale, SYSTEM_MAP } from './systems';
 import { RACES } from './races';
 import { SKILL_TREE_NODE_MAP } from './skillTree';
@@ -527,6 +528,28 @@ export function computeDerivedStats(char: CharacterState, now = Date.now()): Der
     defPct += comeback.atkDefPct / 100;
     critRate += comeback.critPct / 100;
     expGainMult += comeback.expPct / 100;
+  }
+
+  // Specialized Combat Class passive bonuses
+  const classDef = char.classId ? COMBAT_CLASS_MAP[char.classId] : undefined;
+  if (classDef) {
+    const cp = classDef.passive;
+    if (cp.hpPct) hpPct += cp.hpPct;
+    if (cp.mpPct) mpPct += cp.mpPct;
+    if (cp.physAtkPct) physAtkPct += cp.physAtkPct;
+    if (cp.magAtkPct) magAtkPct += cp.magAtkPct;
+    if (cp.defPct) defPct += cp.defPct;
+    if (cp.critRate) critRate += cp.critRate;
+    if (cp.critMult) critMult += cp.critMult;
+    if (cp.dodgeRate) dodgeRate += cp.dodgeRate;
+    if (cp.moveSpeedPct) moveSpeedPct += cp.moveSpeedPct;
+    if (cp.reflectPct) reflectPct += cp.reflectPct;
+    if (cp.cooldownReduction) cooldownReduction += cp.cooldownReduction;
+    if (cp.petPowerMult) petPowerMult += cp.petPowerMult;
+    if (cp.maxActivePets) maxActivePets += cp.maxActivePets;
+    if (cp.captureBonus) captureBonus += cp.captureBonus;
+    if (cp.flatHpRegen) flatHpRegen += cp.flatHpRegen;
+    if (cp.flatMpRegen) flatMpRegen += cp.flatMpRegen;
   }
 
   // Unlocked Professions passive bonuses

@@ -8,7 +8,9 @@ import type {
   CharacterSummary,
   CityBuildingKey,
   CityMarketListing,
+  CombatClassId,
   CoinStatRoll,
+  ExpeditionRoomSummary,
   GuildKind,
   GuildRoleKey,
   ItemInstance,
@@ -470,4 +472,68 @@ export const api = {
       cities: Array<{ id: string; name: string; zone: ZoneId; isAutonomous: boolean; ownerName: string; level: number; treasuryGold: number; taxRate: number }>;
       fallen: Array<{ id: string; charName: string; level: number; advRank: string; deathCause: string; zone: ZoneId; respectsCount: number; createdAt: number }>;
     }>('/api/leaderboard/full'),
+
+  // Co-op Expeditions
+  listExpeditions: () => req<{ rooms: ExpeditionRoomSummary[] }>('/api/expeditions'),
+
+  createExpedition: (payload: { charId: string; expeditionId: string; classId?: CombatClassId | null }) =>
+    req<{ room: ExpeditionRoomSummary }>('/api/expeditions/create', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  joinExpedition: (roomId: string, payload: { charId: string; classId?: CombatClassId | null }) =>
+    req<{ room: ExpeditionRoomSummary }>(`/api/expeditions/${encodeURIComponent(roomId)}/join`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  inviteExpedition: (roomId: string, payload: { charId: string; targetCharId: string }) =>
+    req<{ ok: boolean }>(`/api/expeditions/${encodeURIComponent(roomId)}/invite`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  addExpeditionAlly: (roomId: string, payload: { charId: string; presetId: string }) =>
+    req<{ room: ExpeditionRoomSummary }>(`/api/expeditions/${encodeURIComponent(roomId)}/add-ally`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  startExpedition: (roomId: string, charId: string) =>
+    req<{ room: ExpeditionRoomSummary }>(`/api/expeditions/${encodeURIComponent(roomId)}/start`, {
+      method: 'POST',
+      body: JSON.stringify({ charId }),
+    }),
+
+  actExpedition: (roomId: string, payload: { charId: string; action: 'attack' | 'role_skill' | 'supply_share' }) =>
+    req<{ room: ExpeditionRoomSummary }>(`/api/expeditions/${encodeURIComponent(roomId)}/action`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  claimExpeditionReward: (roomId: string, charId: string) =>
+    req<{
+      reward: {
+        gold: number;
+        exp: number;
+        chestRank: RankTier;
+        bonusItems: Array<{ templateId: string; count: number; name: string }>;
+        expeditionName: string;
+        synergyBonusText: string;
+      };
+      room: ExpeditionRoomSummary;
+    }>(`/api/expeditions/${encodeURIComponent(roomId)}/claim`, {
+      method: 'POST',
+      body: JSON.stringify({ charId }),
+    }),
+
+  leaveExpedition: (roomId: string, charId: string) =>
+    req<{ ok: boolean; disbanded?: boolean; room?: ExpeditionRoomSummary }>(
+      `/api/expeditions/${encodeURIComponent(roomId)}/leave`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ charId }),
+      }
+    ),
 };

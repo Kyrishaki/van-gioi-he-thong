@@ -2,6 +2,9 @@ import type { Server as HttpServer } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { WebSocket, WebSocketServer } from 'ws';
 import type {
+  CombatClassId,
+  ExpeditionInvitePayload,
+  ExpeditionRoomSummary,
   OnlinePlayerPresence,
   ProfessionId,
   SharedWorldBoss,
@@ -20,6 +23,8 @@ export interface HubHandle {
   broadcastAnnouncement: (title: string, message: string, tone?: 'event' | 'death' | 'city') => void;
   broadcastWorldBoss: (boss: SharedWorldBoss) => void;
   broadcastWorldBossDefeated: (bossName: string, killerName: string, message: string) => void;
+  broadcastExpeditionUpdate: (memberCharIds: string[], room: ExpeditionRoomSummary) => void;
+  notifyExpeditionInvite: (targetCharId: string, invite: ExpeditionInvitePayload) => void;
   close: () => void;
 }
 
@@ -38,6 +43,7 @@ function toOnlinePresence(c: ActiveClient): OnlinePlayerPresence {
     cloakColor: c.cloakColor,
     inPvp: Boolean(c.roomId),
     unlockedProfessions: c.unlockedProfessions,
+    classId: c.classId ?? null,
   };
 }
 
@@ -126,6 +132,7 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
           avatar?: { cloakColor?: string };
           currentZone?: string;
           unlockedProfessions?: ProfessionId[];
+          classId?: CombatClassId | null;
         };
         const client: ActiveClient = {
           ws,
@@ -141,6 +148,7 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
           y: 600,
           roomId: null,
           unlockedProfessions: Array.isArray(st.unlockedProfessions) ? st.unlockedProfessions : [],
+          classId: st.classId ?? null,
         };
         const prev = clientsByCharId.get(client.charId);
         if (prev && prev.ws !== ws) {
@@ -163,6 +171,9 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
           client.y = msg.y;
           if (Array.isArray(msg.professions)) {
             client.unlockedProfessions = msg.professions;
+          }
+          if (msg.classId !== undefined) {
+            client.classId = msg.classId;
           }
           break;
 
@@ -297,6 +308,21 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
     },
     broadcastWorldBossDefeated: (bossName: string, killerName: string, message: string) => {
       broadcastAll({ type: 'world:boss_defeated', bossName, killerName, message });
+    },
+    broadcastExpeditionUpdate: (memberCharIds: string[], room: ExpeditionRoomSummary) => {
+      const idSet = new Set(memberCharIds);
+      for (const cid of idSet) {
+        const c = clientsByCharId.get(cid);
+        if (c && c.ws.readyState === WebSocket.OPEN) {
+          send(c.ws, { type: 'expedition:update', room });
+        }
+      }
+    },
+    notifyExpeditionInvite: (targetCharId: string, invite: ExpeditionInvitePayload) => {
+      const target = clientsByCharId.get(targetCharId);
+      if (target && target.ws.readyState === WebSocket.OPEN) {
+        send(target.ws, { type: 'expedition:invited', invite });
+      }
     },
     close: () => {
       clearInterval(presenceTimer);

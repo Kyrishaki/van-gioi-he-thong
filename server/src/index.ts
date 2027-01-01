@@ -13,6 +13,7 @@ import { createLeaderboardRouter } from './routes/leaderboard';
 import { createWorldEventsRouter, ensureTodayWorldEvent } from './routes/worldEvents';
 import { createWorldBossRouter } from './routes/worldBoss';
 import { createSocialRouter } from './routes/social';
+import { createExpeditionsRouter } from './routes/expeditions';
 import { attachWebSocketHub } from './ws/hub';
 
 export function createGameServer(options?: { dbPath?: string; port?: number }) {
@@ -34,6 +35,7 @@ export function createGameServer(options?: { dbPath?: string; port?: number }) {
   app.use('/api/world-events', createWorldEventsRouter(db, hub));
   app.use('/api/world-boss', createWorldBossRouter(db, hub));
   app.use('/api/social', createSocialRouter(db, hub));
+  app.use('/api/expeditions', createExpeditionsRouter(db, hub));
   app.use('/api', createLeaderboardRouter(db));
 
   // Ensure daily random relic event exists & roll over automatically at midnight

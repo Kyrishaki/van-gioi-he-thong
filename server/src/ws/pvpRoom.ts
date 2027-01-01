@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { WebSocket } from 'ws';
-import type { CharacterState, ProfessionId, SystemId, WsServerMsg } from '../../../shared/types';
+import type { CharacterState, CombatClassId, ProfessionId, SystemId, WsServerMsg } from '../../../shared/types';
 import { computeDerivedStats } from '../../../shared/stats';
 
 export interface ActiveClient {
@@ -17,6 +17,7 @@ export interface ActiveClient {
   y: number;
   roomId: string | null;
   unlockedProfessions: ProfessionId[];
+  classId?: CombatClassId | null;
 }
 
 interface RoomPlayerState {

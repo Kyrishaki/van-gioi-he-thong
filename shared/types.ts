@@ -109,6 +109,77 @@ export type CharacterGender = 'male' | 'female';
 
 export type ProfessionId = 'alchemist' | 'blacksmith' | 'tamer' | 'merchant' | 'botanist' | 'angler';
 
+export type CombatClassId =
+  | 'sword_vanguard'
+  | 'iron_guardian'
+  | 'element_mage'
+  | 'shadow_scout'
+  | 'spirit_healer'
+  | 'beast_summoner';
+
+export interface ExpeditionMemberSummary {
+  charId: string;
+  name: string;
+  level: number;
+  classId: CombatClassId | null;
+  professions: ProfessionId[];
+  hp: number;
+  maxHp: number;
+  atk: number;
+  def: number;
+  contribution: number;
+  isAi: boolean;
+  roleSkillCd: number;
+  supplyCd: number;
+}
+
+export interface ExpeditionSynergySummary {
+  activeSynergies: Array<{ id: string; name: string; desc: string; source: 'class' | 'profession' }>;
+  atkBonusPct: number;
+  defReductionPct: number;
+  expBonusPct: number;
+  goldBonusPct: number;
+  lootBonusPct: number;
+  healBonusPct: number;
+  hazardMitigationPct: number;
+}
+
+export interface ExpeditionRoomSummary {
+  id: string;
+  expeditionId: string;
+  expeditionName: string;
+  zoneId: ZoneId;
+  minLevel: number;
+  rank: RankTier;
+  leaderCharId: string;
+  status: 'recruiting' | 'in_progress' | 'completed' | 'failed';
+  stage: 1 | 2 | 3;
+  totalStages: 3;
+  stageName: string;
+  enemyName: string;
+  enemyHp: number;
+  enemyMaxHp: number;
+  enemyAtk: number;
+  enemyIsBoss: boolean;
+  armorBreakTurns: number;
+  partyShieldTurns: number;
+  bossWeakenedTurns: number;
+  lootBonusRunPct: number;
+  members: ExpeditionMemberSummary[];
+  synergy: ExpeditionSynergySummary;
+  log: string[];
+  claimedBy: string[];
+  createdAt: number;
+}
+
+export interface ExpeditionInvitePayload {
+  roomId: string;
+  expeditionName: string;
+  fromCharId: string;
+  fromName: string;
+  zoneName: string;
+}
+
 export interface CharacterBio {
   gender: CharacterGender;
   age: number;
@@ -888,6 +959,7 @@ export interface CharacterState {
   revivesUsed?: number;
   adventurer?: AdventurerState;
   guildId?: string | null;
+  classId?: CombatClassId | null;
   homeCooldowns?: {
     nextTeaAt?: number;
     nextRestAt?: number;
@@ -1144,6 +1216,7 @@ export interface OnlinePlayerPresence {
   cloakColor: string;
   inPvp: boolean;
   unlockedProfessions?: ProfessionId[];
+  classId?: CombatClassId | null;
 }
 
 export type WorldServiceId =
@@ -1185,7 +1258,7 @@ export interface PvpOpponentPreview {
 
 export type WsClientMsg =
   | { type: 'auth'; charId: string }
-  | { type: 'hub:move'; zone: ZoneId; x: number; y: number; professions?: ProfessionId[] }
+  | { type: 'hub:move'; zone: ZoneId; x: number; y: number; professions?: ProfessionId[]; classId?: CombatClassId | null }
   | { type: 'chat:send'; text: string }
   | { type: 'pvp:queue' }
   | { type: 'pvp:cancel_queue' }
@@ -1266,4 +1339,6 @@ export type WsServerMsg =
   | { type: 'world:announcement'; title: string; message: string; tone?: 'event' | 'death' | 'city' }
   | { type: 'world:boss_state'; boss: SharedWorldBoss }
   | { type: 'world:boss_defeated'; bossName: string; killerName: string; message: string }
+  | { type: 'expedition:update'; room: ExpeditionRoomSummary }
+  | { type: 'expedition:invited'; invite: ExpeditionInvitePayload }
   | { type: 'error'; message: string };

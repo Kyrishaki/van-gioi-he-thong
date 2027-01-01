@@ -36,6 +36,7 @@ import {
   Store,
   Swords,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
   Wrench,
@@ -162,6 +163,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const pvpResultBanner = useGameStore((s) => s.pvpResultBanner);
   const globalBanner = useGameStore((s) => s.globalBanner);
   const coopPartner = useGameStore((s) => s.coopPartner);
+  const incomingExpeditionInvite = useGameStore((s) => s.incomingExpeditionInvite);
   const store = useGameStore();
 
   const [selectedDepthId, setSelectedDepthId] = useState<WildDepthTier['id']>('tutorial');
@@ -1148,6 +1150,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       items: [
         { id: 'rift', label: 'Bản đồ', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
         { id: 'city', label: 'Thành trì', icon: <Building2 className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'expedition', label: 'Thám hiểm đội', icon: <Users className="h-4 w-4 stroke-[1.5]" /> },
       ],
     },
     {
@@ -2084,6 +2087,37 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           </div>
         </div>
       </header>
+
+      {/* Incoming Co-op Expedition Invite Banner */}
+      {incomingExpeditionInvite && (
+        <div className="shrink-0 border-b border-[#3ea875]/35 bg-[#121e18] px-4 py-1.5">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[#7ed9ae]">
+              <b>{incomingExpeditionInvite.fromName}</b> mời bạn tham gia <b>{incomingExpeditionInvite.expeditionName}</b> ({incomingExpeditionInvite.zoneName})
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  store.setPendingJoinExpeditionId(incomingExpeditionInvite.roomId);
+                  store.setIncomingExpeditionInvite(null);
+                  navigate('expedition');
+                }}
+                className="rounded-[6px] bg-[#3ea875] px-2.5 py-1 text-[11px] font-semibold text-[#0b120e] cursor-pointer"
+              >
+                Tham gia ngay
+              </button>
+              <button
+                type="button"
+                onClick={() => store.setIncomingExpeditionInvite(null)}
+                className="rounded-[6px] border border-[rgba(244,242,238,0.16)] px-2 py-1 text-[11px] text-[#d6cfc3] cursor-pointer"
+              >
+                Từ chối
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Only show banner for active event alert or PvP result */}
       {((globalBanner && globalBanner.expiresAt > Date.now()) || pvpResultBanner) && (

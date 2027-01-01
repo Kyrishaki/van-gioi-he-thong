@@ -103,6 +103,8 @@ import {
 } from '../../shared/numericCombat';
 import { decideAutoPilotAction, DEFAULT_AUTO_PILOT_CONFIG, estimateAutoCombatWinChance } from '../../shared/autoPilot';
 import { CITADELS_BY_ZONE, getCitadelForZone } from '../../shared/citadels';
+import { COMBAT_CLASSES, computeCoopSynergy } from '../../shared/classes';
+import { EXPEDITIONS } from '../../shared/expeditions';
 import { checkZoneAccess, PASS_ITEMS, RACE_ORDER, RACES, rollRandomRace } from '../../shared/races';
 import { getAllRngTierReports, getCoinFlipStats } from '../../shared/rngStats';
 import { SKILL_TREE_BRANCH_ORDER, SKILL_TREE_NODES } from '../../shared/skillTree';
@@ -1970,6 +1972,104 @@ async function runSmokeTest() {
     assert.equal(getZoneEnvironmentHazard('open_world'), null, 'Open world starter zone has no combat hazard');
     const fChar = { ...apChar, raceId: 'mortal_cripple' as const, systemId: 'debt_curse' as const };
     assert.ok(computeFatedComebackBonus(fChar).stacks >= 2, 'F-rank starts grant bounded Nghịch Thiên Cải Mệnh bonus');
+
+    // Verify 6 specialized classes & cross-feature co-op synergies
+    assert.equal(COMBAT_CLASSES.length, 6, 'Expected 6 specialized combat classes');
+    assert.equal(EXPEDITIONS.length, 5, 'Expected 5 co-op expeditions');
+    const baseD = computeDerivedStats({ ...apChar, classId: null });
+    const tankD = computeDerivedStats({ ...apChar, classId: 'iron_guardian' });
+    assert.ok(tankD.maxHp > baseD.maxHp && tankD.defense > baseD.defense, 'Guardian class boosts HP and DEF');
+    const syn = computeCoopSynergy(['iron_guardian', 'spirit_healer', 'sword_vanguard'], ['alchemist', 'blacksmith']);
+    assert.ok(
+      syn.activeSynergies.some((s) => s.id === 'combo_immortal') &&
+        syn.activeSynergies.some((s) => s.id === 'combo_harmony') &&
+        syn.activeSynergies.some((s) => s.id === 'prof_alchemist'),
+      'Co-op class + profession synergies activate cleanly'
+    );
+
+    // Full 2-player multiplayer HTTP Expedition lifecycle test
+    const u1 = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: `exp_p1_${Date.now()}`, password: 'password123' }),
+    }).then((r) => r.json()) as { token: string };
+    const u2 = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: `exp_p2_${Date.now()}`, password: 'password123' }),
+    }).then((r) => r.json()) as { token: string };
+    const c1 = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u1.token}` },
+      body: JSON.stringify({
+        name: `KiemExp1_${Math.floor(Math.random() * 9999)}`,
+        avatar: { cloakColor: '#2563eb', trimColor: '#d4a853', auraColor: '#38bdf8' },
+        coinRolls: rollAllStatsWithCoins().rolls,
+        talents: ['suc_trau'],
+        systemId: 'signin',
+      }),
+    }).then((r) => r.json()) as { id: string };
+    const c2 = await fetch(`${base}/api/characters`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u2.token}` },
+      body: JSON.stringify({
+        name: `DanYExp2_${Math.floor(Math.random() * 9999)}`,
+        avatar: { cloakColor: '#16a34a', trimColor: '#d4a853', auraColor: '#4ade80' },
+        coinRolls: rollAllStatsWithCoins().rolls,
+        talents: ['suc_trau'],
+        systemId: 'signin',
+      }),
+    }).then((r) => r.json()) as { id: string };
+    const createdRoom = await fetch(`${base}/api/expeditions/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u1.token}` },
+      body: JSON.stringify({ charId: c1.id, expeditionId: 'exp_frontier', classId: 'sword_vanguard' }),
+    }).then((r) => r.json()) as { room: { id: string; status: string } };
+    assert.equal(createdRoom.room.status, 'recruiting');
+    const joinedRoom = await fetch(`${base}/api/expeditions/${createdRoom.room.id}/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u2.token}` },
+      body: JSON.stringify({ charId: c2.id, classId: 'spirit_healer' }),
+    }).then((r) => r.json()) as { room: { members: unknown[] } };
+    assert.equal(joinedRoom.room.members.length, 2);
+    await fetch(`${base}/api/expeditions/${createdRoom.room.id}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u1.token}` },
+      body: JSON.stringify({ charId: c1.id }),
+    });
+    let curStatus = 'in_progress';
+    for (let turn = 0; turn < 35 && curStatus === 'in_progress'; turn++) {
+      const act = turn % 3 === 0 ? 'role_skill' : turn % 5 === 0 ? 'supply_share' : 'attack';
+      const who = turn % 2 === 0 ? { tok: u1.token, id: c1.id } : { tok: u2.token, id: c2.id };
+      const res = await fetch(`${base}/api/expeditions/${createdRoom.room.id}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${who.tok}` },
+        body: JSON.stringify({ charId: who.id, action: act }),
+      });
+      if (res.ok) {
+        const json = await res.json() as { room: { status: string } };
+        curStatus = json.room.status;
+      }
+    }
+    assert.equal(curStatus, 'completed', '2-player expedition must clear all 3 stages');
+    const expClaim1 = await fetch(`${base}/api/expeditions/${createdRoom.room.id}/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u1.token}` },
+      body: JSON.stringify({ charId: c1.id }),
+    });
+    assert.equal(expClaim1.status, 200, 'Player 1 claims reward');
+    const expDupClaim = await fetch(`${base}/api/expeditions/${createdRoom.room.id}/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u1.token}` },
+      body: JSON.stringify({ charId: c1.id }),
+    });
+    assert.equal(expDupClaim.status, 400, 'Duplicate claim must be rejected');
+    const expClaim2 = await fetch(`${base}/api/expeditions/${createdRoom.room.id}/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${u2.token}` },
+      body: JSON.stringify({ charId: c2.id }),
+    });
+    assert.equal(expClaim2.status, 200, 'Player 2 claims reward');
     for (let i = 0; i < 40; i++) {
       const fb = rollRandomCharacterBio('female');
       assert.ok(!/(Cậu Bé|Thiếu Gia)/i.test(fb.backgroundTitle), `Female cannot get male title: ${fb.backgroundTitle}`);

@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getCitadelForZone } from '../../../shared/citadels';
+import { COMBAT_CLASS_MAP } from '../../../shared/classes';
 import { ZONES } from '../../../shared/zones';
 import { wsClient } from '../api/wsClient';
 import { useGameStore } from '../store/useGameStore';
@@ -140,6 +141,22 @@ export const CityPlazaPanel: React.FC = () => {
           </button>
 
           <button
+            onClick={() => store.setActiveModal('expedition')}
+            className="rounded-[10px] border border-[#d4a853]/45 bg-[#201d15] p-3 text-left hover:border-[#d4a853] cursor-pointer space-y-1 col-span-2 lg:col-span-4"
+          >
+            <div className="flex items-center justify-between text-xs font-semibold text-[#f4f2ee]">
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-4 w-4 text-[#d4a853]" />
+                <span>Thám hiểm đội (Co-op 1–4 người)</span>
+              </span>
+              <span className="font-mono-num text-[10px] text-[#d4a853]">3 chặng + Boss</span>
+            </div>
+            <div className="text-[10px] text-[#b0a89b]">
+              Lập phòng cùng người chơi online hoặc đồng hành AI, phối hợp 6 Class & 6 Nghề nghiệp nhận cộng hưởng chiến lợi phẩm.
+            </div>
+          </button>
+
+          <button
             onClick={() => store.setActiveModal('craft')}
             className="rounded-[10px] border border-[rgba(244,242,238,0.1)] bg-[#141417] p-3 text-left hover:border-[#d4a853]/50 cursor-pointer space-y-1"
           >
@@ -231,9 +248,21 @@ export const CityPlazaPanel: React.FC = () => {
                           <span className="h-2 w-2 rounded-full bg-[#3ea875]" />
                           <span className="truncate">{p.name}</span>
                           <span className="font-mono-num text-[10px] text-[#d4a853]">Lv.{p.level}</span>
+                          {p.classId && COMBAT_CLASS_MAP[p.classId] && (
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[9px] font-medium"
+                              style={{
+                                color: COMBAT_CLASS_MAP[p.classId].color,
+                                backgroundColor: `${COMBAT_CLASS_MAP[p.classId].color}20`,
+                              }}
+                            >
+                              {COMBAT_CLASS_MAP[p.classId].name}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[10px] text-[#8d877e]">
                           {inSame ? 'Cùng thành trì' : ZONES[p.zone]?.name ?? p.zone}
+                          {p.unlockedProfessions?.length ? ` · ${p.unlockedProfessions.length} nghề` : ''}
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1">

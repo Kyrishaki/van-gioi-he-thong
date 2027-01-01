@@ -33,6 +33,7 @@ import {
   buildTitleTooltip,
 } from '../utils/tooltipBuilders';
 import { checkProfessionRequirement, getCharacterBaseStatsTotal, PROFESSIONS } from '../../../shared/professions';
+import { CLASS_CHANGE_FEE, COMBAT_CLASS_MAP, COMBAT_CLASSES } from '../../../shared/classes';
 import { TITLE_MAP, TITLES } from '../../../shared/titles';
 import { GENDER_DEFS, getAgeStage } from '../../../shared/bio';
 
@@ -128,7 +129,7 @@ export const InventoryPanel: React.FC = () => {
             { id: 'char_bag', label: `Nhân Vật & Kho ${unspent > 0 ? `(+${unspent})` : ''}` },
             { id: 'skills', label: `Kỹ Năng${readySkillCount > 0 ? ` (⬆️${readySkillCount})` : ''}` },
             { id: 'skill_tree', label: `Cây Kỹ Năng (${char.skillPoints ?? 0} SP)` },
-            { id: 'titles_professions', label: `Danh Hiệu & Nghề (${(char.unlockedTitleIds ?? []).length}/${TITLES.length})` },
+            { id: 'titles_professions', label: `Class, Nghề & Danh hiệu (${(char.unlockedTitleIds ?? []).length}/${TITLES.length})` },
           ].map((t) => {
             const active = tab === t.id;
             return (
@@ -222,14 +223,26 @@ export const InventoryPanel: React.FC = () => {
                       <RankBadge rank={charRank} size="sm" />
                       {(() => {
                         const rDef = RACES[char.raceId ?? 'human'];
+                        const cDef = char.classId ? COMBAT_CLASS_MAP[char.classId] : null;
                         return (
-                          <span
-                            {...sysTipHandlers(buildRaceTooltip(rDef), 'inv_race')}
-                            className="rounded-md border px-1.5 py-0.5 text-[10px] font-bold cursor-help"
-                            style={{ borderColor: `${rDef.color}66`, color: rDef.color, backgroundColor: `${rDef.color}15` }}
-                          >
-                            {rDef.icon} {rDef.shortName}
-                          </span>
+                          <>
+                            <span
+                              {...sysTipHandlers(buildRaceTooltip(rDef), 'inv_race')}
+                              className="rounded-md border px-1.5 py-0.5 text-[10px] font-bold cursor-help"
+                              style={{ borderColor: `${rDef.color}66`, color: rDef.color, backgroundColor: `${rDef.color}15` }}
+                            >
+                              {rDef.icon} {rDef.shortName}
+                            </span>
+                            {cDef && (
+                              <span
+                                title={`${cDef.roleLabel} · ${cDef.partyAuraText}`}
+                                className="rounded-md border px-1.5 py-0.5 text-[10px] font-semibold cursor-help"
+                                style={{ borderColor: `${cDef.color}66`, color: cDef.color, backgroundColor: `${cDef.color}18` }}
+                              >
+                                {cDef.name}
+                              </span>
+                            )}
+                          </>
                         );
                       })()}
                     </div>
@@ -1033,6 +1046,62 @@ export const InventoryPanel: React.FC = () => {
                 </p>
               </div>
             )}
+
+            {/* 6 Specialized Combat Classes */}
+            <div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold text-sm text-[#f5f2eb]">
+                  6 Class Chuyên Biệt ({char.classId ? COMBAT_CLASS_MAP[char.classId].name : 'Chưa chọn'})
+                </h3>
+                <span className="text-[11px] text-[#b0a89b]">
+                  {char.classId ? `Đổi Class: ${CLASS_CHANGE_FEE} LT` : 'Chọn lần đầu hoàn toàn miễn phí'}
+                </span>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {COMBAT_CLASSES.map((cls) => {
+                  const selected = char.classId === cls.id;
+                  return (
+                    <div
+                      key={cls.id}
+                      className={`rounded-[11px] border p-3 flex flex-col justify-between gap-2 ${
+                        selected
+                          ? 'border-[#d4a853] bg-[#211e16]'
+                          : 'border-[rgba(244,242,238,0.1)] bg-[#141417]'
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold" style={{ color: cls.color }}>{cls.name}</span>
+                          <span className="rounded bg-[#222227] px-1.5 py-0.5 text-[10px] text-[#d6cfc3]">
+                            {cls.roleLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#d6cfc3] leading-snug">{cls.shortDesc}</p>
+                        <div className="text-[10px] text-[#b0a89b]">Cá nhân: <span className="text-[#f5f2eb]">{cls.soloBonusText}</span></div>
+                        <div className="text-[10px] text-[#7ed9ae]">Tổ đội: {cls.partyAuraText}</div>
+                        <div className="text-[10px] text-[#d4a853]">Chiêu Co-op: <b>{cls.roleSkillName}</b> — {cls.roleSkillDesc}</div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={selected}
+                        onClick={() => store.selectCombatClass(cls.id)}
+                        className={`w-full rounded-[8px] py-1.5 text-[11px] font-semibold cursor-pointer ${
+                          selected
+                            ? 'border border-[#d4a853]/45 bg-[#2a251a] text-[#d4a853] cursor-default'
+                            : 'bg-[#d4a853] text-[#12100e] hover:brightness-105'
+                        }`}
+                      >
+                        {selected
+                          ? 'Đang chọn Class này'
+                          : char.classId
+                            ? `Đổi sang ${cls.name} (${CLASS_CHANGE_FEE} LT)`
+                            : `Chọn ${cls.name} (Miễn phí)`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
 
             {/* 6 Professions with Base Stat Requirements */}
             <div>

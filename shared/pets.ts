@@ -107,7 +107,9 @@ export function applyFeedPet(
   const reqExp = Math.max(40, pet.level * 60);
   const leveled = nextExp >= reqExp;
   const nextLevel = leveled ? pet.level + 1 : pet.level;
-  const nextMaxHp = leveled ? Math.round(pet.maxHp * 1.12) : pet.maxHp;
+  // Tới cấp 20 tăng theo cấp số nhân, sau đó tăng đều để linh thú cấp cao không vọt khỏi cân bằng.
+  const growth = pet.level < 20 ? 0.12 : 1.5 / pet.level;
+  const nextMaxHp = leveled ? Math.round(pet.maxHp * (1 + growth)) : pet.maxHp;
   const healedHp = Math.min(nextMaxHp, Math.round(pet.hp + nextMaxHp * stats.healPct));
 
   return {
@@ -118,8 +120,8 @@ export function applyFeedPet(
       exp: leveled ? nextExp - reqExp : nextExp,
       maxHp: nextMaxHp,
       hp: leveled ? nextMaxHp : healedHp,
-      atk: leveled ? Math.round(pet.atk * 1.12) : pet.atk,
-      def: leveled ? Math.round(pet.def * 1.1) : pet.def,
+      atk: leveled ? Math.round(pet.atk * (1 + growth)) : pet.atk,
+      def: leveled ? Math.round(pet.def * (1 + growth * 0.85)) : pet.def,
       loyalty: Math.min(100, pet.loyalty + stats.loyaltyGain),
       hunger: nextHunger,
       lastFedAt: Date.now(),

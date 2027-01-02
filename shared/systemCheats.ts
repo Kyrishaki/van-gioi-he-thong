@@ -1,5 +1,5 @@
 import type { CharacterState, CheatArchetype, OfflineSleepReport, RankTier, StatKey, SystemGenre, SystemId } from './types';
-import { applyExpGain } from './stats';
+import { applyExpGain, getStandardKillExp } from './leveling';
 import { RANK_ORDER } from './ranks';
 import { SYSTEM_MAP } from './systems';
 
@@ -439,7 +439,12 @@ function getRankCheatFactor(rank: RankTier): number {
   return 1 + idx * 0.45 + (rank === 'SSS' ? 0.9 : rank === 'S' ? 0.4 : 0);
 }
 
-export function getSystemCheatConfig(systemId: SystemId): SystemCheatConfig {
+/** Linh Thạch nhận khi ngủ tăng chậm theo cấp để không gây lạm phát. */
+export function getIdleGoldScale(level: number): number {
+  return 1 + Math.sqrt(Math.max(0, level - 1)) * 0.5;
+}
+
+export function getSystemCheatConfig(systemId: SystemId, level = 1): SystemCheatConfig {
   const sys = SYSTEM_MAP[systemId];
   const genre: SystemGenre = sys?.genre ?? 'doi_thuong';
   const rank: RankTier = sys?.rank ?? 'F';
@@ -448,8 +453,9 @@ export function getSystemCheatConfig(systemId: SystemId): SystemCheatConfig {
   const custom = CUSTOM_CHEAT_NAMES[systemId];
   const rankMult = getRankCheatFactor(rank);
 
-  const sleepExpBase = archetype === 'sleep_level' ? 210 : 38;
-  const sleepExpPerMin = Math.round(sleepExpBase * rankMult);
+  // Số quái chuẩn mỗi phút ngủ: ngủ bổ trợ cho cày chứ không thay được cày.
+  const sleepKillsPerMin = archetype === 'sleep_level' ? 1.5 : 0.5;
+  const sleepExpPerMin = Math.round(getStandardKillExp(level) * sleepKillsPerMin * rankMult);
   const sleepGoldPerMin = Math.max(1, Math.round((archetype === 'sleep_level' ? 12 : 2) * rankMult));
 
   const fallbackMeta: Record<
@@ -577,20 +583,19 @@ export function computeOfflineSleepReward(char: CharacterState, nowMs = Date.now
   // Cap at 24 hours so players waking up from a long real-world sleep get full juicy reward without overflow
   const elapsedSec = Math.min(24 * 3600, rawElapsedSec);
   const mins = elapsedSec / 60;
-  const cheat = getSystemCheatConfig(char.systemId);
+  const cheat = getSystemCheatConfig(char.systemId, char.level);
   const isSleepCheat = cheat.archetype === 'sleep_level';
 
-  const levelScale = 1 + (char.level - 1) * 0.25;
   const verScale = 1 + ((char.systemState?.systemVersion ?? 1) - 1) * 0.15;
   const sleepModeMult = isSleepCheat ? (wasSleeping ? 1.35 : 1.0) : wasSleeping ? 0.35 : 0.14;
 
   const expGain = Math.max(
     12,
-    Math.round(mins * cheat.sleepExpPerMin * levelScale * verScale * sleepModeMult)
+    Math.round(mins * cheat.sleepExpPerMin * verScale * sleepModeMult)
   );
   const goldGain = Math.max(
     3,
-    Math.round(mins * cheat.sleepGoldPerMin * levelScale * sleepModeMult)
+    Math.round(mins * cheat.sleepGoldPerMin * getIdleGoldScale(char.level) * sleepModeMult)
   );
   const idlePointsGain = isSleepCheat
     ? Math.max(5, Math.round(mins * 12 * (wasSleeping ? 1.3 : 1)))

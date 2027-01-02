@@ -1,3 +1,4 @@
+import { getEquipmentPriceLevel } from './leveling';
 import type {
   Affix,
   CharacterStats,
@@ -1292,7 +1293,8 @@ export function generateRandomEquipment(opts?: {
     }
   }
 
-  const basePrice = Math.round(basePower * (3.2 + rarityIdx * 1.4));
+  const pricePower = Math.round((10 + getEquipmentPriceLevel(level) * 4.5) * rankMult);
+  const basePrice = Math.round(pricePower * (3.2 + rarityIdx * 1.4));
 
   return {
     uid: `eq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,

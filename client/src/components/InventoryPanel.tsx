@@ -420,6 +420,15 @@ export const InventoryPanel: React.FC = () => {
                         >
                           +5
                         </button>
+                        {unspent >= 50 && (
+                          <button
+                            onClick={() => store.allocateStat(k, Math.ceil(unspent / 10))}
+                            title={`Cộng ${Math.ceil(unspent / 10)} điểm, bằng 10% số điểm còn lại`}
+                            className="rounded bg-gold-wash border border-gold/70 px-1.5 py-0.5 text-2xs font-semibold text-gold-ink cursor-pointer"
+                          >
+                            +10%
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

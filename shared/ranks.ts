@@ -174,12 +174,13 @@ export function rollRankTier(lukBonus = 0, tierBoost = 0, minRank: RankTier = 'F
 }
 
 export function getCharacterRank(powerScore: number, level: number): RankTier {
+  // Mốc ứng với lực chiến thường gặp quanh cấp 9, 30, 100, 400, 1.600 và 5.300.
   const score = powerScore + level * 25;
-  if (score >= 5600) return 'SSS';
-  if (score >= 3500) return 'S';
-  if (score >= 2100) return 'A';
-  if (score >= 1200) return 'B';
-  if (score >= 650) return 'C';
-  if (score >= 320) return 'D';
+  if (score >= 4_000_000) return 'SSS';
+  if (score >= 1_200_000) return 'S';
+  if (score >= 300_000) return 'A';
+  if (score >= 50_000) return 'B';
+  if (score >= 12_000) return 'C';
+  if (score >= 3_000) return 'D';
   return 'F';
 }

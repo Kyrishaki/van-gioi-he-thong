@@ -513,6 +513,7 @@ export function initDatabase(dbPath?: string): DatabaseSync {
   }
 
   const db = new DatabaseSync(targetPath);
+  snapshotBeforeUpgrade(db, targetPath);
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
@@ -786,6 +787,19 @@ function seedAutonomousCities(db: DatabaseSync): void {
   }
 }
 
+// Keeps one copy of the data from before the heirloom release, next to the database
+function snapshotBeforeUpgrade(db: DatabaseSync, dbFile: string): void {
+  const has = (name: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name));
+  const copy = `${dbFile}.truoc-nang-cap`;
+  if (dbFile === ':memory:' || !has('users') || has('heirlooms') || fs.existsSync(copy)) return;
+  try {
+    db.prepare('VACUUM INTO ?').run(copy);
+    console.log(`[DB] Đã sao lưu dữ liệu cũ: ${copy} (${fs.statSync(copy).size} byte)`);
+  } catch (err) {
+    console.error('[DB] Không sao lưu được dữ liệu cũ', err);
+  }
+}
+
 // The well-known dev password must never reach a public server: production takes
 // ADMIN_PASSWORD, or locks the account behind a random one when it is missing.
 function initialAdminPassword(): string {
@@ -794,15 +808,23 @@ function initialAdminPassword(): string {
 }
 
 function seedAdminAccount(db: DatabaseSync): void {
-  const existing = db.prepare("SELECT id, role FROM users WHERE username_normalized = 'admin'").get() as
-    | { id: string; role: string }
+  const existing = db.prepare("SELECT id, role, password_hash FROM users WHERE username_normalized = 'admin'").get() as
+    | { id: string; role: string; password_hash: string }
     | undefined;
   if (!existing) {
     db.prepare(
       'INSERT INTO users (id, username, username_normalized, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)'
     ).run('usr_admin_root', 'admin', 'admin', hashPassword(initialAdminPassword()), 'admin', Date.now());
-  } else if (existing.role !== 'admin') {
+    return;
+  }
+  if (existing.role !== 'admin') {
     db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(existing.id);
+  }
+  // Servers created before ADMIN_PASSWORD existed still have the default password
+  if (process.env.ADMIN_PASSWORD && verifyPassword('admin123', existing.password_hash)) {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(process.env.ADMIN_PASSWORD), existing.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(existing.id);
+    console.log('[DB] Đã thay mật khẩu admin mặc định');
   }
 }
 

@@ -192,7 +192,7 @@ export const AuthScreen: React.FC = () => {
             </span>
           </button>
 
-          {mode === 'login' && (
+          {import.meta.env.DEV && mode === 'login' && (
             <button
               type="button"
               onClick={() => {

@@ -786,6 +786,13 @@ function seedAutonomousCities(db: DatabaseSync): void {
   }
 }
 
+// The well-known dev password must never reach a public server: production takes
+// ADMIN_PASSWORD, or locks the account behind a random one when it is missing.
+function initialAdminPassword(): string {
+  if (process.env.ADMIN_PASSWORD) return process.env.ADMIN_PASSWORD;
+  return process.env.NODE_ENV === 'production' ? randomBytes(24).toString('hex') : 'admin123';
+}
+
 function seedAdminAccount(db: DatabaseSync): void {
   const existing = db.prepare("SELECT id, role FROM users WHERE username_normalized = 'admin'").get() as
     | { id: string; role: string }
@@ -793,7 +800,7 @@ function seedAdminAccount(db: DatabaseSync): void {
   if (!existing) {
     db.prepare(
       'INSERT INTO users (id, username, username_normalized, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run('usr_admin_root', 'admin', 'admin', hashPassword('admin123'), 'admin', Date.now());
+    ).run('usr_admin_root', 'admin', 'admin', hashPassword(initialAdminPassword()), 'admin', Date.now());
   } else if (existing.role !== 'admin') {
     db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(existing.id);
   }

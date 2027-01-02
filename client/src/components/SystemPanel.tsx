@@ -41,7 +41,7 @@ export const SystemPanel: React.FC = () => {
 
   if (!char || !derived) return null;
   const sysDef = SYSTEM_MAP[char.systemId];
-  const cheatCfg = getSystemCheatConfig(char.systemId);
+  const cheatCfg = getSystemCheatConfig(char.systemId, char.level);
   const st = char.systemState;
   const cheatCdLeft = Math.max(0, Math.ceil(((st.cheatCooldownUntil ?? 0) - now) / 1000));
   const noHungerLeft = Math.max(0, Math.ceil(((st.cheatNoHungerUntil ?? 0) - now) / 1000));

@@ -1,3 +1,4 @@
+import { scaleActivityExp } from '../../../shared/leveling';
 import { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -610,7 +611,7 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
     }
     const syn = room.summary.synergy;
     const gold = Math.round(room.expDef.rewardGold * (1 + syn.goldBonusPct / 100));
-    const exp = Math.round(room.expDef.rewardExp * (1 + syn.expBonusPct / 100));
+    const exp = scaleActivityExp(room.expDef.rewardExp * (1 + syn.expBonusPct / 100), owned.level);
     const bonusMult = 1 + (syn.lootBonusPct + room.summary.lootBonusRunPct) / 100;
     const bonusItems = room.expDef.bonusDrops.map((d) => ({
       templateId: d.templateId,

@@ -923,6 +923,10 @@ export interface CharacterState {
   equippedSkills: [string, string, string, string]; // Q, E, R, F
   skillPoints?: number;
   skillTreeNodes?: string[];
+  /** Số chặng hành trình đã hạ trùm trấn giới. */
+  journeyClears?: number[];
+  /** Số lần độ kiếp thất bại liên tiếp ở cảnh giới hiện tại. */
+  tribulationFails?: number;
   equipment: Partial<Record<EquipSlot, ItemInstance>>;
   inventory: ItemInstance[];
   pets: PetInstance[];

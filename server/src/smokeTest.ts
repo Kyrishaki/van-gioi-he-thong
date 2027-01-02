@@ -1,3 +1,11 @@
+import {
+  CULTIVATION_REALMS,
+  getJourneyStage,
+  getKillsPerLevel,
+  isAwaitingTribulation,
+  JOURNEY_STAGES,
+  migrateExpProgress,
+} from '../../shared/leveling';
 import assert from 'node:assert/strict';
 import { festival, festivals, bonusGold, cacheAt, caches, household } from '../../shared/worldVariety';
 import fs from 'node:fs';
@@ -13,7 +21,6 @@ import {
   applyExpGain,
   computeDerivedStats,
   computeFatedComebackBonus,
-  computeNextLevelExp,
   getExpToNextForLevel,
   getRealmName,
   INITIAL_EXP_TO_NEXT,
@@ -97,6 +104,8 @@ import {
   resolvePlayerCommand,
   rollEnemyLootDrops,
   rollWildEncounter,
+  spawnTribulationEncounter,
+  spawnZoneBossEncounter,
   spawnCitadelBossEncounter,
   TOWN_STATIONS,
   WILD_DEPTH_TIERS,
@@ -266,8 +275,10 @@ async function runSmokeTest() {
     assert.ok(threats[0].hpMult >= 1.7 && threats[0].atkMult >= 1.5, 'Starter wild monsters must be genuinely dangerous');
     assert.ok(RANK_ORDER.indexOf(threats[threats.length - 1].rank) >= 5, 'Far edge should reach S or SSS');
     assert.equal(INITIAL_EXP_TO_NEXT, 900, 'Stretched EXP curve starts at 900');
-    assert.ok(computeNextLevelExp(INITIAL_EXP_TO_NEXT) > 1600, 'Hardcore EXP curve must be steep');
-    assert.ok(getExpToNextForLevel(10) > 15000, 'Lv.10 EXP req must be stretched substantially');
+    for (let lvl = 2; lvl <= MAX_LEVEL; lvl++) {
+      assert.ok(getKillsPerLevel(lvl) > getKillsPerLevel(lvl - 1), `Lv.${lvl} must take longer than the level before it`);
+    }
+    assert.ok(getKillsPerLevel(100) > 1000, 'Lv.100 must need more than 1000 standard kills');
     assert.equal(MAX_LEVEL, 9999, 'Max level cap must be 9999');
     const req9999 = getExpToNextForLevel(9999);
     assert.ok(Number.isFinite(req9999) && req9999 < Number.MAX_SAFE_INTEGER, 'Lv.9999 EXP req must be finite and safe');
@@ -275,7 +286,36 @@ async function runSmokeTest() {
     assert.equal(capped.level, 9999, 'applyExpGain must reach and cap cleanly at Lv.9999');
     assert.ok(getRealmName(9999) !== getRealmName(1), 'Lv.9999 realm must differ from Lv.1');
     assert.ok(getRealmName(1).includes('Sơ Kỳ'), 'Lv.1 realm shows sub-stage');
-    assert.ok(getRealmName(16) !== getRealmName(1) && getRealmName(31) !== getRealmName(16), 'Base realms span 15 levels each');
+
+    // Độ kiếp: EXP dừng ở cuối cảnh giới, không nguồn EXP nào vượt qua được
+    const gated = applyExpGain(8, 0, 0, 1e15);
+    assert.equal(gated.level, 9, 'EXP must stop at the last level of a realm');
+    assert.equal(gated.exp, getExpToNextForLevel(9), 'EXP bar stays full at the gate');
+    assert.ok(isAwaitingTribulation(gated.level, gated.exp) && !isAwaitingTribulation(9, 0));
+    assert.equal(applyExpGain(9, gated.exp, 0, 1e15).level, 9, 'More EXP must not skip the tribulation');
+    for (const realm of CULTIVATION_REALMS.slice(1)) {
+      const trib = spawnTribulationEncounter(realm.startLevel - 1, 0, () => 0.5);
+      const eased = spawnTribulationEncounter(realm.startLevel - 1, 99, () => 0.5);
+      assert.ok(trib.isTribulation && trib.expReward === 0 && trib.drops.length === 0);
+      assert.ok(eased.maxHp < trib.maxHp && eased.maxHp > trib.maxHp * 0.5, 'Failing eases the tribulation, up to 48%');
+    }
+
+    // Hành trình: 210 chặng phủ kín cấp 1–9999, khớp cấp mở vùng
+    assert.equal(JOURNEY_STAGES.length, 210);
+    JOURNEY_STAGES.forEach((st, i) => {
+      assert.equal(st.id, i + 1, 'Stage ids are saved in characters and must stay stable');
+      assert.ok(st.startLevel >= ZONES[st.zoneId].minLevel, `Stage ${st.id} must be reachable`);
+      assert.equal(getJourneyStage(st.startLevel).id, st.id);
+      assert.equal(st.endLevel + 1, JOURNEY_STAGES[i + 1]?.startLevel ?? MAX_LEVEL + 1, 'Stages must not leave gaps');
+    });
+    const stageBoss = spawnZoneBossEncounter('forest', 7, () => 0.5);
+    assert.equal(stageBoss.journeyStageId, 2, 'Zone boss of the current stage is the stage boss');
+    assert.equal(spawnZoneBossEncounter('open_world', 7, () => 0.5).journeyStageId, undefined);
+
+    // Bản lưu cũ: giữ cấp và phần trăm thanh EXP, chạy lại không đổi thêm
+    const moved = migrateExpProgress(7, 3_000, 6_000);
+    assert.equal(moved.exp, Math.floor(getExpToNextForLevel(7) / 2));
+    assert.deepEqual(migrateExpProgress(7, moved.exp, moved.expToNext), moved);
     assert.equal(ZONES.chaos_abyss.minLevel, 150, 'Chaos Abyss requires Lv.150');
     assert.equal(DUNGEONS[DUNGEONS.length - 1].minLevel, 180, 'SSS Dungeon requires Lv.180');
     assert.equal(FISHING_SPOTS[FISHING_SPOTS.length - 1].minLevel, 120, 'Void Sea fishing requires Lv.120');

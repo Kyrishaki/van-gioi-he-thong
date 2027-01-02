@@ -101,8 +101,21 @@ const OPEN_FISHING_LOCATION: WaterProximityInfo = {
   allowedSpotIds: FISHING_SPOTS.map((s) => s.id),
   locationLabel: 'Hồ & Biển Vạn Giới',
 };
+import {
+  getJourneyChestRank,
+  getPotionRestore,
+  getRealmName,
+  getStandardKillExp,
+  getTribulationInsight,
+  isAwaitingTribulation,
+  JOURNEY_STAGE_STAT_POINTS,
+  JOURNEY_STAGES,
+  scaleActivityExp,
+  TRIBULATION_BONUS_STAT_POINTS,
+  TRIBULATION_FAIL_EXP_LOSS,
+} from '../../../shared/leveling';
 import { applyExpGain, computeDerivedStats, createEmptyStats, getExpToNextForLevel, MAX_LEVEL, RARITY_ORDER, rollAllStatsWithCoins, rollStatWithCoins, STAT_KEYS, STAT_META } from '../../../shared/stats';
-import { computeOfflineSleepReward, getSystemCheatConfig } from '../../../shared/systemCheats';
+import { computeOfflineSleepReward, getSystemCheatConfig, getIdleGoldScale } from '../../../shared/systemCheats';
 import {
   advanceCalendarDay,
   ensureCalendarSurvival,
@@ -297,7 +310,10 @@ interface GameStoreState {
   consumeTemplateFromInventory: (templateId: string, count: number) => boolean;
 
   // Character Stat Points & Skill Mastery/Evolution
-  allocateStat: (stat: StatKey, amount: 1 | 5) => void;
+  allocateStat: (stat: StatKey, amount: number) => void;
+  completeTribulation: () => void;
+  failTribulation: () => void;
+  claimJourneyStage: (stageId: number) => void;
   resetAllocatedStats: () => void;
   gainSkillMastery: (skillId: string, amount: number) => void;
   learnSkillFromMentor: (skillId: string, costGold: number) => void;
@@ -1022,7 +1038,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           c.level,
           c.exp,
           c.expToNext,
-          eff.expGrant ?? 0
+          scaleActivityExp(eff.expGrant ?? 0, c.level)
         );
         const gainedPts = gainedLevels * 5;
 
@@ -1033,8 +1049,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           expToNext: nextExpReq,
           unspentStatPoints: (c.unspentStatPoints ?? 0) + gainedPts,
           skillPoints: (c.skillPoints ?? 0) + Math.floor(gainedPts / 5),
-          hp: Math.min(derived.maxHp, c.hp + (eff.healHp ?? 0) * gourmetMult),
-          mp: Math.min(derived.maxMp, c.mp + (eff.healMp ?? 0) * gourmetMult),
+          hp: Math.min(derived.maxHp, c.hp + getPotionRestore(eff.healHp, derived.maxHp) * gourmetMult),
+          mp: Math.min(derived.maxMp, c.mp + getPotionRestore(eff.healMp, derived.maxMp) * gourmetMult),
           stamina: Math.min(derived.maxStamina, c.stamina + (eff.restoreStamina ?? 0)),
           survival: nextSurv,
           permBonusStats: perm,
@@ -1082,10 +1098,64 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
   },
 
+  completeTribulation: () => {
+    const cur = get().character;
+    if (!cur || !isAwaitingTribulation(cur.level, cur.exp)) return;
+    const level = cur.level + 1;
+    get().updateCharacter((c) => ({
+      ...c,
+      level,
+      exp: 0,
+      expToNext: getExpToNextForLevel(level),
+      tribulationFails: 0,
+      unspentStatPoints: (c.unspentStatPoints ?? 0) + 5 + TRIBULATION_BONUS_STAT_POINTS,
+      skillPoints: (c.skillPoints ?? 0) + 1,
+    }));
+    sfx.playLevelUp();
+    get().pushToast('Độ kiếp thành công', `Đột phá ${getRealmName(level)}. Nhận thêm ${TRIBULATION_BONUS_STAT_POINTS} điểm chỉ số.`, 'system');
+  },
+
+  failTribulation: () => {
+    const cur = get().character;
+    const derived = get().derived;
+    if (!cur || !derived) return;
+    const fails = (cur.tribulationFails ?? 0) + 1;
+    get().updateCharacter((c) => ({
+      ...c,
+      hp: Math.max(1, Math.round(derived.maxHp * 0.25)),
+      exp: Math.floor(Math.min(c.exp, getExpToNextForLevel(c.level)) * (1 - TRIBULATION_FAIL_EXP_LOSS)),
+      tribulationFails: fails,
+    }));
+    get().pushToast(
+      'Độ kiếp thất bại',
+      `Mất ${Math.round(TRIBULATION_FAIL_EXP_LOSS * 100)}% thanh EXP. Nhờ ngộ ra thiên kiếp, lần sau kiếp yếu đi ${Math.round(getTribulationInsight(fails) * 100)}%.`,
+      'warn'
+    );
+  },
+
+  claimJourneyStage: (stageId) => {
+    const cur = get().character;
+    const stage = JOURNEY_STAGES[stageId - 1];
+    if (!cur || !stage || (cur.journeyClears ?? []).includes(stageId)) return;
+    const chest = createStaticItem(`chest_${getJourneyChestRank(stage.tier.index)}`, 1);
+    get().addItemToInventory(chest);
+    get().updateCharacter((c) => ({
+      ...c,
+      journeyClears: [...(c.journeyClears ?? []), stageId],
+      unspentStatPoints: (c.unspentStatPoints ?? 0) + JOURNEY_STAGE_STAT_POINTS,
+    }));
+    sfx.playLevelUp();
+    get().pushToast(
+      `Hạ trùm trấn giới, chặng ${stageId}/${JOURNEY_STAGES.length}`,
+      `+${JOURNEY_STAGE_STAT_POINTS} điểm chỉ số và [${chest.name}]`,
+      'system'
+    );
+  },
+
   allocateStat: (stat, amount) => {
     const cur = get().character;
     if (!cur || (cur.unspentStatPoints ?? 0) <= 0) return;
-    const spend = Math.min(amount, cur.unspentStatPoints);
+    const spend = Math.min(Math.max(1, Math.floor(amount)), cur.unspentStatPoints);
     sfx.playCardReveal();
     get().updateCharacter((c) => ({
       ...c,
@@ -1617,7 +1687,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     get().updateCharacter((c) => ({
       ...c,
-      exp: c.exp + (seed.isTree ? 22 : 14),
+      exp: c.exp + scaleActivityExp(seed.isTree ? 22 : 14, c.level),
       systemState: {
         ...c.systemState,
         farmHarvestBonus: (c.systemState.farmHarvestBonus ?? 0) + 1,
@@ -2040,7 +2110,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         : [...prev.caughtSpecies, caught.species.id];
       return {
         ...c,
-        exp: c.exp + (16 + caught.species.rank.length * 6) * (usedCritCheat ? 5 : 1),
+        exp: c.exp + scaleActivityExp((16 + caught.species.rank.length * 6) * (usedCritCheat ? 5 : 1), c.level),
         fishing: {
           ...prev,
           rodRank: prev.rodRank,
@@ -2641,7 +2711,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }
 
     get().updateCharacter((c) => {
-      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, dDef.rewardExp);
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, scaleActivityExp(dDef.rewardExp, c.level));
       return {
         ...c,
         level,
@@ -2811,8 +2881,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       return;
     }
     const pts = cur.systemState.idlePoints;
-    const expGain = pts * 3;
-    const statGain = Math.max(1, Math.floor(pts / 30));
+    const expGain = scaleActivityExp(pts * 0.6, cur.level);
+    const statGain = Math.max(1, Math.min(20, Math.floor(pts / 30)));
     get().updateCharacter((c) => {
       const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, expGain);
       return {
@@ -2873,7 +2943,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
       return {
         ...c,
-        exp: c.exp + (chosen.exp ?? 0),
+        exp: c.exp + scaleActivityExp(chosen.exp ?? 0, c.level),
         permBonusStats: perm,
         systemState: { ...c.systemState, pendingLifeSim: null },
       };
@@ -2898,7 +2968,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
       return {
         ...c,
-        exp: c.exp + (opt.rewardExp ?? 0),
+        exp: c.exp + scaleActivityExp(opt.rewardExp ?? 0, c.level),
         permBonusStats: perm,
         systemState: {
           ...c.systemState,
@@ -3435,7 +3505,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const seasonMeta = SEASON_META[nextCal.season];
 
     const isGodMode = Boolean(get().adminGodMode && get().authUser?.role === 'admin');
-    const cheat = getSystemCheatConfig(cur.systemId);
+    const cheat = getSystemCheatConfig(cur.systemId, cur.level);
     const isSleepCheat = cheat.archetype === 'sleep_level';
     const isPassout = reason === 'passout' && !isGodMode && !isSleepCheat;
 
@@ -3447,8 +3517,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     let sleepCheatExp = 0;
     let sleepCheatGold = 0;
     if (isSleepCheat && reason !== 'afk_sleep') {
-      sleepCheatExp = Math.max(40, Math.round(cheat.sleepExpPerMin * 1.2 * (1 + (cur.level - 1) * 0.2)));
-      sleepCheatGold = Math.max(10, Math.round(cheat.sleepGoldPerMin * 1.2 * (1 + (cur.level - 1) * 0.15)));
+      sleepCheatExp = Math.round(cheat.sleepExpPerMin * 5);
+      sleepCheatGold = Math.max(10, Math.round(cheat.sleepGoldPerMin * 1.2 * getIdleGoldScale(cur.level)));
     }
 
     let cropsMatured = 0;
@@ -3601,7 +3671,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         lastActiveAt: now,
       },
     }));
-    const cheat = getSystemCheatConfig(cur.systemId);
+    const cheat = getSystemCheatConfig(cur.systemId, cur.level);
     if (next) {
       sfx.playSystemDing();
       get().pushToast(
@@ -3621,7 +3691,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const derived = get().derived;
     if (!cur || !derived || cur.isDead) return;
     const now = Date.now();
-    const cheat = getSystemCheatConfig(cur.systemId);
+    const cheat = getSystemCheatConfig(cur.systemId, cur.level);
     const cdLeft = Math.max(0, (cur.systemState.cheatCooldownUntil ?? 0) - now);
     if (cdLeft > 0) {
       get().pushToast('⏳ Cheat Đang Hồi Chiêu', `Chờ ${Math.ceil(cdLeft / 1000)}s nữa để kích hoạt [${cheat.cheatBadge}].`, 'warn');
@@ -3633,8 +3703,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     switch (cheat.archetype) {
       case 'sleep_level': {
-        const expBurst = Math.max(90, Math.round(cheat.sleepExpPerMin * 2.2 * (1 + (cur.level - 1) * 0.25)));
-        const goldBurst = scaleStrictGoldReward(Math.max(25, Math.round(cheat.sleepGoldPerMin * 2 * (1 + (cur.level - 1) * 0.15))), 'cheat');
+        const expBurst = Math.round(cheat.sleepExpPerMin * 5);
+        const goldBurst = scaleStrictGoldReward(Math.max(25, Math.round(cheat.sleepGoldPerMin * 2 * getIdleGoldScale(cur.level))), 'cheat');
         const statPool: StatKey[] = ['atk', 'int', 'vit', 'agi', 'spi'];
         const picked = statPool[Math.floor(Math.random() * statPool.length)];
         get().updateCharacter((c) => {
@@ -3678,7 +3748,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       case 'money_cheat': {
         if (cur.gold >= 250) {
           const spend = 250;
-          const expGain = Math.max(180, Math.round(cur.expToNext * 0.42));
+          const expGain = Math.round(getStandardKillExp(cur.level) * 15);
           get().updateCharacter((c) => {
             const lv = applyExp(c, expGain);
             return {
@@ -3765,7 +3835,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         break;
       }
       case 'time_sim_cheat': {
-        const simExp = Math.max(110, Math.round(cur.expToNext * 0.25));
+        const simExp = Math.round(getStandardKillExp(cur.level) * 12);
         get().updateCharacter((c) => {
           const lv = applyExp(c, simExp);
           return {
@@ -4184,7 +4254,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     get().updateCharacter((c) => {
       const adv = c.adventurer ?? createInitialAdventurerState();
-      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, qDef.rewardExp);
+      const { level, exp, expToNext, gainedLevels } = applyExpGain(c.level, c.exp, c.expToNext, scaleActivityExp(qDef.rewardExp, c.level));
       const dailyDone = adv.lastDailyKey === dailyKey ? [...adv.dailyCompletedIds] : [];
       const monthlyDone = adv.lastMonthlyKey === monthlyKey ? [...adv.monthlyCompletedIds] : [];
       const oneDone = [...(adv.oneTimeCompletedIds ?? [])];
@@ -4217,7 +4287,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     sfx.playLevelUp();
     get().pushToast(
       rankedUp ? `🎖️ THĂNG HẠNG MẠO HIỂM GIẢ [${nextRank}]!` : `🏆 Trả Nhiệm Vụ Thành Công!`,
-      `+${questGold} LT, +${qDef.rewardExp} EXP, +${qDef.rewardAdvPoints} Thành Tích!`,
+      `+${questGold} LT, +${scaleActivityExp(qDef.rewardExp, cur.level)} EXP, +${qDef.rewardAdvPoints} Thành Tích!`,
       'loot'
     );
   },

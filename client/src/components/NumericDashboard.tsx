@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { JourneyCard } from './JourneyCard';
+import { isAwaitingTribulation } from '../../../shared/leveling';
 import {
   AlertTriangle,
   Backpack,
@@ -66,6 +68,7 @@ import {
   rollInt,
   rollWildEncounter,
   spawnPvpEnemyFromSession,
+  spawnTribulationEncounter,
   spawnZoneBossEncounter,
   WILD_DEPTH_TIERS,
   type WildDepthTier,
@@ -86,7 +89,7 @@ import {
   rollSerendipityFate,
 } from '../../../shared/milestones';
 import type { FeatureUnlockId } from '../../../shared/types';
-import { applyExpGain, getRealmName, computeNextLevelExp, MAX_LEVEL } from '../../../shared/stats';
+import { applyExpGain, getRealmName, MAX_LEVEL } from '../../../shared/stats';
 import { SYSTEM_MAP } from '../../../shared/systems';
 import { ZONES } from '../../../shared/zones';
 import { api } from '../api/http';
@@ -517,6 +520,21 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     appendLog({ category: 'combat', title: `Boss · ${boss.name}`, summary: '', rolls: [], tone: 'danger' });
   }, [char, enemies, appendLog]);
 
+  const handleTribulation = useCallback(() => {
+    if (!char || enemies.some((e) => e.hp > 0) || !isAwaitingTribulation(char.level, char.exp)) return;
+    setLastLootSummary(null);
+    const trib = spawnTribulationEncounter(char.level, char.tribulationFails);
+    setEnemies([trib]);
+    setSelectedEnemyUid(trib.uid);
+    setTurnNumber(1);
+    setDefendBuff(false);
+    setShieldHp(0);
+    setSkillTurnCds([0, 0, 0, 0]);
+    setSystemTurnCd(0);
+    setLastTelemetry({ title: 'Độ kiếp', summary: trib.name, rolls: [], tone: 'danger' });
+    appendLog({ category: 'combat', title: trib.name, summary: trib.description, rolls: [], tone: 'danger' });
+  }, [char, enemies, appendLog]);
+
   const handleHitWorldBoss = async () => {
     if (!char || !derived || !worldBoss || worldBoss.hp <= 0) return;
     const r = rollD100();
@@ -547,6 +565,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const s = useGameStore.getState();
       const c = s.character;
       if (!c) return;
+      if (defeated.some((d) => d.isTribulation)) {
+        s.completeTribulation();
+        appendLog({ category: 'system', title: 'Độ kiếp thành công', summary: getRealmName(c.level + 1), rolls: [], tone: 'crit' });
+        return;
+      }
       let totalExp = 0;
       let totalGold = 0;
       const itemNames: string[] = [];
@@ -568,7 +591,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       }
 
       if (totalExp > 0) {
-        const expRes = applyExpGain(c.level, c.exp, c.expToNext || computeNextLevelExp(c.level), totalExp);
+        const expRes = applyExpGain(c.level, c.exp, c.expToNext, totalExp);
         const bossDefeatedCount = defeated.filter((d) => d.isBoss).length;
         s.updateCharacter((prev) => ({
           ...prev,
@@ -584,6 +607,10 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           sfx.playLevelUp?.();
           s.pushToast('Thăng cấp', `Lv.${expRes.level} (+${expRes.gainedLevels * 5} điểm)`, 'system');
         }
+      }
+
+      for (const d of defeated) {
+        if (d.journeyStageId) s.claimJourneyStage(d.journeyStageId);
       }
 
       setLastLootSummary({ exp: totalExp, gold: totalGold, items: itemNames });
@@ -735,6 +762,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         setDefendBuff(false);
         setShieldHp(0);
         setCombatBusy(false);
+        if (alive.some((e) => e.isTribulation)) store.failTribulation();
         if (store.activePvp) {
           store.endPvpSession(false, 'Đã rút lui', char.gold, Math.max(800, char.pvpRating - 10));
         }
@@ -779,6 +807,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
             store.endPvpSession(false, `Thua ${store.activePvp.opponentName}`, char.gold, Math.max(800, char.pvpRating - 14));
             store.updateCharacter((p) => ({ ...p, hp: Math.max(20, Math.round(derived.maxHp * 0.25)) }));
             setEnemies([]);
+            setCombatBusy(false);
+            return;
+          }
+          if (enemies.some((e) => e.isTribulation)) {
+            store.failTribulation();
+            appendLog({ category: 'system', title: 'Độ kiếp thất bại', summary: '', rolls: [], tone: 'danger' });
+            setEnemies([]);
+            setSelectedEnemyUid(null);
+            setDefendBuff(false);
+            setShieldHp(0);
             setCombatBusy(false);
             return;
           }
@@ -1554,6 +1592,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const explorePanel = (
     <section aria-label="Thám hiểm" className="space-y-4 rounded-lg bg-panel p-4">
+      <JourneyCard char={char} onTribulation={handleTribulation} onOpenMap={() => navigate('rift')} />
+
       {/* Đường đi từ gần tới xa: chọn một chặng rồi dò tìm */}
       <div role="radiogroup" aria-label="Chọn độ sâu thám hiểm" className="relative grid grid-cols-4 gap-1">
         <div className="absolute inset-x-[12.5%] top-[17px] border-t-[3px] border-dotted border-line-2" aria-hidden="true" />

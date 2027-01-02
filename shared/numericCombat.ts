@@ -1,3 +1,13 @@
+import {
+  getHeavenTier,
+  getJourneyStage,
+  getNextRealm,
+  getPetOwnerLevelMult,
+  getStandardKillExp,
+  getTribulationInsight,
+  getZoneExpMult,
+  TRIBULATION_FAIL_EXP_LOSS,
+} from './leveling';
 import type {
   CharacterState,
   DerivedStats,
@@ -48,6 +58,9 @@ export interface NumericEnemy {
   isTraining: boolean;
   isPvp?: boolean;
   isCitadelExclusive?: boolean;
+  isTribulation?: boolean;
+  /** Có khi đây là trùm trấn giới của chặng hành trình hiện tại. */
+  journeyStageId?: number;
   citadelName?: string;
   maxHp: number;
   hp: number;
@@ -161,6 +174,9 @@ export const WILD_DEPTH_TIERS: WildDepthTier[] = [
     desc: 'Khu vực nguy hiểm nhất, rơi rương và trang bị phẩm cấp chí tôn',
   },
 ];
+
+/** Vùng càng sâu càng nguy hiểm nên mỗi quái cho nhiều EXP hơn. */
+const DEPTH_EXP_MULT: Record<WildDepthId, number> = { tutorial: 0.6, outskirts: 1, deep_wild: 1.5, abyss: 2.1 };
 
 export type TownStationId =
   | 'npc_market'
@@ -409,11 +425,56 @@ function rollEnemyIntent(species: { isBoss?: boolean; behavior: MonsterSpecies['
   return 'attack';
 }
 
-function buildEnemyFromSpecies(
+/** Hệ số theo cấp quái: tới cấp 150 giữ nguyên công thức cũ, sau đó công và thủ đuổi kịp đà tăng đều của người chơi. */
+function getHighLevelCatchUp(level: number): { atk: number; def: number } {
+  const over = Math.max(1, (1 + Math.max(0, level - 1) * 0.085) / (1 + 149 * 0.085));
+  return { atk: Math.pow(over, 0.28), def: Math.pow(over, 0.35) };
+}
+
+function getKillExpReward(level: number, kind: 'normal' | 'elite' | 'boss', expMult: number): number {
+  const kindMult = kind === 'boss' ? 6 : kind === 'elite' ? 2 : 1;
+  return Math.max(8, Math.round(getStandardKillExp(level) * kindMult * expMult));
+}
+
+/** Độ mạnh gốc của quái một vùng, trước khi nhân hệ số cấp. */
+function getZoneStrength(zoneId: ZoneId): number {
+  const normals = getZoneSpeciesPool(zoneId).filter((m) => !m.isBoss && !m.isElite);
+  const avgHp = normals.reduce((sum, m) => sum + m.maxHp, 0) / Math.max(1, normals.length);
+  return Math.max(1, avgHp * (ZONES[zoneId]?.baseThreat ?? 1));
+}
+
+/** 0 tới cấp 100, 1 từ cấp 165: từ Linh Hư Thiên trở đi mọi vùng khó ngang Hồng Mông Cấm Địa. */
+function getZoneLevelingWeight(level: number): number {
+  return clamp((level - 100) / 65, 0, 1);
+}
+
+function getZoneThreatBoost(zoneId: ZoneId, level: number): number {
+  const weight = getZoneLevelingWeight(level);
+  if (weight === 0) return 1;
+  return Math.pow(Math.max(1, getZoneStrength('chaos_abyss') / getZoneStrength(zoneId)), weight);
+}
+
+/** EXP theo vùng: thưởng vùng tụ linh, giảm khi quay lại vùng quá dễ so với chặng hiện tại. */
+function getZoneExpFactor(zoneId: ZoneId, charLevel: number): number {
+  if (zoneId === 'dungeon' || zoneId === 'rift') return 1;
+  const ease = Math.min(1, getZoneStrength(zoneId) / getZoneStrength(getJourneyStage(charLevel).zoneId));
+  return getZoneExpMult(zoneId, charLevel) * Math.pow(ease, 0.5 * (1 - getZoneLevelingWeight(charLevel)));
+}
+
+interface EnemyBuildOptions {
+  isTraining?: boolean;
+  rank?: RankTier;
+  rng?: () => number;
+  /** Cấp dùng để tính EXP, để quái vượt cấp quá xa không cho EXP quá nhiều. */
+  expLevel?: number;
+  expMult?: number;
+}
+
+export function buildEnemyFromSpecies(
   species: MonsterSpecies,
   level: number,
   threatMult: number,
-  opts: { isTraining?: boolean; rank?: RankTier; rng?: () => number } = {}
+  opts: EnemyBuildOptions = {}
 ): NumericEnemy {
   const rng = opts.rng ?? Math.random;
   const isBoss = Boolean(species.isBoss);
@@ -426,9 +487,11 @@ function buildEnemyFromSpecies(
   const hpHardcoreMult = opts.isTraining ? 1.0 : isBoss ? 2.9 : 2.2;
   const atkHardcoreMult = opts.isTraining ? 1.0 : isBoss ? 1.95 : 1.75;
   const defHardcoreMult = opts.isTraining ? 1.0 : isBoss ? 1.7 : 1.55;
-  const maxHp = Math.max(opts.isTraining ? 55 : 95, Math.round(species.maxHp * mult * hpHardcoreMult));
-  const atk = Math.max(opts.isTraining ? 5 : 13, Math.round(species.atk * Math.pow(mult, 0.72) * atkHardcoreMult));
-  const def = Math.max(1, Math.round(species.def * Math.pow(mult, 0.65) * defHardcoreMult));
+  const tier = getHeavenTier(level);
+  const catchUp = getHighLevelCatchUp(level);
+  const maxHp = Math.max(opts.isTraining ? 55 : 95, Math.round(species.maxHp * mult * hpHardcoreMult * tier.hpMult));
+  const atk = Math.max(opts.isTraining ? 5 : 13, Math.round(species.atk * Math.pow(mult, 0.72) * atkHardcoreMult * catchUp.atk * tier.atkMult));
+  const def = Math.max(1, Math.round(species.def * Math.pow(mult, 0.65) * defHardcoreMult * catchUp.def * tier.defMult));
   const intent = rollEnemyIntent(species, rng);
   const goldLo = Math.max(4, Math.round(species.goldReward[0] * threatMult));
   const goldHi = Math.max(goldLo + 2, Math.round(species.goldReward[1] * threatMult));
@@ -449,7 +512,11 @@ function buildEnemyFromSpecies(
     def,
     speed: Math.max(50, species.speed),
     captureBaseRate: species.captureBaseRate,
-    expReward: Math.max(8, Math.round(species.expReward * (opts.isTraining ? 0.35 : threatMult * 0.65))),
+    expReward: getKillExpReward(
+      opts.expLevel ?? level,
+      isBoss ? 'boss' : isElite ? 'elite' : 'normal',
+      opts.isTraining ? 0.5 : opts.expMult ?? 1
+    ),
     goldRange: [goldLo, goldHi],
     drops: species.drops,
     appraised: true,
@@ -504,14 +571,17 @@ function buildEnemyFromCitadelMonster(
   citadelName: string,
   level: number,
   threatMult: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  opts: Pick<EnemyBuildOptions, 'expLevel' | 'expMult'> = {}
 ): NumericEnemy {
   const isBoss = Boolean(m.isBoss);
   const lvlScale = 1 + Math.max(0, level - m.minLevel) * 0.085;
   const mult = Math.max(0.95, threatMult * lvlScale);
-  const maxHp = Math.max(isBoss ? 520 : 145, Math.round(m.maxHp * mult * (isBoss ? 3.2 : 2.35)));
-  const atk = Math.max(15, Math.round(m.atk * Math.pow(mult, 0.72) * (isBoss ? 2.05 : 1.8)));
-  const def = Math.max(5, Math.round(m.def * Math.pow(mult, 0.65) * (isBoss ? 1.75 : 1.6)));
+  const tier = getHeavenTier(level);
+  const catchUp = getHighLevelCatchUp(level);
+  const maxHp = Math.max(isBoss ? 520 : 145, Math.round(m.maxHp * mult * (isBoss ? 3.2 : 2.35) * tier.hpMult));
+  const atk = Math.max(15, Math.round(m.atk * Math.pow(mult, 0.72) * (isBoss ? 2.05 : 1.8) * catchUp.atk * tier.atkMult));
+  const def = Math.max(5, Math.round(m.def * Math.pow(mult, 0.65) * (isBoss ? 1.75 : 1.6) * catchUp.def * tier.defMult));
   const intent = rollEnemyIntent({ isBoss, behavior: isBoss ? 'boss' : 'chaser' }, rng);
   const goldLo = Math.max(6, Math.round(m.goldRange[0] * threatMult));
   const goldHi = Math.max(goldLo + 4, Math.round(m.goldRange[1] * threatMult));
@@ -533,7 +603,7 @@ function buildEnemyFromCitadelMonster(
     def,
     speed: m.speed,
     captureBaseRate: isBoss ? 0.05 : 0.14,
-    expReward: Math.max(18, Math.round(m.expReward * Math.max(0.9, threatMult * 0.75))),
+    expReward: getKillExpReward(opts.expLevel ?? level, isBoss ? 'boss' : 'elite', opts.expMult ?? 1),
     goldRange: [goldLo, goldHi],
     drops: m.drops,
     appraised: true,
@@ -553,7 +623,10 @@ export function spawnCitadelBossEncounter(
   const citadel = getCitadelForZone(zoneId);
   const b = citadel.citadelBoss;
   const lvl = Math.max(charLevel + 2, b.minLevel);
-  return buildEnemyFromCitadelMonster(b, citadel.shortName, lvl, Math.max(1.15, (ZONES[zoneId]?.baseThreat ?? 1) * 1.1), rng);
+  return buildEnemyFromCitadelMonster(b, citadel.shortName, lvl, Math.max(1.15, (ZONES[zoneId]?.baseThreat ?? 1) * 1.1) * getZoneThreatBoost(zoneId, charLevel), rng, {
+    expLevel: getCappedExpLevel(charLevel, lvl),
+    expMult: getZoneExpFactor(zoneId, charLevel),
+  });
 }
 
 export function spawnZoneBossEncounter(
@@ -564,9 +637,56 @@ export function spawnZoneBossEncounter(
   const pool = getZoneSpeciesPool(zoneId);
   const bossSpecies = pool.find((m) => m.isBoss) ?? pool[pool.length - 1] ?? MONSTERS[0];
   const zoneMeta = ZONES[zoneId];
-  const threat = Math.max(1.25, (zoneMeta?.baseThreat ?? 1) * 1.45);
+  const threat = Math.max(1.25, (zoneMeta?.baseThreat ?? 1) * 1.45) * getZoneThreatBoost(zoneId, charLevel);
   const bossLvl = Math.max(charLevel + 2, zoneMeta?.minLevel ?? 5);
-  return buildEnemyFromSpecies(bossSpecies, bossLvl, threat, { rng });
+  const stage = getJourneyStage(charLevel);
+  return {
+    ...buildEnemyFromSpecies(bossSpecies, bossLvl, threat, {
+      rng,
+      expLevel: getCappedExpLevel(charLevel, bossLvl),
+      expMult: getZoneExpFactor(zoneId, charLevel),
+    }),
+    journeyStageId: stage.zoneId === zoneId ? stage.id : undefined,
+  };
+}
+
+/** Thiên kiếp chặn cuối mỗi cảnh giới. Không rơi đồ, không cho EXP; thắng thì đột phá. */
+export function spawnTribulationEncounter(
+  charLevel: number,
+  fails = 0,
+  rng: () => number = Math.random
+): NumericEnemy {
+  const realmName = getNextRealm(charLevel)?.name ?? 'Cực Hạn';
+  const bossSpecies = MONSTERS.find((m) => m.id === 'boss_co_thu_vuong') ?? MONSTERS[0];
+  const enemy = buildEnemyFromSpecies(bossSpecies, charLevel + 1, getTribulationThreat(charLevel), { rng, rank: getTribulationRank(charLevel) });
+  const ease = 1 - getTribulationInsight(fails);
+  const maxHp = Math.max(1, Math.round(enemy.maxHp * ease));
+  return {
+    ...enemy,
+    name: `Thiên Kiếp ${realmName}`,
+    obscuredName: 'Thiên Kiếp',
+    speciesId: 'thien_kiep',
+    maxHp,
+    hp: maxHp,
+    atk: Math.max(1, Math.round(enemy.atk * ease * (1 + Math.min(1.9, charLevel / 50)))),
+    captureBaseRate: 0,
+    expReward: 0,
+    drops: [],
+    isTribulation: true,
+    description: `Vượt qua để đột phá ${realmName}. Thất bại không mất mạng nhưng tổn hao ${Math.round(TRIBULATION_FAIL_EXP_LOSS * 100)}% thanh EXP.`,
+  };
+}
+
+function getTribulationThreat(level: number): number {
+  return 1.3 * Math.min(6, Math.pow(level / 9, 0.6));
+}
+
+function getTribulationRank(level: number): RankTier {
+  return level < 30 ? 'D' : level < 60 ? 'C' : level < 100 ? 'B' : level < 150 ? 'A' : level < 230 ? 'S' : 'SSS';
+}
+
+function getCappedExpLevel(charLevel: number, enemyLevel: number): number {
+  return Math.min(enemyLevel, charLevel + 5);
 }
 
 export function spawnPvpEnemyFromSession(pvp: {
@@ -596,7 +716,7 @@ export function spawnPvpEnemyFromSession(pvp: {
     def: estDef,
     speed: 120,
     captureBaseRate: 0,
-    expReward: 120 + pvp.opponentLevel * 12,
+    expReward: Math.round(getStandardKillExp(pvp.opponentLevel) * 5),
     goldRange: [45, 95],
     drops: [],
     appraised: true,
@@ -731,7 +851,7 @@ export function rollWildEncounter(
   const bosses = pool.filter((m) => m.isBoss);
   const zoneMeta = ZONES[zoneId];
   const distInfo = computeDistanceThreat(depthTier.meters * 2, 13000, zoneMeta?.baseThreat ?? 1);
-  const threatMult = Math.max(0.7, depthTier.threatMult * (isNight ? 1.18 : 1.0) * (zoneMeta?.baseThreat ?? 1) * 0.72);
+  const threatMult = Math.max(0.7, depthTier.threatMult * (isNight ? 1.18 : 1.0) * (zoneMeta?.baseThreat ?? 1) * 0.72) * getZoneThreatBoost(zoneId, charLevel);
 
   const packRoll = rollD100(rng);
   const packSize =
@@ -756,27 +876,30 @@ export function rollWildEncounter(
     detail: `${packSize} mục tiêu${spawnBoss ? ' · Boss' : ''}`,
   });
 
+  const expMult = DEPTH_EXP_MULT[depthTier.id] * getZoneExpFactor(zoneId, charLevel);
+  const expOpts = (enemyLevel: number) => ({ expLevel: getCappedExpLevel(charLevel, enemyLevel), expMult });
+
   const enemies: NumericEnemy[] = [];
   const citadel = getCitadelForZone(zoneId);
   if (spawnBoss) {
     const bLvl = Math.max(charLevel + 1, distInfo.monsterLevel + 1);
     if (rng() < 0.45) {
-      enemies.push(buildEnemyFromCitadelMonster(citadel.citadelBoss, citadel.shortName, bLvl, threatMult * 1.15, rng));
+      enemies.push(buildEnemyFromCitadelMonster(citadel.citadelBoss, citadel.shortName, bLvl, threatMult * 1.15, rng, expOpts(bLvl)));
     } else {
-      enemies.push(buildEnemyFromSpecies(bosses[0], bLvl, threatMult * 1.15, { rng }));
+      enemies.push(buildEnemyFromSpecies(bosses[0], bLvl, threatMult * 1.15, { rng, ...expOpts(bLvl) }));
     }
   } else {
     for (let i = 0; i < packSize; i++) {
       const lvl = Math.max(1, Math.min(9999, Math.round(Math.max(charLevel - 1, distInfo.monsterLevel) + rollInt(-1, 2, rng))));
       if (citadel.exclusiveMonsters.length > 0 && rng() < 0.4) {
         const cm = citadel.exclusiveMonsters[rollInt(0, citadel.exclusiveMonsters.length - 1, rng)];
-        enemies.push(buildEnemyFromCitadelMonster(cm, citadel.shortName, lvl, threatMult, rng));
+        enemies.push(buildEnemyFromCitadelMonster(cm, citadel.shortName, lvl, threatMult, rng, expOpts(lvl)));
       } else {
         const eRoll = rollD100(rng);
         const isElite = elites.length > 0 && eRoll <= depthTier.eliteChancePct;
         const list = isElite ? elites : normals.length > 0 ? normals : pool;
         const species = list[rollInt(0, list.length - 1, rng)];
-        enemies.push(buildEnemyFromSpecies(species, lvl, threatMult, { rng }));
+        enemies.push(buildEnemyFromSpecies(species, lvl, threatMult, { rng, ...expOpts(lvl) }));
       }
     }
   }
@@ -1279,7 +1402,7 @@ export function resolveEnemyAndPetTurn(params: {
     }
     const hitRoll = rollD100(rng);
     const hitOk = hitRoll <= 82;
-    const rawMin = Math.max(4, Math.round(pet.atk * (params.derived.petPowerMult ?? 1) * hStatus.atkMult * 0.85));
+    const rawMin = Math.max(4, Math.round(pet.atk * (params.derived.petPowerMult ?? 1) * hStatus.atkMult * getPetOwnerLevelMult(params.char.level) * 0.85));
     const rawMax = Math.max(rawMin + 2, Math.round(rawMin * 1.25));
     const dmg = hitOk ? Math.max(1, rollInt(rawMin, rawMax, rng) - Math.round(target.def * 0.3)) : 0;
     if (hitOk) {

@@ -15,52 +15,17 @@ import { ORIGIN_MAP } from './story';
 import { BACKGROUND_MAP, GENDER_DEFS, getAgeStage } from './bio';
 import { PROFESSION_MAP } from './professions';
 import { TITLE_MAP } from './titles';
+import { getExpToNextForLevel, softenStat } from './leveling';
 
 export const STAT_KEYS: StatKey[] = ['atk', 'def', 'int', 'agi', 'vit', 'luk', 'spi', 'cha'];
 
-export const MAX_LEVEL = 9999;
-export const INITIAL_EXP_TO_NEXT = 900;
-
-export function getExpToNextForLevel(level: number): number {
-  const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level || 1)));
-  return Math.round(900 + (lvl - 1) * 780 + Math.pow(lvl - 1, 2.45) * 48);
-}
-
-export function computeNextLevelExp(currentReq: number, nextLevel?: number): number {
-  if (typeof nextLevel === 'number') {
-    return getExpToNextForLevel(nextLevel);
-  }
-  if (currentReq < 120_000) return Math.round(currentReq * 1.58 + 420);
-  if (currentReq < 10_000_000) return Math.round(currentReq * 1.16 + 9500);
-  return Math.min(100_000_000_000, Math.round(currentReq * 1.02 + 500_000));
-}
-
-export function applyExpGain(
-  level: number,
-  exp: number,
-  expToNext: number,
-  expGain: number
-): { level: number; exp: number; expToNext: number; gainedLevels: number } {
-  let nextLevel = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level || 1)));
-  let nextExp = Math.max(0, (Number.isFinite(exp) ? exp : 0) + Math.max(0, Number.isFinite(expGain) ? expGain : 0));
-  let nextReq = Number.isFinite(expToNext) && expToNext > 0 ? expToNext : getExpToNextForLevel(nextLevel);
-  let gainedLevels = 0;
-
-  while (nextExp >= nextReq && nextLevel < MAX_LEVEL) {
-    nextExp -= nextReq;
-    nextLevel += 1;
-    gainedLevels += 1;
-    nextReq = getExpToNextForLevel(nextLevel);
-  }
-
-  if (nextLevel >= MAX_LEVEL) {
-    nextLevel = MAX_LEVEL;
-    nextExp = 0;
-    nextReq = getExpToNextForLevel(MAX_LEVEL);
-  }
-
-  return { level: nextLevel, exp: nextExp, expToNext: nextReq, gainedLevels };
-}
+export {
+  applyExpGain,
+  getExpToNextForLevel,
+  getRealmName,
+  MAX_LEVEL,
+} from './leveling';
+export const INITIAL_EXP_TO_NEXT = getExpToNextForLevel(1);
 
 export const STAT_META: Record<
   StatKey,
@@ -129,56 +94,6 @@ export const STAT_META: Record<
     desc: 'Giá buôn bán & thân thiện Pet',
   },
 };
-
-export const REALMS = [
-  'Phàm Nhân',
-  'Luyện Khí Kỳ',
-  'Trúc Cơ Kỳ',
-  'Kim Đan Kỳ',
-  'Nguyên Anh Kỳ',
-  'Hóa Thần Kỳ',
-  'Luyện Hư Kỳ',
-  'Hợp Thể Kỳ',
-  'Đại Thừa Kỳ',
-  'Độ Kiếp Kỳ',
-  'Chân Tiên',
-  'Kim Tiên',
-  'Đại La Kim Tiên',
-  'Chuẩn Thánh',
-  'Hồng Mông Chí Tôn',
-];
-
-export const HIGH_REALMS = [
-  'Hỗn Độn Chúa Tể',
-  'Thái Cổ Đạo Tổ',
-  'Chư Thiên Đế Tôn',
-  'Vạn Giới Sáng Thế Thần',
-  'Vô Thượng Đại Đạo',
-  'Siêu Thoát Hư Vô',
-  'Vĩnh Hằng Chí Cao',
-  'Vạn Giới Độc Tôn',
-];
-
-export const REALM_SUB_STAGES = ['Sơ Kỳ', 'Trung Kỳ', 'Hậu Kỳ', 'Đỉnh Phong'] as const;
-
-export function getRealmName(level: number): string {
-  const lvl = Math.max(1, Math.min(MAX_LEVEL, Math.floor(level || 1)));
-  const levelsPerBaseRealm = 15;
-  if (lvl <= REALMS.length * levelsPerBaseRealm) {
-    const idx = Math.min(REALMS.length - 1, Math.floor((lvl - 1) / levelsPerBaseRealm));
-    const localLvl = (lvl - 1) % levelsPerBaseRealm; // 0..14
-    const stageIdx = localLvl < 4 ? 0 : localLvl < 8 ? 1 : localLvl < 12 ? 2 : 3;
-    return `${REALMS[idx]} · ${REALM_SUB_STAGES[stageIdx]}`;
-  }
-  if (lvl >= MAX_LEVEL) {
-    return 'Vạn Giới Độc Tôn · Cực Hạn Lv.9999';
-  }
-  const offset = lvl - REALMS.length * levelsPerBaseRealm - 1;
-  const spanPerHigh = Math.ceil((MAX_LEVEL - REALMS.length * levelsPerBaseRealm) / HIGH_REALMS.length);
-  const highIdx = Math.min(HIGH_REALMS.length - 1, Math.floor(offset / spanPerHigh));
-  const subTier = 1 + Math.floor(((offset % spanPerHigh) / Math.max(1, spanPerHigh)) * 9);
-  return `${HIGH_REALMS[highIdx]} · Tầng ${subTier}`;
-}
 
 export interface FatedComebackBonus {
   stacks: number;
@@ -906,7 +821,7 @@ export function computeDerivedStats(char: CharacterState, now = Date.now()): Der
   }
 
   if (petInheritsLuk) {
-    petPowerMult += totalStats.luk * 0.015;
+    petPowerMult += softenStat(totalStats.luk) * 0.015;
   }
 
   const maxHp = Math.max(60, Math.round((105 + char.level * 18 + totalStats.vit * 10.5 + flatHp) * Math.max(0.4, 1 + hpPct)));
@@ -931,18 +846,23 @@ export function computeDerivedStats(char: CharacterState, now = Date.now()): Der
   );
   const defense = Math.max(1, Math.round((4 + char.level * 1.35 + totalStats.def * 1.35 + buffDef) * Math.max(0.35, 1 + defPct)));
 
+  // Chỉ số gốc tăng không giới hạn tới cấp 9999; phần quy ra tỷ lệ dùng giá trị đã làm mềm.
+  const softLuk = softenStat(totalStats.luk);
+  const softSpi = softenStat(totalStats.spi);
+  const softCha = softenStat(totalStats.cha);
+
   const moveSpeed = Math.round(Math.max(120, Math.min(460, (205 + totalStats.agi * 2.2 + bonusSpeed + buffSpeed) * Math.max(0.55, 1 + moveSpeedPct))));
   const attackSpeed = Number(Math.max(0.65, Math.min(3.2, 1 + totalStats.agi * 0.014 + atkSpeedBonus)).toFixed(2));
   const finalCritRate = Math.max(0.01, Math.min(0.85, critRate + totalStats.luk * 0.0045 + buffCrit));
-  const finalCritMult = Number(Math.max(1.25, critMult + totalStats.luk * 0.008).toFixed(2));
+  const finalCritMult = Number(Math.max(1.25, critMult + softLuk * 0.008).toFixed(2));
   const finalDodge = Math.max(0, Math.min(0.65, dodgeRate + totalStats.agi * 0.0035 + totalStats.luk * 0.002));
   const dashCooldown = Math.max(1.5, Number((3.4 - totalStats.agi * 0.014).toFixed(2)));
 
-  const finalCaptureBonus = Math.max(0, captureBonus + totalStats.spi * 0.004 + totalStats.luk * 0.003);
-  const finalPetPower = Number(Math.max(0.25, petPowerMult + totalStats.spi * 0.012 + totalStats.cha * 0.008).toFixed(2));
-  const finalTradeSell = Math.max(0.5, Number((tradeSellMult + totalStats.cha * 0.008).toFixed(2)));
+  const finalCaptureBonus = Math.max(0, captureBonus + softSpi * 0.004 + softLuk * 0.003);
+  const finalPetPower = Number(Math.max(0.25, petPowerMult + softSpi * 0.012 + softCha * 0.008).toFixed(2));
+  const finalTradeSell = Math.max(0.5, Number((tradeSellMult + softCha * 0.008).toFixed(2)));
   const finalTradeBuy = Math.max(0.55, Number((tradeBuyMult - totalStats.cha * 0.005).toFixed(2)));
-  const finalFarmSpeed = Number(Math.max(0.3, farmSpeedMult + totalStats.spi * 0.005).toFixed(2));
+  const finalFarmSpeed = Number(Math.max(0.3, farmSpeedMult + softSpi * 0.005).toFixed(2));
   const finalMutation = Math.min(0.75, mutationBonus + totalStats.luk * 0.005);
   const finalCdr = Math.max(-0.4, Math.min(0.4, cooldownReduction + totalStats.int * 0.0035));
 

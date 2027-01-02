@@ -20,7 +20,8 @@ import type {
 import { rollRandomCharacterBio } from '../../shared/bio';
 import { ALL_FEATURE_UNLOCK_IDS, createInitialProgressionState } from '../../shared/milestones';
 import { createInitialHiddenQuestState, createInitialTutorialState, TUTORIAL_QUESTS } from '../../shared/progression';
-import { computeDerivedStats, createEmptyStats, getExpToNextForLevel, INITIAL_EXP_TO_NEXT, MAX_LEVEL, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
+import { JOURNEY_STAGES, migrateExpProgress } from '../../shared/leveling';
+import { computeDerivedStats, createEmptyStats, INITIAL_EXP_TO_NEXT, MAX_LEVEL, rollAllStatsWithCoins, STAT_KEYS } from '../../shared/stats';
 import { createInitialAdventurerState } from '../../shared/quests';
 import { RACES } from '../../shared/races';
 import { createInitialProfessionState } from '../../shared/alchemy';
@@ -209,12 +210,15 @@ export function normalizeCharacter(raw: CharacterState): CharacterState {
       ? Math.max(0, Math.floor(raw.skillPoints))
       : Math.max(0, 2 + clampedLevel - skillTreeNodes.length);
 
-  const fixedExpToNext =
-    typeof raw.expToNext === 'number' && Number.isFinite(raw.expToNext) && raw.expToNext > 0
-      ? Math.floor(raw.expToNext)
-      : getExpToNextForLevel(clampedLevel);
   const safeGold = safeFiniteInt(raw.gold, 0, 0, Number.MAX_SAFE_INTEGER);
-  const safeExp = safeFiniteInt(raw.exp, 0, 0, Number.MAX_SAFE_INTEGER);
+  const { exp: safeExp, expToNext: fixedExpToNext } = migrateExpProgress(
+    clampedLevel,
+    safeFiniteInt(raw.exp, 0, 0, Number.MAX_SAFE_INTEGER),
+    raw.expToNext
+  );
+  const journeyClears = Array.isArray(raw.journeyClears)
+    ? [...new Set(raw.journeyClears.filter((id) => Number.isInteger(id) && id >= 1 && id <= JOURNEY_STAGES.length))]
+    : [];
   const safeHp = safeFiniteInt(raw.hp, 0, 0, Number.MAX_SAFE_INTEGER);
   const safeMp = safeFiniteInt(raw.mp, 0, 0, Number.MAX_SAFE_INTEGER);
   const safeStamina = safeFiniteInt(raw.stamina, 0, 0, Number.MAX_SAFE_INTEGER);
@@ -239,6 +243,8 @@ export function normalizeCharacter(raw: CharacterState): CharacterState {
     raceId,
     skillPoints,
     skillTreeNodes,
+    journeyClears,
+    tribulationFails: safeFiniteInt(raw.tribulationFails, 0, 0, 999),
     isDead: Boolean(raw.isDead),
     revivesUsed: safeFiniteInt(raw.revivesUsed, 0, 0, 999_999),
     riftFloor: safeFiniteInt(raw.riftFloor, 1, 1, 999_999),

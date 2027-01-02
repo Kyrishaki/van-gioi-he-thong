@@ -1,3 +1,4 @@
+import { scaleActivityExp } from '../../../shared/leveling';
 import React, { useCallback, useEffect, useState } from 'react';
 import { inkOf } from '../utils/tone';
 import {
@@ -574,7 +575,7 @@ export const ExpeditionPanel: React.FC = () => {
                       <div className="text-sm font-semibold text-ink">{ex.name}</div>
                       <div className="text-2xs text-ink-3 leading-snug">{ex.desc}</div>
                       <div className="font-mono-num text-2xs text-jade-ink pt-0.5">
-                        +{ex.rewardGold} LT · +{ex.rewardExp} EXP · Rương {ex.chestRank}
+                        +{ex.rewardGold} LT · +{scaleActivityExp(ex.rewardExp, char.level).toLocaleString()} EXP · Rương {ex.chestRank}
                       </div>
                     </div>
                     <button

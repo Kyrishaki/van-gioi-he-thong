@@ -1,3 +1,4 @@
+import { scaleActivityExp } from '../../../shared/leveling';
 import React, { useState } from 'react';
 import { inkOf } from '../utils/tone';
 import { Award, CheckCircle2, ScrollText, Shield } from 'lucide-react';
@@ -244,7 +245,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                       { label: 'Mục tiêu', value: `${active?.progress ?? 0} / ${q.target}`, color: '#fbbf24' },
                       {
                         label: 'Phần thưởng',
-                        value: `+${scaleStrictGoldReward(q.rewardGold, 'quest')} LT • +${q.rewardExp} EXP • +${q.rewardAdvPoints} Thành Tích`,
+                        value: `+${scaleStrictGoldReward(q.rewardGold, 'quest')} LT • +${scaleActivityExp(q.rewardExp, char.level).toLocaleString()} EXP • +${q.rewardAdvPoints} Thành Tích`,
                         color: '#4ade80',
                       },
                     ],
@@ -277,7 +278,7 @@ export const AdventurerGuildPanel: React.FC = () => {
 
                   <div className="mt-2 flex flex-wrap gap-1.5 text-2xs font-semibold">
                     <span className="rounded bg-gold-wash px-1.5 py-0.5 text-gold-ink">+{scaleStrictGoldReward(q.rewardGold, 'quest')} LT</span>
-                    <span className="rounded bg-azure-wash px-1.5 py-0.5 text-azure-ink">+{q.rewardExp} EXP</span>
+                    <span className="rounded bg-azure-wash px-1.5 py-0.5 text-azure-ink">+{scaleActivityExp(q.rewardExp, char.level).toLocaleString()} EXP</span>
                     {(q.rewardItemIds ?? []).map((rw) => (
                       <span key={rw.id} className="rounded bg-plum-wash px-1.5 py-0.5 text-plum-ink">
                         {STATIC_ITEMS[rw.id]?.icon} {rw.qty}x {STATIC_ITEMS[rw.id]?.name ?? rw.id}

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { inkOf } from '../utils/tone';
 import { Anchor, ArrowUpCircle, Compass, Fish, Heart, MapPin, ShieldAlert, ShoppingBag, Waves, Zap } from 'lucide-react';
 import {
   FISH_SPECIES,
@@ -169,7 +170,7 @@ export const FishingPanel: React.FC = () => {
         barElRef.current.style.transform = `translate3d(${xPx.toFixed(1)}px, 0, 0)`;
         if (inside !== st.lastInside) {
           st.lastInside = inside;
-          barElRef.current.style.borderColor = inside ? '#4ade80' : '#3ea875';
+          barElRef.current.style.borderColor = inside ? '#4ade80' : '#1a7d5c';
           barElRef.current.style.backgroundColor = inside ? 'rgba(62,168,117,0.38)' : 'rgba(62,168,117,0.18)';
         }
       }
@@ -195,8 +196,8 @@ export const FishingPanel: React.FC = () => {
       }
       if (holdBtnRef.current && isActiveHold !== st.lastHoldingUi) {
         st.lastHoldingUi = isActiveHold;
-        holdBtnRef.current.style.backgroundColor = isActiveHold ? '#3ea875' : '#d4a853';
-        holdBtnRef.current.style.color = isActiveHold ? '#0b120e' : '#12100e';
+        holdBtnRef.current.style.backgroundColor = isActiveHold ? '#1a7d5c' : '#f0b429';
+        holdBtnRef.current.style.color = isActiveHold ? '#ffffff' : '#12303a';
       }
     };
 
@@ -426,40 +427,40 @@ export const FishingPanel: React.FC = () => {
     <ModalShell
       title="Hồ Câu Vạn Giới"
       subtitle={`Đã câu ${char.fishing?.totalCatches ?? 0} con · Bộ sưu tập ${caughtSpecies.length}/${FISH_SPECIES.length} loài`}
-      accent="#38bdf8"
+      accent="#17608f"
     >
       <div className="grid gap-3 lg:grid-cols-12">
         {/* LEFT COLUMN: ROD, MODE (BAIT/LURE), SPOTS */}
         <div className="lg:col-span-5 space-y-2">
           {/* Rod Card */}
           <div
-            className="rounded-[12px] border p-3.5 text-xs space-y-2.5"
+            className="rounded-lg border p-3.5 text-xs space-y-2.5"
             style={{
               borderColor: hasRod ? RANK_META[curRod.rank].border : 'rgba(220,76,76,0.45)',
-              background: hasRod ? RANK_META[curRod.rank].bg : 'rgba(32,16,18,0.8)',
+              background: hasRod ? RANK_META[curRod.rank].bg : 'var(--color-cinnabar-wash)',
             }}
           >
             {hasRod ? (
               <div className="flex items-center justify-between gap-2">
                 <div className="space-y-0.5">
-                  <div className="flex items-center gap-1.5 font-semibold text-[#f4f2ee]">
+                  <div className="flex items-center gap-1.5 font-semibold text-ink">
                     <RankBadge rank={curRod.rank} />
                     <span>{curRod.name}</span>
                   </div>
-                  <div className="font-mono-num text-[11px] text-[#b5b0a6]">
+                  <div className="font-mono-num text-2xs text-ink-3">
                     +{curRod.luckBonus} May mắn · Thanh kéo {Math.round(effectiveBarSize * 100)}%
                   </div>
                 </div>
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="flex items-center gap-1.5 font-semibold text-[#f87171]">
+                <div className="flex items-center gap-1.5 font-semibold text-cinnabar-ink">
                   <ShieldAlert className="h-4 w-4 shrink-0" />
                   <span>Chưa có Cần Câu</span>
                 </div>
                 <button
                   onClick={buyRod}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-[8px] bg-[#f4f2ee] py-2 text-xs font-medium text-[#0f0f11] cursor-pointer hover:bg-[#e5e2dc]"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-azure py-2 text-xs font-medium text-white cursor-pointer hover:bg-azure-2"
                 >
                   <ShoppingBag className="h-3.5 w-3.5" />
                   <span>Mua Cần Câu Trúc (65 LT)</span>
@@ -468,16 +469,16 @@ export const FishingPanel: React.FC = () => {
             )}
 
             {hasRod && nextRod && (
-              <div className="rounded-[8px] border border-[rgba(244,242,238,0.1)] bg-[#121214]/85 p-2.5 space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-medium text-[#f4f2ee]">Nâng lên [{nextRod.rank}] {nextRod.name}</span>
-                  <span className="font-mono-num font-medium text-[#d4a853]">{getStrictCraftFee(nextRod.upgradeGold)} LT</span>
+              <div className="rounded-md border border-line bg-well p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-2xs">
+                  <span className="font-medium text-ink">Nâng lên [{nextRod.rank}] {nextRod.name}</span>
+                  <span className="font-mono-num font-medium text-gold-ink">{getStrictCraftFee(nextRod.upgradeGold)} LT</span>
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono-num text-[10px]">
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono-num text-2xs">
                   {nextRod.upgradeMaterials.map((m) => {
                     const have = store.countTemplateInInventory(m.templateId);
                     return (
-                      <span key={m.templateId} className={have >= m.count ? 'text-[#3ea875]' : 'text-[#f87171]'}>
+                      <span key={m.templateId} className={have >= m.count ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                         {m.name}: {have}/{m.count}
                       </span>
                     );
@@ -485,7 +486,7 @@ export const FishingPanel: React.FC = () => {
                 </div>
                 <button
                   onClick={store.upgradeFishingRod}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-[7px] bg-[#d4a853] py-1.5 text-[11px] font-semibold text-[#12100e] cursor-pointer hover:brightness-105"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-sm bg-gold py-1.5 text-2xs font-semibold text-ink cursor-pointer hover:brightness-105"
                 >
                   <ArrowUpCircle className="h-3.5 w-3.5" />
                   <span>Nâng cấp cần câu</span>
@@ -495,14 +496,14 @@ export const FishingPanel: React.FC = () => {
           </div>
 
           {/* Mode Toggle: Live Bait vs Reusable Lure */}
-          <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 text-xs space-y-2.5">
-            <div className="grid grid-cols-2 gap-1 rounded-[8px] bg-[#0c0c0f] p-1 border border-[rgba(244,242,238,0.06)]">
+          <div className="rounded-lg border border-line bg-well p-3 text-xs space-y-2.5">
+            <div className="grid grid-cols-2 gap-1 rounded-md bg-well p-1 border border-line">
               <button
                 type="button"
                 disabled={phase !== 'idle'}
                 onClick={() => setMode('bait')}
-                className={`rounded-[6px] py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                  mode === 'bait' ? 'bg-[#26262b] text-[#3ea875]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
+                className={`rounded-sm py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  mode === 'bait' ? 'bg-azure text-white' : 'text-ink-3 hover:text-ink'
                 }`}
               >
                 Câu Mồi Tươi
@@ -511,8 +512,8 @@ export const FishingPanel: React.FC = () => {
                 type="button"
                 disabled={phase !== 'idle'}
                 onClick={() => setMode('lure')}
-                className={`rounded-[6px] py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                  mode === 'lure' ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
+                className={`rounded-sm py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  mode === 'lure' ? 'bg-azure text-white' : 'text-ink-3 hover:text-ink'
                 }`}
               >
                 Câu Lure (Mồi giả)
@@ -521,12 +522,12 @@ export const FishingPanel: React.FC = () => {
 
             {mode === 'bait' ? (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7c776e]">
+                <div className="flex items-center justify-between gap-2 text-2xs text-ink-3">
                   <span>{showBuySupplies ? 'Tất cả mồi tươi' : 'Mồi đang có'}</span>
                   <button
                     type="button"
                     onClick={() => setShowBuySupplies((v) => !v)}
-                    className="text-[10px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                    className="text-2xs font-medium text-gold-ink hover:underline cursor-pointer"
                   >
                     {showBuySupplies ? 'Chỉ hiện đang có' : '+ Mua mồi'}
                   </button>
@@ -539,27 +540,27 @@ export const FishingPanel: React.FC = () => {
                       <div
                         key={b.templateId}
                         onClick={() => setBaitId(b.templateId)}
-                        className={`rounded-[8px] border p-2 cursor-pointer transition-colors space-y-1 ${
+                        className={`rounded-md border p-2 cursor-pointer transition-colors space-y-1 ${
                           selected
-                            ? 'border-[#3ea875]/70 bg-[#121e18]'
-                            : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] hover:border-[rgba(244,242,238,0.2)]'
+                            ? 'border-jade/70 bg-jade-wash'
+                            : 'border-line bg-well hover:border-line-2'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1 font-medium text-[#f4f2ee]">
-                          <span className="truncate text-[11px]">{b.name.replace('Mồi ', '')}</span>
-                          <span className={`font-mono-num text-[11px] ${count > 0 ? 'text-[#3ea875]' : 'text-[#f87171]'}`}>
+                        <div className="flex items-center justify-between gap-1 font-medium text-ink">
+                          <span className="truncate text-2xs">{b.name.replace('Mồi ', '')}</span>
+                          <span className={`font-mono-num text-2xs ${count > 0 ? 'text-jade-ink' : 'text-cinnabar-ink'}`}>
                             x{count}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between text-[10px] font-mono-num">
-                          <span className="text-[#9c968c]">+{b.luckBonus} LUK</span>
+                        <div className="flex items-center justify-between text-2xs font-mono-num">
+                          <span className="text-ink-3">+{b.luckBonus} LUK</span>
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               buyItem(b.templateId, b.price, b.name);
                             }}
-                            className="rounded bg-[#262116] border border-[#d4a853]/35 px-1.5 py-0.5 text-[#d4a853] hover:bg-[#332c1c] cursor-pointer"
+                            className="rounded bg-gold-wash border border-gold/40 px-1.5 py-0.5 text-gold-ink hover:bg-gold-wash cursor-pointer"
                           >
                             +{b.price} LT
                           </button>
@@ -571,12 +572,12 @@ export const FishingPanel: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7c776e]">
+                <div className="flex items-center justify-between gap-2 text-2xs text-ink-3">
                   <span>{showBuySupplies ? 'Tất cả Lure' : 'Lure đang có'}</span>
                   <button
                     type="button"
                     onClick={() => setShowBuySupplies((v) => !v)}
-                    className="text-[10px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                    className="text-2xs font-medium text-gold-ink hover:underline cursor-pointer"
                   >
                     {showBuySupplies ? 'Chỉ hiện đang có' : '+ Mua Lure'}
                   </button>
@@ -591,23 +592,23 @@ export const FishingPanel: React.FC = () => {
                       <div
                         key={l.templateId}
                         onClick={() => setLureId(l.templateId)}
-                        className={`rounded-[8px] border p-2 cursor-pointer transition-colors space-y-1 ${
+                        className={`rounded-md border p-2 cursor-pointer transition-colors space-y-1 ${
                           selected
-                            ? 'border-[#d4a853]/75 bg-[#201d17]'
-                            : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] hover:border-[rgba(244,242,238,0.2)]'
+                            ? 'border-gold/70 bg-well'
+                            : 'border-line bg-well hover:border-line-2'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1 font-medium text-[#f4f2ee]">
-                          <span className="truncate text-[11px]">{l.name.replace('Mồi ', '')}</span>
-                          <span className={`font-mono-num text-[11px] ${count > 0 ? 'text-[#d4a853]' : 'text-[#f87171]'}`}>
+                        <div className="flex items-center justify-between gap-1 font-medium text-ink">
+                          <span className="truncate text-2xs">{l.name.replace('Mồi ', '')}</span>
+                          <span className={`font-mono-num text-2xs ${count > 0 ? 'text-gold-ink' : 'text-cinnabar-ink'}`}>
                             x{count}
                           </span>
                         </div>
-                        <div className="h-1 w-full rounded bg-[#0c0c0f] overflow-hidden">
-                          <div className="h-full bg-[#d4a853]" style={{ width: `${durPct}%` }} />
+                        <div className="h-1 w-full rounded bg-well overflow-hidden">
+                          <div className="h-full bg-gold" style={{ width: `${durPct}%` }} />
                         </div>
-                        <div className="flex items-center justify-between text-[10px] font-mono-num">
-                          <span className="text-[#9c968c]">
+                        <div className="flex items-center justify-between text-2xs font-mono-num">
+                          <span className="text-ink-3">
                             {count > 0 ? `Bền ${dur}/${l.maxDurability}` : `+${l.luckBonus} LUK`}
                           </span>
                           <button
@@ -616,7 +617,7 @@ export const FishingPanel: React.FC = () => {
                               e.stopPropagation();
                               buyItem(l.templateId, l.price, l.name);
                             }}
-                            className="rounded bg-[#262116] border border-[#d4a853]/35 px-1.5 py-0.5 text-[#d4a853] hover:bg-[#332c1c] cursor-pointer"
+                            className="rounded bg-gold-wash border border-gold/40 px-1.5 py-0.5 text-gold-ink hover:bg-gold-wash cursor-pointer"
                           >
                             +{l.price} LT
                           </button>
@@ -630,8 +631,8 @@ export const FishingPanel: React.FC = () => {
           </div>
 
           {/* Fishing Spots */}
-          <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5 text-xs space-y-1.5">
-            <div className="font-medium text-[#b5b0a6]">Bãi câu ({FISHING_SPOTS.length})</div>
+          <div className="rounded-md border border-line bg-well p-2.5 text-xs space-y-1.5">
+            <div className="font-medium text-ink-3">Bãi câu ({FISHING_SPOTS.length})</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             {FISHING_SPOTS.map((sp) => {
               const levelLocked = char.level < sp.minLevel;
@@ -642,20 +643,20 @@ export const FishingPanel: React.FC = () => {
                   key={sp.id}
                   disabled={levelLocked || waterLocked || phase !== 'idle'}
                   onClick={() => setSpotId(sp.id)}
-                  className={`w-full rounded-[7px] border p-1.5 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  className={`w-full rounded-sm border p-1.5 text-left transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                     active && !waterLocked
-                      ? 'border-[#38bdf8]/65 bg-[#12202a]'
-                      : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] hover:border-[rgba(244,242,238,0.2)]'
+                      ? 'border-azure/70 bg-azure-wash'
+                      : 'border-line bg-well hover:border-line-2'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-medium text-[11px] text-[#f4f2ee] truncate">{sp.name}</span>
-                    <span className="font-mono-num text-[9px] shrink-0" style={{ color: sp.color }}>
+                    <span className="font-medium text-2xs text-ink truncate">{sp.name}</span>
+                    <span className="font-mono-num text-2xs shrink-0" style={{ color: inkOf(sp.color) }}>
                       Lv.{sp.minLevel}+
                     </span>
                   </div>
-                  <div className="text-[9px] text-[#7c776e] truncate">
-                    {waterLocked ? <span className="text-[#f87171]">Sai vùng nước</span> : sp.ranks.join('–')}
+                  <div className="text-2xs text-ink-3 truncate">
+                    {waterLocked ? <span className="text-cinnabar-ink">Sai vùng nước</span> : sp.ranks.join('–')}
                   </div>
                 </button>
               );
@@ -673,32 +674,32 @@ export const FishingPanel: React.FC = () => {
           />
           {/* Water Location Status */}
           <div
-            className={`rounded-[12px] border p-3.5 text-xs ${
+            className={`rounded-lg border p-3.5 text-xs ${
               fishingLocation.canFish
-                ? 'border-[#3ea875]/40 bg-[#121c17] text-[#d1fae5]'
-                : 'border-[#dc4c4c]/45 bg-[#201214] text-[#fecaca]'
+                ? 'border-jade/40 bg-well text-jade-ink'
+                : 'border-cinnabar/70 bg-cinnabar-wash text-cinnabar-ink'
             }`}
           >
             {fishingLocation.canFish ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-medium text-[#f4f2ee]">
-                  <Waves className="h-4 w-4 text-[#38bdf8]" />
+                <div className="flex items-center gap-2 font-medium text-ink">
+                  <Waves className="h-4 w-4 text-azure-ink" />
                   <span>{fishingLocation.locationLabel}</span>
                 </div>
-                <span className="text-[11px] text-[#3ea875]">Đủ điều kiện vùng nước</span>
+                <span className="text-2xs text-jade-ink">Đủ điều kiện vùng nước</span>
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
-                  <div className="flex items-center gap-1.5 font-semibold text-[#f87171]">
+                  <div className="flex items-center gap-1.5 font-semibold text-cinnabar-ink">
                     <Compass className="h-4 w-4" />
                     <span>Không thể câu trên đất khô</span>
                   </div>
-                  <p className="text-[11px] text-[#fca5a5]">{fishingLocation.reason}</p>
+                  <p className="text-2xs text-cinnabar-ink">{fishingLocation.reason}</p>
                 </div>
                 <button
                   onClick={() => store.setActiveModal('rift')}
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md border border-gold/70 bg-well px-3 py-1.5 text-2xs font-medium text-gold-ink cursor-pointer"
                 >
                   <MapPin className="h-3.5 w-3.5" />
                   <span>Mở Bản đồ</span>
@@ -708,15 +709,15 @@ export const FishingPanel: React.FC = () => {
           </div>
 
           {/* Interactive Reeling Stage */}
-          <div className="rounded-[12px] border border-[#38bdf8]/30 bg-[#12161b] p-4 text-xs space-y-3">
+          <div className="rounded-lg border border-azure/40 bg-well p-4 text-xs space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-sm font-semibold" style={{ color: selectedSpot.color }}>
+                <div className="text-sm font-semibold" style={{ color: inkOf(selectedSpot.color) }}>
                   {selectedSpot.name}
                 </div>
-                <div className="font-mono-num text-[11px] text-[#9c968c]">
-                  Cá trong túi: <b className="text-[#f4f2ee]">{fishInBag.length}</b> · Chế độ:{' '}
-                  <b className="text-[#d4a853]">
+                <div className="font-mono-num text-2xs text-ink-3">
+                  Cá trong túi: <b className="text-ink">{fishInBag.length}</b> · Chế độ:{' '}
+                  <b className="text-gold-ink">
                     {mode === 'bait'
                       ? `${selectedBait.name} (x${baitCount})`
                       : `${selectedLure.name} (x${lureCount})`}
@@ -725,17 +726,17 @@ export const FishingPanel: React.FC = () => {
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
-                  className={`rounded-[7px] border px-2.5 py-1 font-mono-num text-[11px] font-medium ${
+                  className={`rounded-sm border px-2.5 py-1 font-mono-num text-2xs font-medium ${
                     autoStatus.remaining > 0
-                      ? 'border-[#38bdf8]/40 bg-[#112029] text-[#7dd3fc]'
-                      : 'border-[#dc4c4c]/45 bg-[#201214] text-[#fca5a5]'
+                      ? 'border-azure/40 bg-azure-wash text-azure-ink'
+                      : 'border-cinnabar/70 bg-cinnabar-wash text-cinnabar-ink'
                   }`}
                 >
                   Tự động câu hôm nay: {autoStatus.used}/{MAX_DAILY_AUTO_FISH}
                 </span>
                 <button
                   onClick={() => store.setActiveModal('market')}
-                  className="rounded-[8px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c]"
+                  className="rounded-md border border-gold/70 bg-well px-3 py-1.5 text-2xs font-medium text-gold-ink cursor-pointer hover:bg-gold-wash"
                 >
                   Bán cá tại Chợ
                 </button>
@@ -743,18 +744,18 @@ export const FishingPanel: React.FC = () => {
             </div>
 
             {/* Stamina Bar + Quick Restore */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-[rgba(244,242,238,0.08)] bg-[#0f1318] px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-well px-3 py-2">
               <div className="flex-1 min-w-[160px] space-y-1">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#b5b0a6]">Thể lực (Kéo tay -10 TL · Tự động -15 TL)</span>
-                  <span className={`font-mono-num font-semibold ${curStamina < 12 ? 'text-[#f87171]' : 'text-[#3ea875]'}`}>
+                <div className="flex items-center justify-between text-2xs">
+                  <span className="text-ink-3">Thể lực (Kéo tay -10 TL · Tự động -15 TL)</span>
+                  <span className={`font-mono-num font-semibold ${curStamina < 12 ? 'text-cinnabar-ink' : 'text-jade-ink'}`}>
                     {curStamina}/{maxStamina}
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-[4px] bg-[#1a1f26]">
+                <div className="h-1.5 w-full overflow-hidden rounded-sm bg-azure-wash">
                   <div
-                    className="h-full rounded-[4px] transition-all"
-                    style={{ width: `${staminaPct}%`, backgroundColor: curStamina < 12 ? '#dc4c4c' : '#3ea875' }}
+                    className="h-full rounded-sm transition-all"
+                    style={{ width: `${staminaPct}%`, backgroundColor: curStamina < 12 ? '#c9362b' : '#1a7d5c' }}
                   />
                 </div>
               </div>
@@ -762,7 +763,7 @@ export const FishingPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleRestoreStamina}
-                  className="inline-flex items-center gap-1 rounded-[7px] border border-[#3ea875]/45 bg-[#121e18] px-2.5 py-1 text-[11px] font-medium text-[#3ea875] hover:bg-[#17281f] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-sm border border-jade/70 bg-jade-wash px-2.5 py-1 text-2xs font-medium text-jade-ink hover:bg-jade-wash cursor-pointer"
                 >
                   <Heart className="h-3 w-3" />
                   <span>Hồi thể lực</span>
@@ -770,16 +771,16 @@ export const FishingPanel: React.FC = () => {
               )}
             </div>
 
-            <div className="rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#0c1015] p-4">
+            <div className="rounded-md border border-line bg-well p-4">
               {phase === 'idle' && (
                 <div className="py-5 text-center space-y-3">
                   {failNotice && (
-                    <div className="mx-auto max-w-md rounded-[8px] border border-[#dc4c4c]/45 bg-[#201214] px-3 py-2 text-[11px] font-medium text-[#fca5a5]">
+                    <div className="mx-auto max-w-md rounded-md border border-cinnabar/70 bg-cinnabar-wash px-3 py-2 text-2xs font-medium text-cinnabar-ink">
                       {failNotice}
                     </div>
                   )}
                   {!castValidation.ok && (
-                    <div className="mx-auto max-w-md rounded-[8px] border border-[#dc4c4c]/35 bg-[#201214] px-3 py-2 text-[11px] text-[#fca5a5]">
+                    <div className="mx-auto max-w-md rounded-md border border-cinnabar/40 bg-cinnabar-wash px-3 py-2 text-2xs text-cinnabar-ink">
                       {castValidation.reason}
                     </div>
                   )}
@@ -787,7 +788,7 @@ export const FishingPanel: React.FC = () => {
                     <button
                       onClick={startCast}
                       disabled={!castValidation.ok}
-                      className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#f4f2ee] px-5 py-2.5 text-xs font-semibold text-[#0f0f11] cursor-pointer hover:bg-[#e5e2dc] disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-azure px-5 py-2.5 text-xs font-semibold text-white cursor-pointer hover:bg-azure-2 disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       <Anchor className="h-4 w-4" />
                       <span>{mode === 'lure' ? 'Quăng Lure (Kéo tay)' : 'Thả cần (Mồi tươi)'}</span>
@@ -802,9 +803,9 @@ export const FishingPanel: React.FC = () => {
                             ? `Đã hết ${MAX_DAILY_AUTO_FISH} lượt tự động hôm nay`
                             : `Câu nhanh tỉ lệ 70%, còn ${autoStatus.remaining}/${MAX_DAILY_AUTO_FISH} lượt hôm nay`
                       }
-                      className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.14)] bg-[#1b1b1f] px-4 py-2.5 text-xs font-medium text-[#f4f2ee] cursor-pointer hover:border-[#3ea875]/60 disabled:opacity-35 disabled:cursor-not-allowed"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-line bg-panel px-4 py-2.5 text-xs font-medium text-ink cursor-pointer hover:border-jade/70 disabled:opacity-35 disabled:cursor-not-allowed"
                     >
-                      <Zap className="h-4 w-4 text-[#d4a853]" />
+                      <Zap className="h-4 w-4 text-gold-ink" />
                       <span>
                         {autoStatus.remaining <= 0
                           ? `Hết lượt (${autoStatus.used}/${MAX_DAILY_AUTO_FISH})`
@@ -817,7 +818,7 @@ export const FishingPanel: React.FC = () => {
 
               {phase === 'waiting' && (
                 <div className="py-7 text-center space-y-1.5">
-                  <div className="text-sm font-semibold text-[#38bdf8] animate-pulse">
+                  <div className="text-sm font-semibold text-azure-ink animate-pulse">
                     {mode === 'lure' ? 'Đang rê Lure mặt nước... Chờ cá săn mồi lao tới' : 'Phao đang nhấp nhô... Chờ cá cắn câu'}
                   </div>
                 </div>
@@ -825,21 +826,21 @@ export const FishingPanel: React.FC = () => {
 
               {phase === 'reeling' && (
                 <div className="space-y-3 py-1">
-                  <div className="rounded-[7px] border border-[#38bdf8]/30 bg-[#101c24] px-3 py-1.5 text-[11px] text-[#cfe8f7]">
-                    <b>Điều khiển:</b> Giữ chuột, giữ <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">Space</kbd>, dùng phím <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">←</kbd> <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">→</kbd>, hoặc rê thẳng trên thanh nước để giữ khung xanh bám sát cá.
+                  <div className="rounded-sm border border-azure/40 bg-azure-wash px-3 py-1.5 text-2xs text-azure-ink">
+                    <b>Điều khiển:</b> Giữ chuột, giữ <kbd className="rounded bg-azure-wash px-1 text-2xs">Space</kbd>, dùng phím <kbd className="rounded bg-azure-wash px-1 text-2xs">←</kbd> <kbd className="rounded bg-azure-wash px-1 text-2xs">→</kbd>, hoặc rê thẳng trên thanh nước để giữ khung xanh bám sát cá.
                   </div>
                   <div className="flex items-center justify-between text-xs font-semibold">
-                    <span ref={reelStateRef} className="text-[#d4a853]">
+                    <span ref={reelStateRef} className="text-gold-ink">
                       Cá đang cắn câu · Đang thả
                     </span>
-                    <span ref={progressPctRef} className="font-mono-num text-[#38bdf8]">
+                    <span ref={progressPctRef} className="font-mono-num text-azure-ink">
                       45%
                     </span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded bg-[#141418] border border-[rgba(244,242,238,0.1)]">
+                  <div className="h-2.5 w-full overflow-hidden rounded bg-well border border-line">
                     <div
                       ref={progressFillRef}
-                      className="h-full w-full origin-left bg-[#3ea875] will-change-transform"
+                      className="h-full w-full origin-left bg-jade will-change-transform"
                       style={{ transform: 'scaleX(0.45)' }}
                     />
                   </div>
@@ -863,18 +864,18 @@ export const FishingPanel: React.FC = () => {
                     onPointerUp={() => {
                       trackTargetRef.current = null;
                     }}
-                    className="relative h-12 w-full rounded-[8px] border border-[#38bdf8]/50 bg-[#0d1f2d] select-none cursor-pointer overflow-hidden touch-none"
+                    className="relative h-12 w-full rounded-md border border-azure/70 bg-azure-wash select-none cursor-pointer overflow-hidden touch-none"
                   >
                     <div
                       ref={barElRef}
-                      className="absolute top-1 bottom-1 left-0 rounded-[6px] border border-[#3ea875] bg-[#3ea875]/30 pointer-events-none will-change-transform"
+                      className="absolute top-1 bottom-1 left-0 rounded-sm border border-jade bg-jade-wash pointer-events-none will-change-transform"
                       style={{
                         width: `${effectiveBarSize * 100}%`,
                       }}
                     />
                     <div
                       ref={fishElRef}
-                      className="absolute top-1/2 left-0 flex h-7 w-7 items-center justify-center rounded-full bg-[#d4a853] text-[#0f0f11] pointer-events-none will-change-transform"
+                      className="absolute top-1/2 left-0 flex h-7 w-7 items-center justify-center rounded-full bg-gold text-ink pointer-events-none will-change-transform"
                       style={{ transform: 'translate3d(0, -50%, 0) translateX(-50%)' }}
                     >
                       <Fish className="h-4 w-4 stroke-[2]" />
@@ -889,8 +890,8 @@ export const FishingPanel: React.FC = () => {
                     onPointerUp={() => {
                       holdingRef.current = false;
                     }}
-                    className="w-full rounded-[8px] py-2.5 text-xs font-semibold cursor-pointer select-none touch-none"
-                    style={{ backgroundColor: '#d4a853', color: '#12100e' }}
+                    className="w-full rounded-md py-2.5 text-xs font-semibold cursor-pointer select-none touch-none"
+                    style={{ backgroundColor: '#f0b429', color: '#12303a' }}
                   >
                     Kéo/chạm trực tiếp thanh nước hoặc giữ nút này / [Space] / [←][→]
                   </button>
@@ -899,29 +900,29 @@ export const FishingPanel: React.FC = () => {
             </div>
 
             {lastFishRoll && (
-              <div className="rounded-[9px] border border-[rgba(244,242,238,0.08)] bg-[#0f1318] px-3 py-2">
+              <div className="rounded-md border border-line bg-well px-3 py-2">
                 <DiceRollSpinner roll={lastFishRoll} rollKey={fishRollSeq} />
               </div>
             )}
 
             {lastCatch && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#d4a853]/45 bg-[#1a1813] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-gold/70 bg-well p-3">
                 <div className="space-y-0.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f4f2ee]">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                     <RankBadge rank={lastCatch.rank} />
                     <span>{lastCatch.fishName}</span>
                   </div>
-                  <div className="font-mono-num text-[11px] text-[#b5b0a6]">
-                    Bán niêm yết sau thuế: <b className="text-[#3ea875]">{getSystemSellAfterTax(lastCatch.officialPrice).net} LT</b>
+                  <div className="font-mono-num text-2xs text-ink-3">
+                    Bán niêm yết sau thuế: <b className="text-jade-ink">{getSystemSellAfterTax(lastCatch.officialPrice).net} LT</b>
                     {lastCatch.lureRemaining !== undefined && (
-                      <span className="ml-2 text-[#d4a853]">· Lure còn {lastCatch.lureRemaining} lượt</span>
+                      <span className="ml-2 text-gold-ink">· Lure còn {lastCatch.lureRemaining} lượt</span>
                     )}
-                    {lastCatch.bonusText && <span className="ml-2 text-[#f0cb78]">{lastCatch.bonusText}</span>}
+                    {lastCatch.bonusText && <span className="ml-2 text-gold-ink">{lastCatch.bonusText}</span>}
                   </div>
                 </div>
                 <button
                   onClick={() => store.sellToSystemFixed(lastCatch.fishItem.uid, 1)}
-                  className="rounded-[7px] border border-[#3ea875]/45 bg-[#122019] px-3 py-1.5 text-[11px] font-medium text-[#3ea875] cursor-pointer"
+                  className="rounded-sm border border-jade/70 bg-jade-wash px-3 py-1.5 text-2xs font-medium text-jade-ink cursor-pointer"
                 >
                   Bán nhanh (+{getSystemSellAfterTax(lastCatch.officialPrice).net} LT)
                 </button>
@@ -930,10 +931,10 @@ export const FishingPanel: React.FC = () => {
           </div>
 
           {/* Fish Collection Grid */}
-          <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 text-xs">
-            <div className="mb-2 flex items-center justify-between font-medium text-[#b5b0a6]">
+          <div className="rounded-lg border border-line bg-well p-3 text-xs">
+            <div className="mb-2 flex items-center justify-between font-medium text-ink-3">
               <span>Đồ giám thủy tộc ({caughtSpecies.length}/{FISH_SPECIES.length})</span>
-              <span className="text-[11px] text-[#7c776e]">Cá câu được có thể bán hoặc cho Linh Thú ăn</span>
+              <span className="text-2xs text-ink-3">Cá câu được có thể bán hoặc cho Linh Thú ăn</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto pr-1">
               {FISH_SPECIES.map((f) => {
@@ -941,16 +942,16 @@ export const FishingPanel: React.FC = () => {
                 return (
                   <div
                     key={f.id}
-                    className={`rounded-[7px] border p-2 ${
-                      caught ? 'border-[rgba(244,242,238,0.14)] bg-[#19191d]' : 'border-[rgba(244,242,238,0.05)] bg-[#111114] opacity-55'
+                    className={`rounded-sm border p-2 ${
+                      caught ? 'border-line bg-well' : 'border-line bg-well opacity-55'
                     }`}
                   >
                     <div className="flex items-center justify-between">
-                      <Fish className="h-3.5 w-3.5" style={{ color: f.color }} />
+                      <Fish className="h-3.5 w-3.5" style={{ color: inkOf(f.color) }} />
                       <RankBadge rank={f.rank} />
                     </div>
-                    <div className="mt-1 font-medium text-[11px] text-[#f4f2ee] truncate">{f.name}</div>
-                    <div className="font-mono-num text-[10px] text-[#7c776e]">
+                    <div className="mt-1 font-medium text-2xs text-ink truncate">{f.name}</div>
+                    <div className="font-mono-num text-2xs text-ink-3">
                       {f.minKg}–{f.maxKg}kg · {f.basePrice} LT
                     </div>
                   </div>

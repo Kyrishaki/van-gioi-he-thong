@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { inkOf } from '../utils/tone';
 import { ArrowUpCircle, FlaskConical, Hammer, Utensils, Wrench } from 'lucide-react';
 import { RECIPES } from '../../../shared/items';
 import { ALCHEMY_RECIPES, createInitialProfessionState } from '../../../shared/alchemy';
@@ -59,11 +60,11 @@ export const CraftPanel: React.FC = () => {
 
   const caps = char ? getCharacterCapabilities(char, { bypassAll: adminGodMode }) : null;
   const availableStations: Array<{ id: CraftStation; label: string; icon: React.ReactNode }> = [
-    { id: 'alchemy_prof', label: 'Nghề dược & đan', icon: <FlaskConical className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'alchemy', label: 'Chế mồi & phụ trợ', icon: <Wrench className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'cooking', label: 'Nấu ăn & món cá', icon: <Utensils className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'forge', label: 'Rèn vũ khí & giáp', icon: <Hammer className="h-4 w-4 stroke-[1.5]" /> },
-    { id: 'enhance', label: 'Cường hóa & dung hợp', icon: <ArrowUpCircle className="h-4 w-4 stroke-[1.5]" /> },
+    { id: 'alchemy_prof', label: 'Nghề dược & đan', icon: <FlaskConical className="h-4 w-4 stroke-2" /> },
+    { id: 'alchemy', label: 'Chế mồi & phụ trợ', icon: <Wrench className="h-4 w-4 stroke-2" /> },
+    { id: 'cooking', label: 'Nấu ăn & món cá', icon: <Utensils className="h-4 w-4 stroke-2" /> },
+    { id: 'forge', label: 'Rèn vũ khí & giáp', icon: <Hammer className="h-4 w-4 stroke-2" /> },
+    { id: 'enhance', label: 'Cường hóa & dung hợp', icon: <ArrowUpCircle className="h-4 w-4 stroke-2" /> },
   ];
   const effectiveStation: CraftStation =
     availableStations.find((t) => t.id === station)?.id ?? availableStations[0].id;
@@ -105,7 +106,7 @@ export const CraftPanel: React.FC = () => {
     <ModalShell
       title="Chế tạo & Luyện đan"
       subtitle="Chỉ hiển thị công thức đủ điều kiện chế tạo"
-      accent="#d4a853"
+      accent="#b57a00"
     >
       <div className="mb-3">
         <ActivityIllustration
@@ -122,20 +123,20 @@ export const CraftPanel: React.FC = () => {
               <button
                 key={t.id}
                 onClick={() => setStation(t.id)}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                   active
-                    ? 'border-[#d4a853]/60 bg-[#262421] text-[#efe9de]'
-                    : 'border-[rgba(239,233,222,0.08)] bg-[#1c1a18] text-[#aaa398] hover:text-[#efe9de]'
+                    ? 'border-azure bg-azure text-white'
+                    : 'border-line bg-panel text-ink-3 hover:text-ink'
                 }`}
               >
-                <span className={active ? 'text-[#d4a853]' : 'text-[#8a847a]'}>{t.icon}</span>
+                <span className={active ? 'text-white' : 'text-ink-3'}>{t.icon}</span>
                 <span>{t.label}</span>
               </button>
             );
           })}
         </div>
         {(!caps.forging.unlocked || !caps.alchemy.unlocked) && (
-          <span className="text-xs text-[#8a847a]">
+          <span className="text-xs text-ink-3">
             {!caps.forging.unlocked
               ? 'Mua Búa Rèn tại Chợ để tăng tốc rèn'
               : 'Mua Đan Đỉnh tại Chợ để tăng phẩm chất đan'}
@@ -156,16 +157,16 @@ export const CraftPanel: React.FC = () => {
         const visibleAlc = craftableAlc;
         return (
           <div className="space-y-4">
-            <div className="lg-card rounded-[12px] p-4 text-xs">
+            <div className="lg-card rounded-lg p-4 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <RankBadge rank={prof.alchemyRank} size="md" />
                   <div>
-                    <div className="font-medium text-[#efe9de] text-sm font-mono-num">
+                    <div className="font-medium text-ink text-sm font-mono-num">
                       Nghề dược sư & luyện đan · Cấp {prof.alchemyLevel}
                     </div>
                     {showFull && (
-                      <div className="text-xs text-[#aaa398]">
+                      <div className="text-xs text-ink-3">
                         Đã luyện {prof.totalBrewed} lần · INT và LUK tăng xác suất phẩm chất cao
                       </div>
                     )}
@@ -181,8 +182,8 @@ export const CraftPanel: React.FC = () => {
                     <button
                       key={f.id}
                       onClick={() => setAlcFilter(f.id as typeof alcFilter)}
-                      className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                        alcFilter === f.id ? 'bg-[#efe9de] text-[#12110f]' : 'bg-[#262421] text-[#aaa398]'
+                      className={`rounded-sm px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                        alcFilter === f.id ? 'bg-azure text-white' : 'bg-raise text-ink-3'
                       }`}
                     >
                       {f.label}
@@ -192,17 +193,17 @@ export const CraftPanel: React.FC = () => {
               </div>
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-1 items-center gap-2 text-[#aaa398]">
+                <div className="flex flex-1 items-center gap-2 text-ink-3">
                   <span className="font-mono-num">EXP nghề: {prof.alchemyExp}/{prof.alchemyExpToNext}</span>
-                  <div className="h-1.5 flex-1 rounded-[4px] bg-[#12110f] overflow-hidden">
-                    <div className="h-full bg-[#4cc38a]" style={{ width: `${profPct}%` }} />
+                  <div className="h-1.5 flex-1 rounded-sm bg-well overflow-hidden">
+                    <div className="h-full bg-jade" style={{ width: `${profPct}%` }} />
                   </div>
                 </div>
                 {!char.unlockedProfessions?.includes('alchemist') && (
                   <button
                     type="button"
                     onClick={store.openProfessionsTab}
-                    className="lg-btn-ghost rounded-[6px] px-2.5 py-1 text-xs font-medium text-[#d4a853] cursor-pointer"
+                    className="lg-btn-ghost rounded-sm px-2.5 py-1 text-xs font-medium text-gold-ink cursor-pointer"
                   >
                     Mở nghề Dược sư (cần INT 16, SPI 16)
                   </button>
@@ -210,11 +211,11 @@ export const CraftPanel: React.FC = () => {
               </div>
 
               {lastBrewed && (
-                <div className="mt-3 rounded-[8px] border border-[#d4a853]/40 bg-[#262421] px-3 py-2 flex items-center justify-between">
-                  <span className="font-medium text-[#efe9de] font-mono-num">
+                <div className="mt-3 rounded-md border border-gold/40 bg-raise px-3 py-2 flex items-center justify-between">
+                  <span className="font-medium text-ink font-mono-num">
                     Vừa luyện: {lastBrewed.qty}x {lastBrewed.itemName}
                   </span>
-                  <span className="font-medium" style={{ color: lastBrewed.qualityColor }}>
+                  <span className="font-medium" style={{ color: inkOf(lastBrewed.qualityColor) }}>
                     {lastBrewed.qualityLabel}
                   </span>
                 </div>
@@ -223,11 +224,11 @@ export const CraftPanel: React.FC = () => {
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {visibleAlc.length === 0 ? (
-                <div className="col-span-full rounded-[12px] border border-dashed border-[rgba(244,242,238,0.12)] bg-[#121214] p-6 text-center text-xs text-[#9c968c] space-y-2">
+                <div className="col-span-full rounded-lg border border-dashed border-line bg-well p-6 text-center text-xs text-ink-3 space-y-2">
                   <div>Chưa có công thức nào đủ nguyên liệu & cấp nghề để điều chế.</div>
                   <button
                     onClick={() => store.setActiveModal('market')}
-                    className="rounded-[7px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer"
+                    className="rounded-sm border border-gold/70 bg-well px-3 py-1.5 text-2xs font-medium text-gold-ink cursor-pointer"
                   >
                     Tìm nguyên liệu tại Chợ
                   </button>
@@ -246,11 +247,11 @@ export const CraftPanel: React.FC = () => {
                         title: rec.name,
                         subtitle: `Yêu cầu Dược sư cấp ${rec.minAlchemyLevel}`,
                         badge: rec.rarity,
-                        accentColor: '#4cc38a',
+                        accentColor: '#1a7d5c',
                         description: rec.desc,
                         bullets: [
-                          { label: 'Chi phí', value: `${getStrictCraftFee(rec.goldCost)} LT`, color: '#d4a853' },
-                          { label: 'EXP nghề', value: `+${rec.expGain} EXP`, color: '#5b9bd5' },
+                          { label: 'Chi phí', value: `${getStrictCraftFee(rec.goldCost)} LT`, color: '#b57a00' },
+                          { label: 'EXP nghề', value: `+${rec.expGain} EXP`, color: '#17608f' },
                           {
                             label: 'Nguyên liệu',
                             value: rec.ingredients.map((i) => `${i.name} x${i.count}`).join(', '),
@@ -260,19 +261,19 @@ export const CraftPanel: React.FC = () => {
                       },
                       `alc_${rec.id}`
                     )}
-                    className={`lg-card rounded-[12px] p-4 text-xs flex flex-col justify-between ${
+                    className={`lg-card rounded-lg p-4 text-xs flex flex-col justify-between ${
                       lvOk ? '' : 'opacity-60'
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-[#efe9de]">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
                           <RankBadge rank={rec.rarity} />
                           <span>{rec.name}</span>
                         </span>
-                        <span className="font-mono-num font-medium text-[#d4a853]">{getStrictCraftFee(rec.goldCost)} LT</span>
+                        <span className="font-mono-num font-medium text-gold-ink">{getStrictCraftFee(rec.goldCost)} LT</span>
                       </div>
-                      <div className="mt-1 text-[11px] text-[#8a847a] font-mono-num">
+                      <div className="mt-1 text-2xs text-ink-3 font-mono-num">
                         Cấp nghề yêu cầu: {rec.minAlchemyLevel}
                       </div>
                       <div className="mt-3 space-y-1">
@@ -280,8 +281,8 @@ export const CraftPanel: React.FC = () => {
                           const have = store.countTemplateInInventory(ing.templateId);
                           return (
                             <div key={ing.templateId} className="flex justify-between text-xs font-mono-num">
-                              <span className="text-[#aaa398]">{ing.name}</span>
-                              <span className={have >= ing.count ? 'text-[#4cc38a]' : 'text-[#e5484d]'}>
+                              <span className="text-ink-3">{ing.name}</span>
+                              <span className={have >= ing.count ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                                 {have}/{ing.count}
                               </span>
                             </div>
@@ -296,7 +297,7 @@ export const CraftPanel: React.FC = () => {
                         const res = store.brewAlchemyRecipe(rec.id);
                         if (res) setLastBrewed(res);
                       }}
-                      className="lg-btn-primary mt-4 w-full rounded-[8px] py-2 font-medium disabled:opacity-35 cursor-pointer"
+                      className="lg-btn-primary mt-4 w-full rounded-md py-2 font-medium disabled:opacity-35 cursor-pointer"
                     >
                       Điều chế (x{rec.baseQty}+)
                     </button>
@@ -310,12 +311,12 @@ export const CraftPanel: React.FC = () => {
 
       {effectiveStation === 'forge' && (
         <div className="space-y-4">
-          <div className="lg-card rounded-[12px] p-4 text-xs space-y-3">
+          <div className="lg-card rounded-lg p-4 text-xs space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-sm font-medium text-[#efe9de]">Lò đúc vũ khí theo phong cách</div>
+                <div className="text-sm font-medium text-ink">Lò đúc vũ khí theo phong cách</div>
                 {showFull && (
-                  <div className="text-xs text-[#aaa398]">
+                  <div className="text-xs text-ink-3">
                     Kết hợp Gỗ Linh Mộc, Huyền Thiết, Yêu Đan và xúc tác tùy chọn
                   </div>
                 )}
@@ -323,20 +324,20 @@ export const CraftPanel: React.FC = () => {
               <div className="flex gap-1.5">
                 <button
                   onClick={() => setForgeTier('standard')}
-                  className={`rounded-[8px] border px-3 py-1.5 font-medium cursor-pointer ${
+                  className={`rounded-md border px-3 py-1.5 font-medium cursor-pointer ${
                     forgeTier === 'standard'
-                      ? 'border-[#d4a853] bg-[#262421] text-[#d4a853]'
-                      : 'border-[rgba(239,233,222,0.08)] bg-[#161513] text-[#aaa398]'
+                      ? 'border-azure bg-azure text-white'
+                      : 'border-line bg-panel text-ink-3'
                   }`}
                 >
                   Rèn thường (D–SSS)
                 </button>
                 <button
                   onClick={() => setForgeTier('masterwork')}
-                  className={`rounded-[8px] border px-3 py-1.5 font-medium cursor-pointer ${
+                  className={`rounded-md border px-3 py-1.5 font-medium cursor-pointer ${
                     forgeTier === 'masterwork'
-                      ? 'border-[#d4a853] bg-[#262421] text-[#d4a853]'
-                      : 'border-[rgba(239,233,222,0.08)] bg-[#161513] text-[#aaa398]'
+                      ? 'border-azure bg-azure text-white'
+                      : 'border-line bg-panel text-ink-3'
                   }`}
                 >
                   Đúc thần binh (B–SSS)
@@ -349,30 +350,30 @@ export const CraftPanel: React.FC = () => {
                 <button
                   key={w.style}
                   onClick={() => setWeaponStyle(w.style)}
-                  className={`rounded-[8px] border p-3 text-left transition-colors cursor-pointer ${
+                  className={`rounded-md border p-3 text-left transition-colors cursor-pointer ${
                     weaponStyle === w.style
-                      ? 'border-[#d4a853] bg-[#262421]'
-                      : 'border-[rgba(239,233,222,0.08)] bg-[#161513] hover:border-[rgba(239,233,222,0.16)]'
+                      ? 'border-gold bg-gold-wash'
+                      : 'border-line bg-panel hover:border-line-2'
                   }`}
                 >
-                  <div className="font-medium text-[#efe9de]">{w.label}</div>
-                  {showFull && <div className="text-[11px] text-[#aaa398] mt-1">{w.desc}</div>}
+                  <div className="font-medium text-ink">{w.label}</div>
+                  {showFull && <div className="text-2xs text-ink-3 mt-1">{w.desc}</div>}
                 </button>
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-panel p-3">
               <div className="flex flex-wrap gap-4 text-xs font-medium font-mono-num">
-                <span className={woodCount >= reqWood ? 'text-[#4cc38a]' : 'text-[#e5484d]'}>
+                <span className={woodCount >= reqWood ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                   Gỗ Linh Mộc: {woodCount}/{reqWood}
                 </span>
-                <span className={ironCount >= reqIron ? 'text-[#4cc38a]' : 'text-[#e5484d]'}>
+                <span className={ironCount >= reqIron ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                   Huyền Thiết: {ironCount}/{reqIron}
                 </span>
-                <span className={coreCount >= reqCore ? 'text-[#4cc38a]' : 'text-[#e5484d]'}>
+                <span className={coreCount >= reqCore ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                   Yêu Đan: {coreCount}/{reqCore}
                 </span>
-                <span className={char.gold >= forgeGold ? 'text-[#d4a853]' : 'text-[#e5484d]'}>
+                <span className={char.gold >= forgeGold ? 'text-gold-ink' : 'text-cinnabar-ink'}>
                   {forgeGold} LT
                 </span>
               </div>
@@ -381,7 +382,7 @@ export const CraftPanel: React.FC = () => {
                 <select
                   value={catalystUid}
                   onChange={(e) => setCatalystUid(e.target.value)}
-                  className="lg-input rounded-[8px] px-2.5 py-1.5 text-xs"
+                  className="lg-input rounded-md px-2.5 py-1.5 text-xs"
                 >
                   <option value="">Xúc tác (tùy chọn)</option>
                   {catalysts.map((c) => (
@@ -393,7 +394,7 @@ export const CraftPanel: React.FC = () => {
                 <button
                   disabled={!canCustomForge}
                   onClick={handleForgeWeapon}
-                  className="lg-btn-primary rounded-[8px] px-4 py-2 font-medium disabled:opacity-35 cursor-pointer"
+                  className="lg-btn-primary rounded-md px-4 py-2 font-medium disabled:opacity-35 cursor-pointer"
                 >
                   Đúc vũ khí
                 </button>
@@ -402,23 +403,23 @@ export const CraftPanel: React.FC = () => {
 
             {lastForged && (
               <div
-                className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border p-3"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3"
                 style={{
                   borderColor: RANK_META[lastForged.rank ?? 'D'].border,
-                  backgroundColor: '#262421',
+                  backgroundColor: 'var(--color-well)',
                 }}
               >
                 <div>
-                  <div className="flex items-center gap-1.5 text-sm font-medium text-[#efe9de]">
+                  <div className="flex items-center gap-1.5 text-sm font-medium text-ink">
                     <RankBadge rank={lastForged.rank ?? lastForged.rarity} size="md" />
                     <span>{lastForged.name}</span>
                   </div>
-                  <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-mono-num">
-                    <span className="rounded-[4px] bg-[#161513] px-1.5 py-0.5 text-[#d4a853]">
+                  <div className="mt-1 flex flex-wrap gap-1.5 text-2xs font-mono-num">
+                    <span className="rounded-sm bg-panel px-1.5 py-0.5 text-gold-ink">
                       LC +{lastForged.basePower}
                     </span>
                     {lastForged.affixes?.map((af, idx) => (
-                      <span key={idx} className="rounded-[4px] bg-[#161513] px-1.5 py-0.5 text-[#aaa398]">
+                      <span key={idx} className="rounded-sm bg-panel px-1.5 py-0.5 text-ink-3">
                         {af.label}
                       </span>
                     ))}
@@ -426,7 +427,7 @@ export const CraftPanel: React.FC = () => {
                 </div>
                 <button
                   onClick={() => store.equipItem(lastForged.uid)}
-                  className="lg-btn-primary rounded-[8px] px-4 py-2 font-medium cursor-pointer"
+                  className="lg-btn-primary rounded-md px-4 py-2 font-medium cursor-pointer"
                 >
                   Trang bị ngay
                 </button>
@@ -445,11 +446,11 @@ export const CraftPanel: React.FC = () => {
         return (
         <div className={`grid gap-3 sm:grid-cols-2 ${effectiveStation === 'forge' ? 'mt-4' : ''}`}>
           {craftableRecs.length === 0 ? (
-            <div className="col-span-full rounded-[12px] border border-dashed border-[rgba(244,242,238,0.12)] bg-[#121214] p-5 text-center text-xs text-[#9c968c] space-y-2">
+            <div className="col-span-full rounded-lg border border-dashed border-line bg-well p-5 text-center text-xs text-ink-3 space-y-2">
               <div>Chưa đủ nguyên liệu để hiện công thức tại mục này.</div>
               <button
                 onClick={() => store.setActiveModal('market')}
-                className="rounded-[7px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1.5 text-[11px] font-medium text-[#d4a853] cursor-pointer"
+                className="rounded-sm border border-gold/70 bg-well px-3 py-1.5 text-2xs font-medium text-gold-ink cursor-pointer"
               >
                 Tìm nguyên liệu tại Chợ
               </button>
@@ -461,23 +462,23 @@ export const CraftPanel: React.FC = () => {
               rec.ingredients.every((ing) => store.countTemplateInInventory(ing.templateId) >= ing.count);
 
             return (
-              <div key={rec.id} className="lg-card rounded-[12px] p-4 text-xs flex flex-col justify-between">
+              <div key={rec.id} className="lg-card rounded-lg p-4 text-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#efe9de]">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-medium text-ink">
                       <RankBadge rank={rec.rarity} />
                       <span>{rec.name}</span>
                     </span>
-                    <span className="font-mono-num font-medium text-[#d4a853]">{getStrictCraftFee(rec.goldCost)} LT</span>
+                    <span className="font-mono-num font-medium text-gold-ink">{getStrictCraftFee(rec.goldCost)} LT</span>
                   </div>
-                  {showFull && <p className="mt-1 text-[#aaa398]">{rec.description}</p>}
+                  {showFull && <p className="mt-1 text-ink-3">{rec.description}</p>}
                   <div className="mt-3 space-y-1">
                     {rec.ingredients.map((ing) => {
                       const have = store.countTemplateInInventory(ing.templateId);
                       return (
                         <div key={ing.templateId} className="flex justify-between font-mono-num">
-                          <span className="text-[#aaa398]">{ing.name}</span>
-                          <span className={have >= ing.count ? 'text-[#4cc38a]' : 'text-[#e5484d]'}>
+                          <span className="text-ink-3">{ing.name}</span>
+                          <span className={have >= ing.count ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                             {have}/{ing.count}
                           </span>
                         </div>
@@ -491,7 +492,7 @@ export const CraftPanel: React.FC = () => {
                   onClick={() =>
                     store.craftRecipe(rec.id, effectiveStation === 'forge' && catalystUid ? catalystUid : undefined)
                   }
-                  className="lg-btn-primary mt-4 w-full rounded-[8px] py-2 font-medium disabled:opacity-35 cursor-pointer"
+                  className="lg-btn-primary mt-4 w-full rounded-md py-2 font-medium disabled:opacity-35 cursor-pointer"
                 >
                   Chế tạo
                 </button>
@@ -504,12 +505,12 @@ export const CraftPanel: React.FC = () => {
 
       {effectiveStation === 'enhance' && (
         <div className="space-y-4">
-          <div className="lg-card rounded-[12px] p-4 text-xs">
+          <div className="lg-card rounded-lg p-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium text-[#d4a853] font-mono-num">
+              <span className="text-sm font-medium text-gold-ink font-mono-num">
                 Tinh hoa cường hóa: {char.systemState.enhanceEssence ?? 0}
               </span>
-              {showFull && <span className="text-[#aaa398]">Nhận từ quái hoặc khi rã trang bị</span>}
+              {showFull && <span className="text-ink-3">Nhận từ quái hoặc khi rã trang bị</span>}
             </div>
 
             <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
@@ -518,19 +519,19 @@ export const CraftPanel: React.FC = () => {
                 const needEss = 2 + Math.floor(lv * 0.75);
                 const needGold = getStrictCraftFee(120 + lv * 95);
                 return (
-                  <div key={eq.uid} className="flex items-center justify-between rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] p-3">
+                  <div key={eq.uid} className="flex items-center justify-between rounded-md border border-line bg-panel p-3">
                     <div>
-                      <div className="flex items-center gap-1.5 font-medium text-[#efe9de]">
+                      <div className="flex items-center gap-1.5 font-medium text-ink">
                         <RankBadge rank={eq.rank ?? eq.rarity} />
-                        <span>{eq.name} <span className="font-mono-num text-[#d4a853]">+{lv}</span></span>
+                        <span>{eq.name} <span className="font-mono-num text-gold-ink">+{lv}</span></span>
                       </div>
-                      <div className="text-[11px] text-[#8a847a] font-mono-num mt-0.5">
+                      <div className="text-2xs text-ink-3 font-mono-num mt-0.5">
                         Cần {needEss} tinh hoa · {needGold} LT
                       </div>
                     </div>
                     <button
                       onClick={() => store.enhanceEquipment(eq.uid)}
-                      className="lg-btn-primary font-mono-num rounded-[8px] px-3 py-1.5 font-medium cursor-pointer"
+                      className="lg-btn-primary font-mono-num rounded-md px-3 py-1.5 font-medium cursor-pointer"
                     >
                       Đập +{lv + 1}
                     </button>
@@ -540,13 +541,13 @@ export const CraftPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="lg-card rounded-[12px] p-4 text-xs space-y-3">
-            <div className="text-sm font-medium text-[#efe9de]">Dung hợp 2 trang bị trong túi ({getStrictCraftFee(260)} LT)</div>
+          <div className="lg-card rounded-lg p-4 text-xs space-y-3">
+            <div className="text-sm font-medium text-ink">Dung hợp 2 trang bị trong túi ({getStrictCraftFee(260)} LT)</div>
             <div className="grid gap-2 sm:grid-cols-3">
               <select
                 value={fusePick1}
                 onChange={(e) => setFusePick1(e.target.value)}
-                className="lg-input rounded-[8px] p-2 text-xs"
+                className="lg-input rounded-md p-2 text-xs"
               >
                 <option value="">Chọn món 1</option>
                 {equipsInBag.map((e) => (
@@ -558,7 +559,7 @@ export const CraftPanel: React.FC = () => {
               <select
                 value={fusePick2}
                 onChange={(e) => setFusePick2(e.target.value)}
-                className="lg-input rounded-[8px] p-2 text-xs"
+                className="lg-input rounded-md p-2 text-xs"
               >
                 <option value="">Chọn món 2</option>
                 {equipsInBag.map((e) => (
@@ -574,7 +575,7 @@ export const CraftPanel: React.FC = () => {
                   setFusePick1('');
                   setFusePick2('');
                 }}
-                className="lg-btn-primary rounded-[8px] py-2 font-medium disabled:opacity-35 cursor-pointer"
+                className="lg-btn-primary rounded-md py-2 font-medium disabled:opacity-35 cursor-pointer"
               >
                 Dung hợp
               </button>

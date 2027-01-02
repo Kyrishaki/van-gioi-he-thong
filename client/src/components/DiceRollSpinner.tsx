@@ -45,40 +45,40 @@ export const DiceRollSpinner: React.FC<Props> = ({ roll, rollKey }) => {
   }, [key, finalVal, hasTarget]);
 
   const toneColor = spinning
-    ? '#d4a853'
+    ? '#b57a00'
     : roll.success === true
-      ? '#3ea875'
+      ? '#1a7d5c'
       : roll.success === false
-        ? '#dc4c4c'
-        : '#d4a853';
+        ? '#c9362b'
+        : '#b57a00';
 
   const markerPos = hasTarget ? Math.max(0, Math.min(100, displayVal)) : 0;
 
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <span className="text-[#b5b0a6] truncate">{roll.label}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
+        <span className="text-ink-3 truncate">{roll.label}</span>
         <span className="inline-flex items-center gap-1.5 font-mono-num font-semibold" style={{ color: toneColor }}>
           <span
-            className={`inline-flex min-w-[34px] justify-center rounded-[5px] border px-1.5 py-0.5 text-[11px] bg-[#0f0f11] ${
-              spinning ? 'border-[#d4a853]/70' : roll.success === true ? 'border-[#3ea875]/60' : roll.success === false ? 'border-[#dc4c4c]/60' : 'border-[#d4a853]/50'
+            className={`inline-flex min-w-[34px] justify-center rounded-sm border px-1.5 py-0.5 text-2xs bg-well ${
+              spinning ? 'border-gold/70' : roll.success === true ? 'border-jade/70' : roll.success === false ? 'border-cinnabar/70' : 'border-gold/70'
             }`}
           >
             {displayVal}
           </span>
-          {hasTarget && <span className="text-[#9c968c] font-normal">≤ {roll.target}%</span>}
+          {hasTarget && <span className="text-ink-3 font-normal">≤ {roll.target}%</span>}
           {!spinning && roll.success === true && <span>· Đạt</span>}
           {!spinning && roll.success === false && <span>· Trượt</span>}
         </span>
       </div>
       {hasTarget && (
-        <div className="relative h-2 w-full rounded-[4px] bg-[#0f0f11] border border-[rgba(244,242,238,0.08)]">
+        <div className="relative h-2 w-full rounded-sm bg-well border border-line">
           <div
-            className="absolute inset-y-0 left-0 rounded-l-[3px] bg-[rgba(212,168,83,0.2)]"
+            className="absolute inset-y-0 left-0 rounded-l-[3px] bg-gold-wash"
             style={{ width: `${clampedTarget}%` }}
           />
           <div
-            className="absolute -top-0.5 -bottom-0.5 w-px bg-[#d4a853]"
+            className="absolute -top-0.5 -bottom-0.5 w-px bg-gold"
             style={{ left: `${clampedTarget}%` }}
           />
           <div

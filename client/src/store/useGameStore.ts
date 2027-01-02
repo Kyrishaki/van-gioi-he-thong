@@ -4834,7 +4834,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (wounds.bleedDelta > 0) alerts.push('Chảy máu');
     if (wounds.infectionDelta > 0) alerts.push('Nhiễm độc (-15% Trúng)');
     if (alerts.length > 0) {
-      get().pushToast('Bị chấn thương!', `${alerts.join(' · ')} — Bấm Sơ cứu ở thanh trái.`, 'warn');
+      get().pushToast('Bị chấn thương!', `${alerts.join(' · ')} — Bấm Sơ cứu ở màn Chiến đấu.`, 'warn');
     }
   },
 

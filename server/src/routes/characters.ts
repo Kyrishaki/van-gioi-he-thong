@@ -64,8 +64,10 @@ export function createCharactersRouter(db: DatabaseSync): Router {
       let isDead = Number(r.is_dead ?? 0) === 1;
       let deathCause: string | undefined;
       let adventurerRank: RankTier | undefined;
+      let avatar: CharacterAvatar | undefined;
       try {
         const parsed = JSON.parse(String(r.state_json)) as Partial<CharacterState>;
+        avatar = parsed.avatar;
         originName = parsed.story?.originName;
         title = parsed.story?.title;
         raceId = parsed.raceId;
@@ -82,6 +84,7 @@ export function createCharactersRouter(db: DatabaseSync): Router {
       return {
         id: String(r.id),
         name: String(r.name),
+        avatar,
         gender,
         age,
         backgroundTitle,

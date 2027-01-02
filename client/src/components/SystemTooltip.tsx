@@ -1,3 +1,4 @@
+import { inkOf } from '../utils/tone';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface SystemTooltipBullet {
@@ -183,13 +184,13 @@ export const SystemTooltipOverlay: React.FC = () => {
 
   if (!snap.data) return null;
   const d = snap.data;
-  const accent = d.accentColor ?? '#d4a853';
+  const accent = d.accentColor ?? '#b57a00';
 
   return (
     <div
       ref={boxRef}
       role="tooltip"
-      className="fixed z-[9999] pointer-events-none w-[min(360px,calc(100vw-24px))] max-h-[calc(100dvh-24px)] overflow-hidden rounded-[12px] border bg-[#1b1815]/98 p-4 shadow-[0_16px_38px_-10px_rgba(0,0,0,0.82)] transition-opacity duration-75"
+      className="fixed z-[9999] pointer-events-none w-[min(360px,calc(100vw-24px))] max-h-[calc(100dvh-24px)] overflow-hidden rounded-lg border bg-panel p-4 shadow-[0_16px_38px_-10px_rgba(0,0,0,0.82)] transition-opacity duration-75"
       style={{
         left: pos.left,
         top: pos.top,
@@ -197,16 +198,16 @@ export const SystemTooltipOverlay: React.FC = () => {
         borderColor: 'rgba(212, 168, 83, 0.24)',
       }}
     >
-      <div className="mb-2 flex items-center justify-between gap-2 border-b border-[rgba(239,233,222,0.08)] pb-2">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-[#9c958a]">
+      <div className="mb-2 flex items-center justify-between gap-2 border-b border-line pb-2">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-2xs font-medium text-ink-3">
           <span className="h-1.5 w-1.5 shrink-0 rotate-45" style={{ backgroundColor: accent }} />
           <span className="truncate">{d.category ? d.category : 'Thông tin hệ thống'}</span>
         </span>
         {d.badge && (
           <span
-            className="font-mono-num shrink-0 rounded-[4px] border px-2 py-0.5 text-[11px] font-medium"
+            className="font-mono-num shrink-0 rounded-sm border px-2 py-0.5 text-2xs font-medium"
             style={{
-              color: d.badgeColor ?? accent,
+              color: inkOf(d.badgeColor ?? accent),
               borderColor: `${d.badgeColor ?? accent}55`,
               backgroundColor: `${d.badgeColor ?? accent}14`,
             }}
@@ -216,25 +217,25 @@ export const SystemTooltipOverlay: React.FC = () => {
         )}
       </div>
 
-      <div className="font-fantasy text-base font-semibold leading-snug text-[#efe9de]">
+      <div className="font-fantasy text-base font-semibold leading-snug text-ink">
         {d.title}
       </div>
       {d.subtitle && (
-        <div className="mt-0.5 text-xs font-medium leading-snug" style={{ color: accent }}>
+        <div className="mt-0.5 text-xs font-medium leading-snug" style={{ color: inkOf(accent) }}>
           {d.subtitle}
         </div>
       )}
 
-      <p className="mt-2 text-xs leading-relaxed text-[#c4bdb2] whitespace-pre-line">{d.description}</p>
+      <p className="mt-2 text-xs leading-relaxed text-ink-2 whitespace-pre-line">{d.description}</p>
 
       {d.bullets && d.bullets.length > 0 && (
-        <div className="mt-2.5 grid gap-1.5 border-t border-[rgba(239,233,222,0.08)] pt-2.5">
+        <div className="mt-2.5 grid gap-1.5 border-t border-line pt-2.5">
           {d.bullets.map((b, idx) => (
             <div key={idx} className="flex items-start justify-between gap-2 text-xs">
-              <span className="text-[#9c958a] shrink-0">{b.label}</span>
+              <span className="text-ink-3 shrink-0">{b.label}</span>
               <span
                 className="font-mono-num text-right font-medium leading-snug break-words"
-                style={{ color: b.color ?? '#efe9de' }}
+                style={{ color: inkOf(b.color ?? '#12303a') }}
               >
                 {b.value}
               </span>
@@ -244,13 +245,13 @@ export const SystemTooltipOverlay: React.FC = () => {
       )}
 
       {d.lore && (
-        <div className="mt-2.5 rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#12100e] px-3 py-2 text-xs leading-relaxed text-[#9c958a]">
+        <div className="mt-2.5 rounded-md border border-line bg-well px-3 py-2 text-xs leading-relaxed text-ink-3">
           {d.lore}
         </div>
       )}
 
       {d.hint && (
-        <div className="mt-2 border-t border-[rgba(239,233,222,0.08)] pt-2 text-[11px] font-medium text-[#d4a853]">
+        <div className="mt-2 border-t border-line pt-2 text-2xs font-medium text-gold-ink">
           {d.hint}
         </div>
       )}

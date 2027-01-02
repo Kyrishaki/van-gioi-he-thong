@@ -1,5 +1,4 @@
 import React, { useEffect, useId } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import { useGameStore, useShowFullDetails } from '../store/useGameStore';
 
 interface Props {
@@ -38,28 +37,16 @@ export const ModalShell: React.FC<Props> = ({ title, subtitle, children }) => {
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] overflow-hidden"
+      className="overflow-hidden rounded-lg bg-panel"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.08)] px-3.5 py-2 sm:px-4">
-        <div className="min-w-0 flex flex-wrap items-baseline gap-x-2">
-          <h1 id={titleId} className="text-sm font-semibold text-[#f4f2ee] leading-snug">
-            {title}
-          </h1>
-          {showFull && subtitle && (
-            <p className="text-[11px] text-[#7c776e] leading-snug">{subtitle}</p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => setActiveModal(null)}
-          className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1 text-[11px] font-medium text-[#b5b0a6] hover:text-[#f4f2ee] hover:border-[#d4a853]/50 cursor-pointer shrink-0"
-        >
-          <ArrowLeft className="h-3 w-3 stroke-[1.5]" />
-          <span>Chiến đấu</span>
-        </button>
-      </div>
+      <header className="px-4 pt-4 sm:px-6 sm:pt-5">
+        <h1 id={titleId} className="font-display text-2xl text-azure-deep sm:text-[1.75rem]">
+          {title}
+        </h1>
+        {showFull && subtitle && <p className="mt-1 text-xs text-ink-3">{subtitle}</p>}
+      </header>
 
-      <div className="p-3 sm:p-3.5 space-y-2.5">
+      <div className="space-y-3 p-4 sm:px-6 sm:pb-6">
         {children}
       </div>
     </section>

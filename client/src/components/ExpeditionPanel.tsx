@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { inkOf } from '../utils/tone';
 import {
   CheckCircle2,
   Compass,
@@ -120,18 +121,18 @@ export const ExpeditionPanel: React.FC = () => {
     <ModalShell
       title="Thám Hiểm Đội (Co-op 1–4 người)"
       subtitle="Phối hợp 6 Class chuyên biệt & 6 Nghề nghiệp vượt 3 chặng thử thách"
-      accent="#d4a853"
+      accent="#b57a00"
     >
       <div className="space-y-3 text-xs">
         {error && <ErrorRetryBanner message={error} onRetry={loadRooms} />}
 
         {/* Current Class & Professions Status Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#141417] px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-panel px-3.5 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Shield className="h-4 w-4 text-[#d4a853]" />
+            <Shield className="h-4 w-4 text-gold-ink" />
             {myClassDef ? (
               <span
-                className="rounded-[6px] border px-2 py-0.5 text-[11px] font-semibold"
+                className="rounded-sm border px-2 py-0.5 text-2xs font-semibold"
                 style={{
                   borderColor: `${myClassDef.color}66`,
                   color: myClassDef.color,
@@ -141,16 +142,16 @@ export const ExpeditionPanel: React.FC = () => {
                 {myClassDef.name} · {myClassDef.roleLabel}
               </span>
             ) : (
-              <span className="text-[#f0cb78]">Chưa chọn Class chuyên biệt (chọn miễn phí lần đầu)</span>
+              <span className="text-gold-ink">Chưa chọn Class chuyên biệt (chọn miễn phí lần đầu)</span>
             )}
-            <span className="text-[#b0a89b]">
-              · Nghề đã mở: <b className="text-[#f5f2eb]">{(char.unlockedProfessions ?? []).length}/6</b>
+            <span className="text-ink-3">
+              · Nghề đã mở: <b className="text-ink">{(char.unlockedProfessions ?? []).length}/6</b>
             </span>
           </div>
           <button
             type="button"
             onClick={() => store.openProfessionsTab()}
-            className="rounded-[7px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-1 text-[11px] font-medium text-[#d4a853] hover:bg-[#2a251c] cursor-pointer"
+            className="rounded-sm border border-gold/70 bg-well px-3 py-1 text-2xs font-medium text-gold-ink hover:bg-gold-wash cursor-pointer"
           >
             {myClassDef ? 'Xem / Đổi Class' : 'Chọn Class ngay'}
           </button>
@@ -160,14 +161,14 @@ export const ExpeditionPanel: React.FC = () => {
         {activeRoom ? (
           <div className="space-y-3">
             {/* Room Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#d4a853]/35 bg-[#191714] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-gold/40 bg-well px-3.5 py-2.5">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <RankBadge rank={activeRoom.rank} size="sm" />
-                <span className="text-sm font-semibold text-[#f5f2eb] truncate">{activeRoom.expeditionName}</span>
-                <span className="rounded bg-[#25221c] px-2 py-0.5 text-[10px] text-[#d4a853] font-mono-num">
+                <span className="text-sm font-semibold text-ink truncate">{activeRoom.expeditionName}</span>
+                <span className="rounded bg-raise px-2 py-0.5 text-2xs text-gold-ink font-mono-num">
                   Chặng {activeRoom.stage}/{activeRoom.totalStages}
                 </span>
-                <span className="text-[11px] text-[#b0a89b]">
+                <span className="text-2xs text-ink-3">
                   {activeRoom.status === 'recruiting'
                     ? 'Đang tuyển đội'
                     : activeRoom.status === 'in_progress'
@@ -188,7 +189,7 @@ export const ExpeditionPanel: React.FC = () => {
                     await loadRooms();
                   })
                 }
-                className="inline-flex items-center gap-1 rounded-[7px] border border-[#e5484d]/40 bg-[#231416] px-2.5 py-1 text-[11px] text-[#f2a3a6] hover:bg-[#2d1a1d] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-sm border border-cinnabar/40 bg-cinnabar-wash px-2.5 py-1 text-2xs text-cinnabar-ink hover:bg-cinnabar-wash cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Rời phòng</span>
@@ -196,18 +197,18 @@ export const ExpeditionPanel: React.FC = () => {
             </div>
 
             {/* Active Co-op Synergy Badges */}
-            <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 space-y-2">
+            <div className="rounded-md border border-line bg-well p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#f5f2eb]">
-                  <Sparkles className="h-3.5 w-3.5 text-[#d4a853]" />
+                <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                  <Sparkles className="h-3.5 w-3.5 text-gold-ink" />
                   <span>Cộng hưởng Tổ đội & Nghề nghiệp ({activeRoom.synergy.activeSynergies.length})</span>
                 </span>
-                <span className="font-mono-num text-[11px] text-[#7ed9ae]">
+                <span className="font-mono-num text-2xs text-jade-ink">
                   +{activeRoom.synergy.atkBonusPct}% Công · -{activeRoom.synergy.defReductionPct}% ST · +{activeRoom.synergy.expBonusPct}% EXP · +{activeRoom.synergy.lootBonusPct + activeRoom.lootBonusRunPct}% Rơi đồ
                 </span>
               </div>
               {activeRoom.synergy.activeSynergies.length === 0 ? (
-                <div className="text-[11px] text-[#b0a89b]">
+                <div className="text-2xs text-ink-3">
                   Chọn Class hoặc mời thêm đồng đội / đồng hành AI để kích hoạt cộng hưởng đội hình.
                 </div>
               ) : (
@@ -216,10 +217,10 @@ export const ExpeditionPanel: React.FC = () => {
                     <span
                       key={sy.id}
                       title={sy.desc}
-                      className={`rounded-[6px] border px-2 py-0.5 text-[11px] font-medium cursor-help ${
+                      className={`rounded-sm border px-2 py-0.5 text-2xs font-medium cursor-help ${
                         sy.source === 'class'
-                          ? 'border-[#d4a853]/40 bg-[#201d17] text-[#f0cb78]'
-                          : 'border-[#3ea875]/40 bg-[#121e18] text-[#7ed9ae]'
+                          ? 'border-gold/40 bg-well text-gold-ink'
+                          : 'border-jade/40 bg-jade-wash text-jade-ink'
                       }`}
                     >
                       {sy.name}
@@ -237,47 +238,47 @@ export const ExpeditionPanel: React.FC = () => {
                 return (
                   <div
                     key={m.charId}
-                    className={`rounded-[9px] border p-2.5 space-y-1.5 ${
+                    className={`rounded-md border p-2.5 space-y-1.5 ${
                       m.hp <= 0
-                        ? 'border-[#e5484d]/40 bg-[#1d1315] opacity-75'
+                        ? 'border-cinnabar/40 bg-well opacity-75'
                         : m.charId === char.id
-                          ? 'border-[#d4a853]/55 bg-[#1b1915]'
-                          : 'border-[rgba(244,242,238,0.09)] bg-[#141417]'
+                          ? 'border-gold/70 bg-well'
+                          : 'border-line bg-panel'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-semibold text-[#f5f2eb] truncate">
-                        {m.name} {m.isAi && <span className="text-[10px] text-[#b0a89b]">(AI)</span>}
+                      <span className="font-semibold text-ink truncate">
+                        {m.name} {m.isAi && <span className="text-2xs text-ink-3">(AI)</span>}
                       </span>
-                      <span className="font-mono-num text-[10px] text-[#d4a853]">Lv.{m.level}</span>
+                      <span className="font-mono-num text-2xs text-gold-ink">Lv.{m.level}</span>
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {cDef ? (
                         <span
-                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                          style={{ color: cDef.color, backgroundColor: `${cDef.color}20` }}
+                          className="rounded px-1.5 py-0.5 text-2xs font-medium"
+                          style={{ color: inkOf(cDef.color), backgroundColor: `${cDef.color}20` }}
                         >
                           {cDef.name}
                         </span>
                       ) : (
-                        <span className="rounded bg-[#222227] px-1.5 py-0.5 text-[10px] text-[#b0a89b]">Chưa chọn Class</span>
+                        <span className="rounded bg-raise px-1.5 py-0.5 text-2xs text-ink-3">Chưa chọn Class</span>
                       )}
                       {m.professions.slice(0, 2).map((pid) => (
-                        <span key={pid} className="rounded bg-[#1a2420] px-1.5 py-0.5 text-[10px] text-[#7ed9ae]">
+                        <span key={pid} className="rounded bg-well px-1.5 py-0.5 text-2xs text-jade-ink">
                           {PROFESSION_MAP[pid]?.name.split(' ')[0] ?? pid}
                         </span>
                       ))}
                     </div>
                     <div className="space-y-0.5">
-                      <div className="flex justify-between font-mono-num text-[10px]">
-                        <span className="text-[#b0a89b]">HP</span>
-                        <span className="text-[#f5f2eb]">{m.hp}/{m.maxHp}</span>
+                      <div className="flex justify-between font-mono-num text-2xs">
+                        <span className="text-ink-3">HP</span>
+                        <span className="text-ink">{m.hp}/{m.maxHp}</span>
                       </div>
-                      <div className="h-1.5 w-full rounded bg-[#0c0c0f] overflow-hidden">
-                        <div className="h-full bg-[#3ea875]" style={{ width: `${hpPct}%` }} />
+                      <div className="h-1.5 w-full rounded bg-well overflow-hidden">
+                        <div className="h-full bg-jade" style={{ width: `${hpPct}%` }} />
                       </div>
                     </div>
-                    <div className="font-mono-num text-[10px] text-[#b0a89b]">Đóng góp: {m.contribution.toLocaleString()}</div>
+                    <div className="font-mono-num text-2xs text-ink-3">Đóng góp: {m.contribution.toLocaleString()}</div>
                   </div>
                 );
               })}
@@ -286,15 +287,15 @@ export const ExpeditionPanel: React.FC = () => {
             {/* Recruiting Controls: Invite Online + Add AI Allies + Start */}
             {activeRoom.status === 'recruiting' && (
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 space-y-2">
-                  <div className="flex items-center justify-between font-semibold text-[#f5f2eb]">
+                <div className="rounded-md border border-line bg-well p-3 space-y-2">
+                  <div className="flex items-center justify-between font-semibold text-ink">
                     <span className="inline-flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5 text-[#3ea875]" />
+                      <Users className="h-3.5 w-3.5 text-jade-ink" />
                       <span>Mời người chơi online</span>
                     </span>
                   </div>
                   {onlinePlayers.filter((p) => p.charId !== char.id && !activeRoom.members.some((m) => m.charId === p.charId)).length === 0 ? (
-                    <div className="text-[11px] text-[#b0a89b]">Chưa có người chơi khác online. Bạn có thể thêm đồng hành AI bên cạnh.</div>
+                    <div className="text-2xs text-ink-3">Chưa có người chơi khác online. Bạn có thể thêm đồng hành AI bên cạnh.</div>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {onlinePlayers
@@ -310,7 +311,7 @@ export const ExpeditionPanel: React.FC = () => {
                                 store.pushToast('Đã gửi lời mời', `Đã mời ${p.name} vào tổ đội`, 'system');
                               })
                             }
-                            className="inline-flex items-center gap-1 rounded-[7px] border border-[#3ea875]/45 bg-[#122019] px-2.5 py-1 text-[11px] text-[#7ed9ae] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-sm border border-jade/70 bg-jade-wash px-2.5 py-1 text-2xs text-jade-ink cursor-pointer"
                           >
                             <Plus className="h-3 w-3" />
                             <span>{p.name} (Lv.{p.level})</span>
@@ -321,8 +322,8 @@ export const ExpeditionPanel: React.FC = () => {
                 </div>
 
                 {isLeader && activeRoom.members.length < 4 && (
-                  <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 space-y-2">
-                    <div className="font-semibold text-[#f5f2eb]">Bổ sung đồng hành AI (tối đa 4 người)</div>
+                  <div className="rounded-md border border-line bg-well p-3 space-y-2">
+                    <div className="font-semibold text-ink">Bổ sung đồng hành AI (tối đa 4 người)</div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {AI_COMPANION_PRESETS.map((pr) => {
                         const already = activeRoom.members.some((m) => m.isAi && m.classId === pr.classId);
@@ -337,10 +338,10 @@ export const ExpeditionPanel: React.FC = () => {
                                 setActiveRoom(res.room);
                               })
                             }
-                            className="rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#19191d] px-2.5 py-1.5 text-left hover:border-[#d4a853]/55 disabled:opacity-40 cursor-pointer"
+                            className="rounded-sm border border-line bg-well px-2.5 py-1.5 text-left hover:border-gold/70 disabled:opacity-40 cursor-pointer"
                           >
-                            <div className="font-medium text-[#f5f2eb]">{pr.name}</div>
-                            <div className="text-[10px] text-[#b0a89b]">{pr.roleHint}</div>
+                            <div className="font-medium text-ink">{pr.name}</div>
+                            <div className="text-2xs text-ink-3">{pr.roleHint}</div>
                           </button>
                         );
                       })}
@@ -359,7 +360,7 @@ export const ExpeditionPanel: React.FC = () => {
                           setActiveRoom(res.room);
                         })
                       }
-                      className="inline-flex items-center gap-2 rounded-[9px] bg-[#d4a853] px-5 py-2.5 text-xs font-semibold text-[#12100e] hover:brightness-105 cursor-pointer"
+                      className="inline-flex items-center gap-2 rounded-md bg-gold px-5 py-2.5 text-xs font-semibold text-ink hover:brightness-105 cursor-pointer"
                     >
                       <Play className="h-4 w-4" />
                       <span>Xuất phát Chặng 1</span>
@@ -372,44 +373,44 @@ export const ExpeditionPanel: React.FC = () => {
             {/* In-Progress Combat Arena */}
             {activeRoom.status === 'in_progress' && (
               <div className="grid gap-3 lg:grid-cols-12">
-                <div className="lg:col-span-7 rounded-[10px] border border-[#d4a853]/35 bg-[#121214] p-3.5 space-y-3">
+                <div className="lg:col-span-7 rounded-md border border-gold/40 bg-well p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="text-[11px] text-[#d4a853] font-medium">{activeRoom.stageName}</div>
-                      <div className="flex items-center gap-2 text-sm font-semibold text-[#f5f2eb]">
-                        {activeRoom.enemyIsBoss && <Crown className="h-4 w-4 text-[#f59e0b]" />}
+                      <div className="text-2xs text-gold-ink font-medium">{activeRoom.stageName}</div>
+                      <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                        {activeRoom.enemyIsBoss && <Crown className="h-4 w-4 text-gold-ink" />}
                         <span>{activeRoom.enemyName}</span>
                       </div>
                     </div>
-                    <span className="font-mono-num text-[11px] text-[#f2a3a6]">ATK {activeRoom.enemyAtk}</span>
+                    <span className="font-mono-num text-2xs text-cinnabar-ink">ATK {activeRoom.enemyAtk}</span>
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex justify-between font-mono-num text-[11px]">
-                      <span className="text-[#b0a89b]">HP mục tiêu</span>
-                      <span className="text-[#f5f2eb]">{activeRoom.enemyHp}/{activeRoom.enemyMaxHp}</span>
+                    <div className="flex justify-between font-mono-num text-2xs">
+                      <span className="text-ink-3">HP mục tiêu</span>
+                      <span className="text-ink">{activeRoom.enemyHp}/{activeRoom.enemyMaxHp}</span>
                     </div>
-                    <div className="h-2.5 w-full rounded bg-[#0c0c0f] overflow-hidden border border-[#e5484d]/30">
+                    <div className="h-2.5 w-full rounded bg-well overflow-hidden border border-cinnabar/40">
                       <div
-                        className="h-full bg-[#dc4c4c]"
+                        className="h-full bg-cinnabar"
                         style={{ width: `${Math.max(0, Math.min(100, (activeRoom.enemyHp / Math.max(1, activeRoom.enemyMaxHp)) * 100))}%` }}
                       />
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5 text-[10px]">
+                  <div className="flex flex-wrap gap-1.5 text-2xs">
                     {activeRoom.armorBreakTurns > 0 && (
-                      <span className="rounded border border-[#ef4444]/40 bg-[#261416] px-2 py-0.5 text-[#fca5a5]">
+                      <span className="rounded border border-cinnabar/40 bg-cinnabar-wash px-2 py-0.5 text-cinnabar-ink">
                         Phá giáp ({activeRoom.armorBreakTurns}L)
                       </span>
                     )}
                     {activeRoom.partyShieldTurns > 0 && (
-                      <span className="rounded border border-[#3b82f6]/40 bg-[#121c29] px-2 py-0.5 text-[#93c5fd]">
+                      <span className="rounded border border-azure/40 bg-azure-wash px-2 py-0.5 text-azure-ink">
                         Khiên đội -45% ({activeRoom.partyShieldTurns}L)
                       </span>
                     )}
                     {activeRoom.bossWeakenedTurns > 0 && (
-                      <span className="rounded border border-[#f59e0b]/40 bg-[#261d12] px-2 py-0.5 text-[#fde68a]">
+                      <span className="rounded border border-gold/40 bg-gold-wash px-2 py-0.5 text-gold-ink">
                         Yếu công -25% ({activeRoom.bossWeakenedTurns}L)
                       </span>
                     )}
@@ -425,13 +426,13 @@ export const ExpeditionPanel: React.FC = () => {
                           setActiveRoom(res.room);
                         })
                       }
-                      className="rounded-[9px] border border-[#d4a853]/55 bg-[#201d17] p-2.5 text-left hover:bg-[#2a251c] disabled:opacity-40 cursor-pointer"
+                      className="rounded-md border border-gold/70 bg-well p-2.5 text-left hover:bg-gold-wash disabled:opacity-40 cursor-pointer"
                     >
-                      <div className="flex items-center gap-1.5 font-semibold text-[#f5f2eb]">
-                        <Swords className="h-3.5 w-3.5 text-[#d4a853]" />
+                      <div className="flex items-center gap-1.5 font-semibold text-ink">
+                        <Swords className="h-3.5 w-3.5 text-gold-ink" />
                         <span>Tấn công</span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#b0a89b]">Đánh thường + phối công</div>
+                      <div className="mt-0.5 text-2xs text-ink-3">Đánh thường + phối công</div>
                     </button>
 
                     <button
@@ -444,13 +445,13 @@ export const ExpeditionPanel: React.FC = () => {
                           setActiveRoom(res.room);
                         })
                       }
-                      className="rounded-[9px] border border-[#3b82f6]/45 bg-[#121a26] p-2.5 text-left hover:bg-[#172233] disabled:opacity-40 cursor-pointer"
+                      className="rounded-md border border-azure/70 bg-azure-wash p-2.5 text-left hover:bg-azure-wash disabled:opacity-40 cursor-pointer"
                     >
-                      <div className="flex items-center gap-1.5 font-semibold text-[#f5f2eb] truncate">
-                        <Shield className="h-3.5 w-3.5 text-[#60a5fa] shrink-0" />
+                      <div className="flex items-center gap-1.5 font-semibold text-ink truncate">
+                        <Shield className="h-3.5 w-3.5 text-azure-ink shrink-0" />
                         <span className="truncate">{myClassDef?.roleSkillName ?? 'Phá Giáp'}</span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#93c5fd]">
+                      <div className="mt-0.5 text-2xs text-azure-ink">
                         {myMember && myMember.roleSkillCd > 0 ? `Hồi ${myMember.roleSkillCd} lượt` : 'Chiêu Class'}
                       </div>
                     </button>
@@ -464,13 +465,13 @@ export const ExpeditionPanel: React.FC = () => {
                           setActiveRoom(res.room);
                         })
                       }
-                      className="rounded-[9px] border border-[#3ea875]/45 bg-[#121e18] p-2.5 text-left hover:bg-[#172920] disabled:opacity-40 cursor-pointer"
+                      className="rounded-md border border-jade/70 bg-jade-wash p-2.5 text-left hover:bg-jade-wash disabled:opacity-40 cursor-pointer"
                     >
-                      <div className="flex items-center gap-1.5 font-semibold text-[#f5f2eb]">
-                        <Wrench className="h-3.5 w-3.5 text-[#3ea875]" />
+                      <div className="flex items-center gap-1.5 font-semibold text-ink">
+                        <Wrench className="h-3.5 w-3.5 text-jade-ink" />
                         <span>Tiếp tế nghề</span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#7ed9ae]">
+                      <div className="mt-0.5 text-2xs text-jade-ink">
                         {myMember && myMember.supplyCd > 0 ? `Hồi ${myMember.supplyCd} lượt` : 'Hồi máu / Buff toàn đội'}
                       </div>
                     </button>
@@ -478,11 +479,11 @@ export const ExpeditionPanel: React.FC = () => {
                 </div>
 
                 {/* Synced Combat Log */}
-                <div className="lg:col-span-5 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 space-y-2">
-                  <div className="font-semibold text-[#f5f2eb]">Diễn biến tổ đội</div>
-                  <div className="max-h-[200px] overflow-y-auto space-y-1 pr-1 text-[11px] text-[#d6cfc3]">
+                <div className="lg:col-span-5 rounded-md border border-line bg-well p-3 space-y-2">
+                  <div className="font-semibold text-ink">Diễn biến tổ đội</div>
+                  <div className="max-h-[200px] overflow-y-auto space-y-1 pr-1 text-2xs text-ink-2">
                     {activeRoom.log.map((line, i) => (
-                      <div key={i} className="rounded bg-[#18181c] px-2 py-1">{line}</div>
+                      <div key={i} className="rounded bg-well px-2 py-1">{line}</div>
                     ))}
                   </div>
                 </div>
@@ -491,18 +492,18 @@ export const ExpeditionPanel: React.FC = () => {
 
             {/* Completed / Reward Claim */}
             {activeRoom.status === 'completed' && (
-              <div className="rounded-[12px] border border-[#3ea875]/50 bg-[#121f18] p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="rounded-lg border border-jade/70 bg-jade-wash p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#7ed9ae]">
+                  <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-jade-ink">
                     <CheckCircle2 className="h-4 w-4" />
                     <span>Vượt ải thành công!</span>
                   </div>
-                  <div className="text-[11px] text-[#d6cfc3]">
+                  <div className="text-2xs text-ink-2">
                     {claimedRewardText ?? 'Nhận thưởng Linh Thạch, EXP, Rương và nguyên liệu nghề (đã cộng cộng hưởng đội).'}
                   </div>
                 </div>
                 {alreadyClaimed ? (
-                  <span className="rounded-[8px] border border-[#3ea875]/40 bg-[#172820] px-3 py-1.5 font-semibold text-[#7ed9ae]">
+                  <span className="rounded-md border border-jade/40 bg-jade-wash px-3 py-1.5 font-semibold text-jade-ink">
                     Đã nhận thưởng
                   </span>
                 ) : (
@@ -517,7 +518,7 @@ export const ExpeditionPanel: React.FC = () => {
                         setClaimedRewardText(`+${res.reward.gold} LT · +${res.reward.exp} EXP · Rương ${res.reward.chestRank}`);
                       })
                     }
-                    className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#3ea875] px-4 py-2 font-semibold text-[#0b120e] hover:brightness-105 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-jade px-4 py-2 font-semibold text-white hover:brightness-105 cursor-pointer"
                   >
                     <Gift className="h-4 w-4" />
                     <span>Nhận Chiến Lợi Phẩm</span>
@@ -527,8 +528,8 @@ export const ExpeditionPanel: React.FC = () => {
             )}
 
             {activeRoom.status === 'failed' && (
-              <div className="rounded-[12px] border border-[#e5484d]/45 bg-[#221416] p-4 flex items-center justify-between gap-3">
-                <div className="inline-flex items-center gap-2 text-[#f2a3a6] font-medium">
+              <div className="rounded-lg border border-cinnabar/70 bg-cinnabar-wash p-4 flex items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-2 text-cinnabar-ink font-medium">
                   <Heart className="h-4 w-4" />
                   <span>Toàn đội đã gục ngã. Rời phòng để hồi phục và chọn đội hình phù hợp hơn.</span>
                 </div>
@@ -539,14 +540,14 @@ export const ExpeditionPanel: React.FC = () => {
           /* LOBBY VIEW */
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-[#f5f2eb] inline-flex items-center gap-1.5">
-                <Compass className="h-4 w-4 text-[#d4a853]" />
+              <h3 className="font-semibold text-ink inline-flex items-center gap-1.5">
+                <Compass className="h-4 w-4 text-gold-ink" />
                 <span>Chọn tuyến thám hiểm ({EXPEDITIONS.length})</span>
               </h3>
               <button
                 type="button"
                 onClick={loadRooms}
-                className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-2.5 py-1 text-[11px] text-[#d6cfc3] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-sm border border-line bg-panel px-2.5 py-1 text-2xs text-ink-2 cursor-pointer"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>Làm mới</span>
@@ -559,20 +560,20 @@ export const ExpeditionPanel: React.FC = () => {
                 return (
                   <div
                     key={ex.id}
-                    className={`rounded-[10px] border p-3 flex flex-col justify-between gap-2.5 ${
+                    className={`rounded-md border p-3 flex flex-col justify-between gap-2.5 ${
                       locked
-                        ? 'border-[rgba(244,242,238,0.06)] bg-[#111114] opacity-65'
-                        : 'border-[rgba(244,242,238,0.1)] bg-[#141417]'
+                        ? 'border-line bg-well opacity-65'
+                        : 'border-line bg-panel'
                     }`}
                   >
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <RankBadge rank={ex.rank} size="sm" />
-                        <span className="font-mono-num text-[10px] text-[#d4a853]">Lv.{ex.minLevel}+</span>
+                        <span className="font-mono-num text-2xs text-gold-ink">Lv.{ex.minLevel}+</span>
                       </div>
-                      <div className="text-sm font-semibold text-[#f5f2eb]">{ex.name}</div>
-                      <div className="text-[11px] text-[#b0a89b] leading-snug">{ex.desc}</div>
-                      <div className="font-mono-num text-[10px] text-[#7ed9ae] pt-0.5">
+                      <div className="text-sm font-semibold text-ink">{ex.name}</div>
+                      <div className="text-2xs text-ink-3 leading-snug">{ex.desc}</div>
+                      <div className="font-mono-num text-2xs text-jade-ink pt-0.5">
                         +{ex.rewardGold} LT · +{ex.rewardExp} EXP · Rương {ex.chestRank}
                       </div>
                     </div>
@@ -590,7 +591,7 @@ export const ExpeditionPanel: React.FC = () => {
                           setClaimedRewardText(null);
                         })
                       }
-                      className="w-full rounded-[8px] bg-[#d4a853] py-1.5 font-semibold text-[#12100e] hover:brightness-105 disabled:opacity-40 cursor-pointer"
+                      className="w-full rounded-md bg-gold py-1.5 font-semibold text-ink hover:brightness-105 disabled:opacity-40 cursor-pointer"
                     >
                       {locked ? `Cần Lv.${ex.minLevel}` : 'Tạo phòng'}
                     </button>
@@ -600,7 +601,7 @@ export const ExpeditionPanel: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <h3 className="font-semibold text-[#f5f2eb]">Phòng đang tuyển thành viên ({rooms.filter((r) => r.status === 'recruiting').length})</h3>
+              <h3 className="font-semibold text-ink">Phòng đang tuyển thành viên ({rooms.filter((r) => r.status === 'recruiting').length})</h3>
               {loading && rooms.length === 0 ? (
                 <PanelSkeleton compact label="Đang tải danh sách phòng..." />
               ) : rooms.filter((r) => r.status === 'recruiting').length === 0 ? (
@@ -615,17 +616,17 @@ export const ExpeditionPanel: React.FC = () => {
                     .map((r) => (
                       <div
                         key={r.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-[9px] border border-[rgba(244,242,238,0.1)] bg-[#141417] px-3.5 py-2.5"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-panel px-3.5 py-2.5"
                       >
                         <div className="space-y-0.5">
-                          <div className="flex items-center gap-2 font-semibold text-[#f5f2eb]">
+                          <div className="flex items-center gap-2 font-semibold text-ink">
                             <RankBadge rank={r.rank} size="sm" />
                             <span>{r.expeditionName}</span>
-                            <span className="font-mono-num text-[10px] text-[#b0a89b]">
+                            <span className="font-mono-num text-2xs text-ink-3">
                               ({r.members.length}/4 · {ZONES[r.zoneId]?.name ?? r.zoneId})
                             </span>
                           </div>
-                          <div className="text-[11px] text-[#b0a89b]">
+                          <div className="text-2xs text-ink-3">
                             Đội hình: {r.members.map((m) => `${m.name}${m.classId ? ` [${COMBAT_CLASS_MAP[m.classId].name}]` : ''}`).join(' · ')}
                           </div>
                         </div>
@@ -638,7 +639,7 @@ export const ExpeditionPanel: React.FC = () => {
                               setActiveRoom(res.room);
                             })
                           }
-                          className="rounded-[8px] border border-[#3ea875]/45 bg-[#122019] px-3.5 py-1.5 font-medium text-[#7ed9ae] disabled:opacity-40 cursor-pointer"
+                          className="rounded-md border border-jade/70 bg-jade-wash px-3.5 py-1.5 font-medium text-jade-ink disabled:opacity-40 cursor-pointer"
                         >
                           Tham gia
                         </button>

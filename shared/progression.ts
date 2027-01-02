@@ -21,7 +21,7 @@ export const TUTORIAL_QUESTS: TutorialQuestDef[] = [
     step: 1,
     title: 'Kiểm Tra Chỉ Số & Cộng Điểm',
     desc: 'Mở mục Nhân vật ([I]) để xem trang bị, kỹ năng và cộng ít nhất 1 điểm thuộc tính.',
-    guideHint: 'Mở Nhân vật ([I]) ở cột trái → bấm dấu + cạnh chỉ số bất kỳ.',
+    guideHint: 'Mở mục Nhân vật ([I]) → bấm dấu + cạnh chỉ số bất kỳ.',
     quickModal: 'inventory',
     rewardGold: 40,
     rewardExp: 50,

@@ -41,9 +41,9 @@ export const PetPanel: React.FC = () => {
 
   return (
     <ModalShell
-      title="Ngự Thú Điện"
+      title="Thú cưng"
       subtitle={`Đang xuất chiến: ${activeCount}/${derived.maxActivePets} · Thú đói sẽ giảm sát thương, đói lả sẽ ngừng đánh`}
-      accent="#3ea875"
+      accent="#62b894"
     >
       <div className="mb-2.5">
         <ActivityIllustration
@@ -54,10 +54,10 @@ export const PetPanel: React.FC = () => {
         />
       </div>
       {/* Pet Food Inventory Strip */}
-      <div className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5 text-xs space-y-1.5">
+      <div className="rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#24110e] p-2.5 text-xs space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-medium text-[#f4f2ee]">
-            <Utensils className="h-3.5 w-3.5 text-[#d4a853]" />
+          <div className="flex items-center gap-1.5 font-medium text-[#f4ead6]">
+            <Utensils className="h-3.5 w-3.5 text-[#e3b04b]" />
             <span>Kho thức ăn Linh Thú</span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -65,7 +65,7 @@ export const PetPanel: React.FC = () => {
               <button
                 key={f.templateId}
                 onClick={() => buyFood(f.templateId, f.price, f.name)}
-                className="rounded-[7px] border border-[#d4a853]/35 bg-[#201d17] px-2.5 py-1 text-[11px] font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c]"
+                className="rounded-[4px] border border-[#e3b04b]/35 bg-[#311914] px-2.5 py-1 text-[11px] font-medium text-[#e3b04b] cursor-pointer hover:bg-[#40231c]"
               >
                 + Mua {f.name.replace('Linh Thú', 'thú').replace('Linh Đan Dưỡng Thú', 'Linh đan')} ({f.price} LT)
               </button>
@@ -74,7 +74,7 @@ export const PetPanel: React.FC = () => {
         </div>
 
         {foodItems.length === 0 ? (
-          <div className="rounded-[8px] border border-[#dc4c4c]/30 bg-[#1e1214] px-3 py-2 text-[11px] text-[#fca5a5]">
+          <div className="rounded-[4px] border border-[#c53a24]/30 bg-[#4a1a12] px-3 py-2 text-[11px] text-[#ffb7a3]">
             Chưa có thức ăn trong túi. Mua Lương khô ở trên, săn Thịt yêu thú, câu Cá hoặc trồng Linh thảo để cho thú ăn.
           </div>
         ) : (
@@ -85,15 +85,15 @@ export const PetPanel: React.FC = () => {
                 <button
                   key={item.uid}
                   onClick={() => setSelectedFoodUid(item.uid)}
-                  className={`inline-flex items-center gap-2 rounded-[8px] border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-2 rounded-[4px] border px-2.5 py-1.5 text-[11px] cursor-pointer transition-colors ${
                     selected
-                      ? 'border-[#3ea875]/75 bg-[#121e18] text-[#f4f2ee]'
-                      : 'border-[rgba(244,242,238,0.1)] bg-[#19191d] text-[#b5b0a6] hover:text-[#f4f2ee]'
+                      ? 'border-[#62b894]/75 bg-[#1f3329] text-[#f4ead6]'
+                      : 'border-[rgba(244,234,214,0.1)] bg-[#311914] text-[#cdb99c] hover:text-[#f4ead6]'
                   }`}
                 >
                   <span className="font-medium">{item.name}</span>
-                  <span className="font-mono-num text-[#d4a853]">x{item.quantity}</span>
-                  <span className="font-mono-num text-[11px] text-[#3ea875]">+{stats.hungerGain} No</span>
+                  <span className="font-mono-num text-[#e3b04b]">x{item.quantity}</span>
+                  <span className="font-mono-num text-[11px] text-[#8fd6b4]">+{stats.hungerGain} No</span>
                 </button>
               );
             })}
@@ -102,7 +102,7 @@ export const PetPanel: React.FC = () => {
       </div>
 
       {char.pets.length === 0 ? (
-        <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-8 text-center text-xs text-[#9c968c]">
+        <div className="rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#24110e] p-8 text-center text-xs text-[#bda68a]">
           Chưa có Linh Thú. Khi giao tranh ngoài chiến trường, đánh yếu quái rồi nhấn [C] để bắt.
         </div>
       ) : (
@@ -114,8 +114,8 @@ export const PetPanel: React.FC = () => {
             return (
               <div
                 key={p.uid}
-                className={`rounded-[10px] border p-3 bg-[#121214] space-y-2 ${
-                  p.active ? 'ring-1 ring-[#3ea875]/55' : ''
+                className={`rounded-[6px] border p-3 bg-[#24110e] space-y-2 ${
+                  p.active ? 'ring-1 ring-[#62b894]/55' : ''
                 }`}
                 style={{ borderColor: p.active ? 'rgba(62,168,117,0.45)' : pMeta.border }}
               >
@@ -123,7 +123,7 @@ export const PetPanel: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-1.5">
                       <RankBadge rank={pRank} size="sm" />
-                      <span className="text-[11px] text-[#9c968c]">Bậc {p.evolutionStage} · {p.personality}</span>
+                      <span className="text-[11px] text-[#bda68a]">Bậc {p.evolutionStage} · {p.personality}</span>
                     </div>
                     {editingUid === p.uid ? (
                       <div className="mt-1.5 flex gap-1.5">
@@ -137,7 +137,7 @@ export const PetPanel: React.FC = () => {
                             store.renamePet(p.uid, nameDraft);
                             setEditingUid(null);
                           }}
-                          className="rounded bg-[#3ea875] px-2.5 py-1 text-xs font-medium text-[#0c120f] cursor-pointer"
+                          className="rounded bg-[#62b894] px-2.5 py-1 text-xs font-medium text-[#12241b] cursor-pointer"
                         >
                           Lưu
                         </button>
@@ -149,15 +149,15 @@ export const PetPanel: React.FC = () => {
                           setNameDraft(p.name);
                         }}
                         title="Nhấn để đổi tên"
-                        className="mt-1 text-sm font-semibold text-[#f4f2ee] cursor-pointer hover:text-[#d4a853]"
+                        className="mt-1 text-sm font-semibold text-[#f4ead6] cursor-pointer hover:text-[#e3b04b]"
                       >
-                        {p.name} <span className="font-mono-num text-[#d4a853]">Lv.{p.level}</span>
+                        {p.name} <span className="font-mono-num text-[#e3b04b]">Lv.{p.level}</span>
                       </h3>
                     )}
                   </div>
                   <span
                     className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium ${
-                      p.active ? 'bg-[#122019] text-[#3ea875] border border-[#3ea875]/40' : 'bg-[#1d1d21] text-[#9c968c]'
+                      p.active ? 'bg-[#1f3329] text-[#8fd6b4] border border-[#62b894]/40' : 'bg-[#311914] text-[#bda68a]'
                     }`}
                   >
                     {p.active ? 'Xuất chiến' : 'Nghỉ ngơi'}
@@ -168,37 +168,37 @@ export const PetPanel: React.FC = () => {
                 <div className="space-y-2 text-[11px]">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-[#b5b0a6]">Độ no</span>
+                      <span className="text-[#cdb99c]">Độ no</span>
                       <span className="font-mono-num font-medium" style={{ color: hungerInfo.color }}>
                         {hungerInfo.hunger}/100 · {hungerInfo.label}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded bg-[#0c0c0f] overflow-hidden">
+                    <div className="h-1.5 w-full rounded bg-[#1b0d0a] overflow-hidden">
                       <div
                         className="h-full transition-all"
                         style={{ width: `${hungerInfo.hunger}%`, backgroundColor: hungerInfo.color }}
                       />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-[#9c968c] font-mono-num">
-                    <span>Thân thiện: <b className="text-[#f4f2ee]">{p.loyalty}%</b></span>
-                    <span>EXP: <b className="text-[#d4a853]">{p.exp}/{p.level * 60}</b></span>
+                  <div className="flex items-center justify-between text-[#bda68a] font-mono-num">
+                    <span>Thân thiện: <b className="text-[#f4ead6]">{p.loyalty}%</b></span>
+                    <span>EXP: <b className="text-[#e3b04b]">{p.exp}/{p.level * 60}</b></span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 rounded-[8px] border border-[rgba(244,242,238,0.07)] bg-[#18181c] p-2 text-center font-mono-num text-xs">
-                  <div><span className="font-sans text-[#9c968c]">HP </span><b className="text-[#f87171]">{p.maxHp}</b></div>
-                  <div><span className="font-sans text-[#9c968c]">ATK </span><b className="text-[#d4a853]">{p.atk}</b></div>
-                  <div><span className="font-sans text-[#9c968c]">DEF </span><b className="text-[#7dd3fc]">{p.def}</b></div>
+                <div className="grid grid-cols-3 gap-2 rounded-[4px] border border-[rgba(244,234,214,0.07)] bg-[#311914] p-2 text-center font-mono-num text-xs">
+                  <div><span className="font-sans text-[#bda68a]">HP </span><b className="text-[#ff8f72]">{p.maxHp}</b></div>
+                  <div><span className="font-sans text-[#bda68a]">ATK </span><b className="text-[#e3b04b]">{p.atk}</b></div>
+                  <div><span className="font-sans text-[#bda68a]">DEF </span><b className="text-[#a9cbe2]">{p.def}</b></div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => store.togglePetActive(p.uid)}
-                    className={`flex-1 rounded-[8px] py-2 text-xs font-medium cursor-pointer ${
+                    className={`flex-1 rounded-[4px] py-2 text-xs font-medium cursor-pointer ${
                       p.active
-                        ? 'border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] text-[#f4f2ee]'
-                        : 'bg-[#3ea875] text-[#0c120f]'
+                        ? 'border border-[rgba(244,234,214,0.14)] bg-[#40231c] text-[#f4ead6]'
+                        : 'bg-[#62b894] text-[#12241b]'
                     }`}
                   >
                     {p.active ? 'Thu hồi' : 'Xuất chiến'}
@@ -206,13 +206,13 @@ export const PetPanel: React.FC = () => {
                   <button
                     disabled={!activeFood}
                     onClick={() => store.feedPet(p.uid, activeFood?.item.uid)}
-                    className="rounded-[8px] border border-[#d4a853]/45 bg-[#201d17] px-3 py-2 text-xs font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="rounded-[4px] border border-[#e3b04b]/45 bg-[#311914] px-3 py-2 text-xs font-medium text-[#e3b04b] cursor-pointer hover:bg-[#40231c] disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     {activeFood ? `Cho ăn (${activeFood.stats.label})` : 'Hết thức ăn'}
                   </button>
                   <button
                     onClick={() => store.evolvePetByUid(p.uid)}
-                    className="rounded-[8px] border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] px-3 py-2 text-xs font-medium text-[#f4f2ee] cursor-pointer hover:border-[#a78bfa]/60"
+                    className="rounded-[4px] border border-[rgba(244,234,214,0.14)] bg-[#40231c] px-3 py-2 text-xs font-medium text-[#f4ead6] cursor-pointer hover:border-[#a9cbe2]/60"
                   >
                     Tiến hóa
                   </button>

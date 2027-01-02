@@ -1,219 +1,138 @@
-import React, { useEffect, useState } from 'react';
-import type { PvpOpponentPreview } from '../../../shared/types';
+import React, { useCallback, useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { getPlaystyle } from '../../../shared/playstyles';
 import { SYSTEM_MAP } from '../../../shared/systems';
+import type { PvpOpponentPreview } from '../../../shared/types';
 import { api } from '../api/http';
 import { wsClient } from '../api/wsClient';
-import { useGameStore, useShowFullDetails } from '../store/useGameStore';
+import { useGameStore } from '../store/useGameStore';
 import { ModalShell } from './ModalShell';
+
+type Leader = Awaited<ReturnType<typeof api.getLeaderboard>>[number];
+const btn = 'min-h-10 shrink-0 rounded-[4px] px-4 text-xs font-semibold cursor-pointer';
 
 export const PvpPanel: React.FC = () => {
   const char = useGameStore((s) => s.character);
   const onlinePlayers = useGameStore((s) => s.onlinePlayers);
   const pvpQueued = useGameStore((s) => s.pvpQueued);
-  const store = useGameStore();
-  const showFull = useShowFullDetails();
+  const startShadowPvp = useGameStore((s) => s.startShadowPvp);
+  const pushToast = useGameStore((s) => s.pushToast);
+  const [opponents, setOpponents] = useState<PvpOpponentPreview[]>([]);
+  const [leaders, setLeaders] = useState<Leader[]>([]);
+  const [failed, setFailed] = useState(false);
+  const charId = char?.id;
+  const level = char?.level ?? 1;
 
-  const [tab, setTab] = useState<'live' | 'shadow' | 'rank'>('live');
-  const [shadows, setShadows] = useState<PvpOpponentPreview[]>([]);
-  const [bots, setBots] = useState<PvpOpponentPreview[]>([]);
-  const [leaders, setLeaders] = useState<
-    Array<{ id: string; name: string; systemId: string; level: number; powerScore: number; pvpRating: number; pvpWins: number; pvpLosses: number }>
-  >([]);
-
-  const loadData = async () => {
-    if (!char) return;
+  const load = useCallback(async () => {
+    if (!charId) return;
     try {
-      const [opps, lb] = await Promise.all([
-        api.getPvpOpponents(char.id, char.level),
-        api.getLeaderboard(),
-      ]);
-      setShadows(opps.shadows);
-      setBots(opps.bots);
+      const [opps, lb] = await Promise.all([api.getPvpOpponents(charId, level), api.getLeaderboard()]);
+      setOpponents([...opps.shadows, ...opps.bots]);
       setLeaders(lb);
+      setFailed(false);
     } catch {
-      // ignore
+      setFailed(true);
     }
-  };
+  }, [charId, level]);
 
   useEffect(() => {
-    loadData();
-  }, [char?.id]);
+    void load();
+  }, [load]);
 
   if (!char) return null;
-  const othersOnline = onlinePlayers.filter((p) => p.charId !== char.id && !p.inPvp);
+  const others = onlinePlayers.filter((p) => p.charId !== char.id);
 
   return (
-    <ModalShell
-      title="Đấu Trường Vạn Giới — PvP Real-Time & Bảng Xếp Hạng"
-      subtitle={`Elo hiện tại: ${char.pvpRating} (${char.pvpWins} Thắng / ${char.pvpLosses} Bại) • Chiến đấu thời gian thực không giới hạn build`}
-      accent="#f43f5e"
-    >
-      <div className="mb-4 flex flex-wrap gap-2">
-        {[
-          { id: 'live', label: `⚔️ PvP Trực Tuyến Online (${othersOnline.length})` },
-          { id: 'shadow', label: '👤 Đấu Shadow Người Chơi & Thiên Kiêu AI' },
-          { id: 'rank', label: '🏆 Bảng Xếp Hạng Vạn Giới' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id as typeof tab)}
-            className={`rounded-xl px-4 py-1.5 text-xs font-bold cursor-pointer ${
-              tab === t.id ? 'bg-rose-500 text-white' : 'bg-slate-800 text-slate-300'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+    <ModalShell title="Đấu trường">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[6px] bg-[#24110e] p-4">
+        <div>
+          <div className="font-display text-3xl leading-none text-[#e3b04b]">{char.pvpRating} Elo</div>
+          <div className="mt-1 text-xs text-[#e3d3ba]">{char.pvpWins} thắng, {char.pvpLosses} thua</div>
+        </div>
+        <button
+          type="button"
+          onClick={() => wsClient.send({ type: pvpQueued ? 'pvp:cancel_queue' : 'pvp:queue' })}
+          className={`min-h-12 rounded-[4px] px-6 text-sm font-semibold cursor-pointer ${
+            pvpQueued ? 'border border-[#e3b04b] text-[#f0cb78]' : 'bg-[#c53a24] text-[#fff6e6] hover:bg-[#d54a33]'
+          }`}
+        >
+          {pvpQueued ? 'Đang tìm đối thủ, bấm để hủy' : 'Tìm trận xếp hạng'}
+        </button>
       </div>
 
-      {tab === 'live' && (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-rose-500/40 bg-slate-950 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-bold text-rose-300">Ghép Trận Nhanh 1v1 Live WebSocket</div>
-              {showFull && (
-                <p className="text-xs text-slate-400">
-                  Mở 2 tab trình duyệt với 2 nhân vật khác nhau để tự test đấu PvP Real-time ngay tại chỗ! Thắng nhận +Elo & Linh Thạch.
-                </p>
-              )}
-            </div>
-            {pvpQueued ? (
-              <button
-                onClick={() => wsClient.send({ type: 'pvp:cancel_queue' })}
-                className="rounded-xl border border-rose-400 bg-rose-500/20 px-5 py-2 text-xs font-bold text-rose-200 cursor-pointer"
-              >
-                Đang Tìm Đối Thủ... (Hủy)
-              </button>
-            ) : (
-              <button
-                onClick={() => wsClient.send({ type: 'pvp:queue' })}
-                className="rounded-xl bg-rose-500 px-5 py-2 text-xs font-extrabold text-white cursor-pointer"
-              >
-                Tìm Trận PvP Live
-              </button>
-            )}
-          </div>
+      <p className="max-w-[70ch] text-xs leading-relaxed text-[#e3d3ba]">
+        Mỗi lượt hai bên chọn bí mật rồi ra đòn cùng lúc. Đánh nhanh ngắt Tụ lực, Tụ lực phá Thủ, Thủ chặn Đánh nhanh và chiêu.
+        Bạn có 20 giây mỗi lượt.
+      </p>
 
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold uppercase text-cyan-300">Người Chơi Đang Online</h3>
-            {othersOnline.length === 0 ? (
-              <div className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs text-slate-400">
-                {showFull
-                  ? 'Chưa có người chơi thứ 2 online. Bạn có thể mở thêm 1 tab khác tạo nhân vật mới hoặc sang tab Shadow PvP để đấu ngay với bản sao từ SQLite!'
-                  : 'Chưa có đối thủ online • Chuyển sang tab Shadow để đấu ngay.'}
-              </div>
-            ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {othersOnline.map((p) => (
-                  <div key={p.charId} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs">
-                    <div>
-                      <div className="font-bold text-white">{p.name} (Lv.{p.level})</div>
-                      <div className="text-[11px] text-cyan-300">
-                        {SYSTEM_MAP[p.systemId]?.shortName} • LC {p.powerScore}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => {
-                        wsClient.send({ type: 'pvp:invite', targetCharId: p.charId });
-                        store.pushToast('Đã gửi khiêu chiến!', `Đang chờ ${p.name} chấp nhận...`, 'pvp');
-                      }}
-                      className="rounded-lg bg-rose-500 px-3 py-1.5 font-bold text-white cursor-pointer"
-                    >
-                      Khiêu Chiến
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {tab === 'shadow' && (
-        <div className="space-y-5">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-bold uppercase text-amber-300">Shadow Build Của Người Chơi Thật (Từ SQLite)</h3>
-              <button onClick={loadData} className="text-xs text-cyan-300 hover:underline cursor-pointer">
-                Đổi Danh Sách
-              </button>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {shadows.map((opp) => (
-                <div key={opp.id} className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 text-xs flex justify-between items-center">
-                  <div>
-                    <div className="font-extrabold text-sm text-white">
-                      {opp.name} <span className="text-amber-300">Lv.{opp.level}</span>
-                    </div>
-                    <div className="text-[11px] text-cyan-300">
-                      {SYSTEM_MAP[opp.systemId]?.name}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      LC {opp.powerScore} • Elo {opp.pvpRating}
-                    </div>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section>
+          <h2 className="text-sm font-semibold text-[#f4ead6]">Đang trực tuyến</h2>
+          {others.length === 0 ? (
+            <p className="mt-2 text-xs text-[#cdb99c]">Chưa có ai khác trực tuyến. Trong lúc chờ, hãy đấu tập ở bên dưới.</p>
+          ) : (
+            <ul className="mt-1 divide-y divide-[rgba(244,234,214,0.1)]">
+              {others.map((p) => (
+                <li key={p.charId} className="flex items-center justify-between gap-3 py-2">
+                  <div className="min-w-0 text-xs">
+                    <div className="truncate text-sm font-semibold text-[#f4ead6]">{p.name}</div>
+                    <div className="text-[#cdb99c]">Cấp {p.level}, lực chiến {p.powerScore}</div>
                   </div>
                   <button
-                    onClick={() => store.startShadowPvp(opp)}
-                    className="rounded-xl bg-rose-500 px-4 py-2 font-bold text-white cursor-pointer"
+                    type="button"
+                    disabled={p.inPvp}
+                    onClick={() => {
+                      wsClient.send({ type: 'pvp:invite', targetCharId: p.charId });
+                      pushToast('Đã gửi lời thách đấu', `Chờ ${p.name} trả lời.`, 'pvp');
+                    }}
+                    className={`${btn} border border-[#e3b04b]/60 text-[#f0cb78] hover:bg-[#40231c] disabled:opacity-50`}
                   >
-                    Đấu Ngay
+                    {p.inPvp ? 'Đang đấu' : 'Thách đấu'}
                   </button>
-                </div>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+          )}
 
-          <div>
-            <h3 className="mb-2 text-xs font-bold uppercase text-purple-300">Thiên Kiêu Ngẫu Nhiên (Hệ Thống & Thiên Phú Ngẫu Nhiên)</h3>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {bots.map((opp) => (
-                <div key={opp.id} className="rounded-xl border border-purple-500/30 bg-slate-950 p-3 text-xs flex flex-col justify-between">
-                  <div>
-                    <div className="font-extrabold text-white">{opp.name}</div>
-                    <div className="text-[11px] text-purple-300">{SYSTEM_MAP[opp.systemId]?.shortName} • Lv.{opp.level}</div>
-                    <div className="text-[11px] text-slate-400 mt-1">LC {opp.powerScore}</div>
-                  </div>
-                  <button
-                    onClick={() => store.startShadowPvp(opp)}
-                    className="mt-3 w-full rounded-lg bg-purple-600 py-1.5 font-bold text-white cursor-pointer"
-                  >
-                    Khiêu Chiến
-                  </button>
-                </div>
-              ))}
-            </div>
+          <div className="mt-5 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[#f4ead6]">Đấu tập</h2>
+            <button type="button" onClick={load} className="inline-flex min-h-10 items-center gap-1.5 px-2 text-xs text-[#f0cb78] cursor-pointer">
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Đổi đối thủ
+            </button>
           </div>
-        </div>
-      )}
+          {failed && <p className="text-xs text-[#ff9a80]">Không tải được danh sách. Bấm Đổi đối thủ để thử lại.</p>}
+          <ul className="divide-y divide-[rgba(244,234,214,0.1)]">
+            {opponents.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-3 py-2">
+                <div className="min-w-0 text-xs">
+                  <div className="truncate text-sm font-semibold text-[#f4ead6]">{o.name}</div>
+                  <div className="truncate text-[#cdb99c]">Cấp {o.level}, {getPlaystyle(o.systemId).name.toLowerCase()}, lực chiến {o.powerScore}</div>
+                </div>
+                <button type="button" onClick={() => startShadowPvp(o)} className={`${btn} bg-[#e3b04b] text-[#24110e] hover:bg-[#efc163]`}>Đấu tập</button>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-      {tab === 'rank' && (
-        <div className="space-y-2">
-          {leaders.map((row, idx) => (
-            <div
-              key={row.id}
-              className={`flex items-center justify-between rounded-xl border p-3 text-xs ${
-                row.id === char.id ? 'border-amber-400 bg-amber-400/10' : 'border-slate-800 bg-slate-950'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <span className="w-6 text-center font-extrabold text-amber-300">#{idx + 1}</span>
-                <div>
-                  <div className="font-bold text-white">{row.name} (Lv.{row.level})</div>
-                  <div className="text-[11px] text-cyan-300">
-                    {SYSTEM_MAP[row.systemId as keyof typeof SYSTEM_MAP]?.name ?? row.systemId}
-                  </div>
-                </div>
-              </div>
-              <div className="text-right">
-                <div className="font-extrabold text-rose-300">Elo {row.pvpRating}</div>
-                <div className="text-[11px] text-slate-400">
-                  LC {row.powerScore} • {row.pvpWins}W/{row.pvpLosses}L
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+        <section>
+          <h2 className="text-sm font-semibold text-[#f4ead6]">Xếp hạng</h2>
+          <ol className="mt-1 divide-y divide-[rgba(244,234,214,0.1)]">
+            {leaders.map((r, i) => (
+              <li key={r.id} className={`flex items-center gap-3 py-2 text-xs ${r.id === char.id ? 'text-[#f0cb78]' : 'text-[#e3d3ba]'}`}>
+                <span className="w-7 font-display text-lg text-[#e3b04b]">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{r.name}</span>
+                  <span className="block truncate text-[#cdb99c]">{SYSTEM_MAP[r.systemId as keyof typeof SYSTEM_MAP]?.name ?? r.systemId}</span>
+                </span>
+                <span className="text-right font-mono-num">
+                  <span className="block text-sm font-semibold">{r.pvpRating}</span>
+                  <span className="block text-[#cdb99c]">{r.pvpWins} thắng, {r.pvpLosses} thua</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
     </ModalShell>
   );
 };

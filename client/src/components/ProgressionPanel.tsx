@@ -27,37 +27,37 @@ export const ProgressionPanel: React.FC = () => {
 
   return (
     <ModalShell
-      title="Tiến Trình & Cơ Duyên"
+      title="Tiến trình"
       subtitle={`Đã mở khóa ${unlockedCount}/${PROGRESSION_MILESTONES.length} tính năng · ${discoveredFatesCount}/${PROGRESSION_MILESTONES.length} Cơ duyên kỳ ngộ`}
-      accent="#d4a853"
+      accent="#e3b04b"
     >
       {/* Overall Progress Summary */}
-      <div className="rounded-[10px] border border-[rgba(212,168,83,0.24)] bg-[#141310] px-3.5 py-2.5 space-y-1.5 text-xs">
+      <div className="rounded-[6px] border border-[rgba(227,176,75,0.24)] bg-[#24110e] px-3.5 py-2.5 space-y-1.5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-medium text-[#f4f2ee]">
+          <span className="font-medium text-[#f4ead6]">
             Lộ trình khai mở Vạn Giới
-            <span className="ml-2 font-normal text-[11px] text-[#9c968c]">
-              · Mở qua Nhiệm vụ Chương hoặc Cơ duyên khi Dò tìm (1d100)
+            <span className="ml-2 font-normal text-[11px] text-[#bda68a]">
+              · Mở qua Nhiệm vụ Chương hoặc Cơ duyên khi Dò tìm
             </span>
           </span>
-          <span className="font-mono-num text-[#d4a853] font-semibold">
+          <span className="font-mono-num text-[#e3b04b] font-semibold">
             {unlockedCount}/{PROGRESSION_MILESTONES.length} ({totalPct}%)
           </span>
         </div>
-        <div className="h-1.5 w-full rounded bg-[#0c0c0f] overflow-hidden border border-[rgba(244,242,238,0.08)]">
+        <div className="h-1.5 w-full rounded bg-[#1b0d0a] overflow-hidden border border-[rgba(244,234,214,0.08)]">
           <div
-            className="h-full bg-[#d4a853] transition-all"
+            className="h-full bg-[#e3b04b] transition-all"
             style={{ width: `${totalPct}%` }}
           />
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="inline-flex rounded-[8px] bg-[#0f0f11] p-1 border border-[rgba(244,242,238,0.07)] gap-1">
+      <div className="inline-flex rounded-[4px] bg-[#1b0d0a] p-1 border border-[rgba(244,234,214,0.07)] gap-1">
         <button
           onClick={() => setTab('chapters')}
           className={`inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer ${
-            tab === 'chapters' ? 'bg-[#26262b] text-[#f4f2ee]' : 'text-[#9c968c] hover:text-[#f4f2ee]'
+            tab === 'chapters' ? 'bg-[#4b2b22] text-[#f4ead6]' : 'text-[#bda68a] hover:text-[#f4ead6]'
           }`}
         >
           <Compass className="h-3.5 w-3.5" />
@@ -66,7 +66,7 @@ export const ProgressionPanel: React.FC = () => {
         <button
           onClick={() => setTab('fates')}
           className={`inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer ${
-            tab === 'fates' ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#9c968c] hover:text-[#f4f2ee]'
+            tab === 'fates' ? 'bg-[#4b2b22] text-[#e3b04b]' : 'text-[#bda68a] hover:text-[#f4ead6]'
           }`}
         >
           <Sparkles className="h-3.5 w-3.5" />
@@ -81,48 +81,48 @@ export const ProgressionPanel: React.FC = () => {
             return (
               <div
                 key={m.id}
-                className={`rounded-[10px] border p-2.5 text-xs transition-colors space-y-1.5 ${
+                className={`rounded-[6px] border p-2.5 text-xs transition-colors space-y-1.5 ${
                   st.ready
-                    ? 'border-[#d4a853]/65 bg-[#201d15]'
+                    ? 'border-[#e3b04b]/65 bg-[#311914]'
                     : st.unlocked || st.claimed
-                      ? 'border-[#3ea875]/35 bg-[#121916]'
-                      : 'border-[rgba(244,242,238,0.08)] bg-[#121214]'
+                      ? 'border-[#62b894]/35 bg-[#1f3329]'
+                      : 'border-[rgba(244,234,214,0.08)] bg-[#24110e]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-0.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9c968c]">
-                      <span className="font-medium text-[#d4a853]">C{m.chapter}</span>
-                      <span>· <b className="text-[#f4f2ee]">{m.featureLabel}</b></span>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#bda68a]">
+                      <span className="font-medium text-[#e3b04b]">C{m.chapter}</span>
+                      <span>· <b className="text-[#f4ead6]">{m.featureLabel}</b></span>
                     </div>
-                    <h3 className="text-xs font-semibold text-[#f4f2ee] leading-snug">{m.title}</h3>
+                    <h3 className="text-xs font-semibold text-[#f4ead6] leading-snug">{m.title}</h3>
                   </div>
 
                   {st.claimed ? (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#3ea875]/40 bg-[#122019] px-1.5 py-0.5 text-[11px] font-medium text-[#3ea875] shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#62b894]/40 bg-[#1f3329] px-1.5 py-0.5 text-[11px] font-medium text-[#8fd6b4] shrink-0">
                       <CheckCircle2 className="h-3 w-3" />
                       <span>Đã nhận</span>
                     </span>
                   ) : st.unlockedViaFate ? (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#d4a853]/45 bg-[#241e12] px-1.5 py-0.5 text-[11px] font-medium text-[#f0cb78] shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#e3b04b]/45 bg-[#311914] px-1.5 py-0.5 text-[11px] font-medium text-[#f0cb78] shrink-0">
                       <Sparkles className="h-3 w-3" />
                       <span>Cơ duyên</span>
                     </span>
                   ) : st.ready ? (
                     <button
                       onClick={() => store.claimProgressionMilestone(m.id)}
-                      className="inline-flex items-center gap-1 rounded-[6px] bg-[#d4a853] px-2.5 py-1 text-[11px] font-semibold text-[#12100e] cursor-pointer hover:brightness-105 shrink-0"
+                      className="inline-flex items-center gap-1 rounded-[6px] bg-[#e3b04b] px-2.5 py-1 text-[11px] font-semibold text-[#24110e] cursor-pointer hover:brightness-105 shrink-0"
                     >
                       <Unlock className="h-3 w-3" />
                       <span>Nhận & Mở</span>
                     </button>
                   ) : st.unlocked ? (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#3ea875]/40 bg-[#122019] px-1.5 py-0.5 text-[11px] font-medium text-[#3ea875] shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#62b894]/40 bg-[#1f3329] px-1.5 py-0.5 text-[11px] font-medium text-[#8fd6b4] shrink-0">
                       <Unlock className="h-3 w-3" />
                       <span>Đã mở</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(244,242,238,0.1)] bg-[#19191d] px-1.5 py-0.5 font-mono-num text-[11px] text-[#9c968c] shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(244,234,214,0.1)] bg-[#311914] px-1.5 py-0.5 font-mono-num text-[11px] text-[#bda68a] shrink-0">
                       <Lock className="h-2.5 w-2.5" />
                       <span>{st.current}/{st.target}</span>
                     </span>
@@ -131,25 +131,25 @@ export const ProgressionPanel: React.FC = () => {
 
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-[#b5b0a6] truncate">{m.requirementLabel}</span>
-                    <span className="font-mono-num text-[#9c968c] shrink-0">{st.percent}%</span>
+                    <span className="text-[#cdb99c] truncate">{m.requirementLabel}</span>
+                    <span className="font-mono-num text-[#bda68a] shrink-0">{st.percent}%</span>
                   </div>
-                  <div className="h-1 w-full rounded bg-[#0c0c0f] overflow-hidden">
+                  <div className="h-1 w-full rounded bg-[#1b0d0a] overflow-hidden">
                     <div
                       className="h-full transition-all"
                       style={{
                         width: `${st.percent}%`,
-                        backgroundColor: st.claimed || st.unlocked ? '#3ea875' : '#d4a853',
+                        backgroundColor: st.claimed || st.unlocked ? '#62b894' : '#e3b04b',
                       }}
                     />
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1 text-[11px] font-mono-num">
-                  <span className="rounded bg-[#1a1a1e] px-1.5 py-0.5 text-[#d4a853]">+{m.rewardGold} LT</span>
-                  <span className="rounded bg-[#1a1a1e] px-1.5 py-0.5 text-[#7dd3fc]">+{m.rewardExp} EXP</span>
+                  <span className="rounded bg-[#311914] px-1.5 py-0.5 text-[#e3b04b]">+{m.rewardGold} LT</span>
+                  <span className="rounded bg-[#311914] px-1.5 py-0.5 text-[#a9cbe2]">+{m.rewardExp} EXP</span>
                   {m.rewardItems.map((it) => (
-                    <span key={it.templateId} className="rounded bg-[#1a1a1e] px-1.5 py-0.5 font-sans text-[#d6cfc3]">
+                    <span key={it.templateId} className="rounded bg-[#311914] px-1.5 py-0.5 font-sans text-[#e3d3ba]">
                       +{it.count} {it.label}
                     </span>
                   ))}
@@ -165,21 +165,21 @@ export const ProgressionPanel: React.FC = () => {
             return (
               <div
                 key={m.fateId}
-                className={`rounded-[10px] border p-3 text-xs space-y-1.5 ${
+                className={`rounded-[6px] border p-3 text-xs space-y-1.5 ${
                   found
-                    ? 'border-[#d4a853]/50 bg-[#1e1a12]'
-                    : 'border-[rgba(244,242,238,0.08)] bg-[#121214]'
+                    ? 'border-[#e3b04b]/50 bg-[#2b1511]'
+                    : 'border-[rgba(244,234,214,0.08)] bg-[#24110e]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-1.5">
-                  <span className={`font-semibold leading-snug ${found ? 'text-[#f0cb78]' : 'text-[#9c968c]'}`}>
+                  <span className={`font-semibold leading-snug ${found ? 'text-[#f0cb78]' : 'text-[#bda68a]'}`}>
                     {found ? m.fateTitle : 'Chưa khám phá'}
                   </span>
-                  <span className="rounded bg-[#1b1b1f] px-1.5 py-0.5 text-[11px] text-[#b5b0a6] shrink-0">
+                  <span className="rounded bg-[#311914] px-1.5 py-0.5 text-[11px] text-[#cdb99c] shrink-0">
                     {m.featureLabel.split(' ')[0]}
                   </span>
                 </div>
-                <p className="text-[11px] leading-snug text-[#b5b0a6]">
+                <p className="text-[11px] leading-snug text-[#cdb99c]">
                   {found ? m.fateStory : m.fateHint}
                 </p>
               </div>

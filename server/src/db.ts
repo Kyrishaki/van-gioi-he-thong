@@ -647,6 +647,15 @@ export function initDatabase(dbPath?: string): DatabaseSync {
       created_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS heirlooms (
+      char_id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      from_name TEXT NOT NULL,
+      item_json TEXT NOT NULL,
+      claimed_by TEXT,
+      created_at INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS parties (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,

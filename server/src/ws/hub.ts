@@ -52,6 +52,9 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
   const clientsByWs = new Map<WebSocket, ActiveClient>();
   const clientsByCharId = new Map<string, ActiveClient>();
   const pvpQueue: string[] = [];
+  /** target character -> challenger -> expiry */
+  const pvpInvites = new Map<string, Map<string, number>>();
+  const INVITE_MS = 60_000;
 
   function send(ws: WebSocket, msg: WsServerMsg): void {
     if (ws.readyState === WebSocket.OPEN) {
@@ -122,11 +125,21 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
 
       if (msg.type === 'auth') {
         const row = db
-          .prepare('SELECT id, name, level, system_id, power_score, pvp_rating, state_json FROM characters WHERE id = ?')
+          .prepare('SELECT id, user_id, name, level, system_id, power_score, pvp_rating, state_json FROM characters WHERE id = ?')
           .get(msg.charId);
         if (!row) {
           send(ws, { type: 'error', message: 'Không tìm thấy nhân vật để kết nối.' });
           return;
+        }
+        // Only the owner may act as a character that belongs to an account
+        if (String(row.user_id) !== 'system_seed') {
+          const session = db
+            .prepare('SELECT user_id, expires_at FROM sessions WHERE token = ?')
+            .get(typeof msg.token === 'string' ? msg.token : '');
+          if (!session || String(session.user_id) !== String(row.user_id) || Number(session.expires_at) < Date.now()) {
+            send(ws, { type: 'error', message: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.' });
+            return;
+          }
         }
         const st = JSON.parse(String(row.state_json)) as {
           avatar?: { cloakColor?: string };
@@ -157,6 +170,7 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
         clientsByWs.set(ws, client);
         clientsByCharId.set(client.charId, client);
         send(ws, { type: 'auth:ok', charId: client.charId });
+        pvpRooms.rejoin(client);
         broadcastPresence();
         return;
       }
@@ -227,6 +241,9 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
             send(ws, { type: 'error', message: 'Đối thủ đang bận hoặc ngoại tuyến.' });
             return;
           }
+          const inbox = pvpInvites.get(target.charId) ?? new Map<string, number>();
+          inbox.set(client.charId, Date.now() + INVITE_MS);
+          pvpInvites.set(target.charId, inbox);
           send(target.ws, {
             type: 'pvp:invited',
             fromCharId: client.charId,
@@ -238,9 +255,15 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
 
         case 'pvp:accept': {
           const challenger = clientsByCharId.get(msg.fromCharId);
-          if (!challenger || challenger.roomId || client.roomId) {
+          const until = pvpInvites.get(client.charId)?.get(msg.fromCharId) ?? 0;
+          pvpInvites.get(client.charId)?.delete(msg.fromCharId);
+          if (!challenger || challenger.roomId || client.roomId || until < Date.now()) {
             send(ws, { type: 'error', message: 'Lời mời không còn hiệu lực.' });
             return;
+          }
+          for (const id of [challenger.charId, client.charId]) {
+            const q = pvpQueue.indexOf(id);
+            if (q >= 0) pvpQueue.splice(q, 1);
           }
           pvpRooms.createRoom(challenger, client);
           break;
@@ -248,26 +271,18 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
 
         case 'pvp:decline': {
           const challenger = clientsByCharId.get(msg.fromCharId);
-          if (challenger) {
+          if (pvpInvites.get(client.charId)?.delete(msg.fromCharId) && challenger) {
             send(challenger.ws, { type: 'pvp:declined', byName: client.name });
           }
           break;
         }
 
-        case 'pvp:state':
-          pvpRooms.relayState(msg.roomId, client.charId, msg);
-          break;
-
-        case 'pvp:skill_fx':
-          pvpRooms.relaySkillFx(msg.roomId, client.charId, msg);
-          break;
-
-        case 'pvp:hit':
-          pvpRooms.applyHit(msg.roomId, client.charId, msg.damage);
+        case 'pvp:move':
+          pvpRooms.submitMove(msg.roomId, client.charId, msg.round, msg.move);
           break;
 
         case 'pvp:forfeit':
-          pvpRooms.handleDisconnectOrForfeit(client.charId, `${client.name} đã đầu hàng.`);
+          pvpRooms.forfeit(client.charId, `${client.name} đã đầu hàng.`);
           break;
       }
     });
@@ -278,9 +293,9 @@ export function attachWebSocketHub(server: HttpServer, db: DatabaseSync): HubHan
       clientsByWs.delete(ws);
       const qIdx = pvpQueue.indexOf(client.charId);
       if (qIdx >= 0) pvpQueue.splice(qIdx, 1);
-      pvpRooms.handleDisconnectOrForfeit(client.charId, `${client.name} mất kết nối!`);
       if (clientsByCharId.get(client.charId)?.ws === ws) {
         clientsByCharId.delete(client.charId);
+        pvpInvites.delete(client.charId);
       }
       broadcastPresence();
     });

@@ -1,3 +1,4 @@
+import { getStoredAuthToken } from './http';
 import type { WsClientMsg, WsServerMsg } from '../../../shared/types';
 
 type Listener = (msg: WsServerMsg) => void;
@@ -13,7 +14,7 @@ class WsClient {
     this.charId = charId;
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       if (this.ws.readyState === WebSocket.OPEN) {
-        this.send({ type: 'auth', charId });
+        this.send({ type: 'auth', charId, token: getStoredAuthToken() });
       }
       return;
     }
@@ -26,7 +27,7 @@ class WsClient {
     ws.onopen = () => {
       this.connected = true;
       if (this.charId) {
-        this.send({ type: 'auth', charId: this.charId });
+        this.send({ type: 'auth', charId: this.charId, token: getStoredAuthToken() });
       }
     };
 

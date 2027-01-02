@@ -67,7 +67,7 @@ const REALM_LANDMASSES: RealmLandmass[] = [
     labelY: 392,
     fill: 'rgba(62,168,117,0.11)',
     stroke: 'rgba(62,168,117,0.34)',
-    accent: '#3ea875',
+    accent: '#62b894',
     path: 'M78 446 C96 382 222 368 318 378 C412 370 508 408 502 478 C494 552 386 588 268 574 C156 576 74 534 78 446 Z',
     innerPath: 'M118 456 C140 412 246 402 328 412 C402 414 456 442 452 482 C446 528 362 548 272 540 C174 542 114 508 118 456 Z',
   },
@@ -76,9 +76,9 @@ const REALM_LANDMASSES: RealmLandmass[] = [
     label: 'TU TIÊN GIỚI',
     labelX: 550,
     labelY: 82,
-    fill: 'rgba(212,168,83,0.09)',
-    stroke: 'rgba(212,168,83,0.32)',
-    accent: '#d4a853',
+    fill: 'rgba(227,176,75,0.09)',
+    stroke: 'rgba(227,176,75,0.32)',
+    accent: '#e3b04b',
     path: 'M348 168 C398 78 588 46 742 66 C836 86 858 206 844 338 C860 442 868 582 786 638 C684 676 574 634 556 528 C524 410 340 378 334 268 C326 226 334 192 348 168 Z',
     innerPath: 'M394 198 C444 126 594 102 722 118 C786 138 796 244 782 348 C796 442 802 544 748 582 C682 612 612 586 594 498 C572 396 392 346 394 198 Z',
   },
@@ -111,7 +111,7 @@ const REALM_LANDMASSES: RealmLandmass[] = [
     labelY: 618,
     fill: 'rgba(220,76,76,0.1)',
     stroke: 'rgba(220,76,76,0.34)',
-    accent: '#dc4c4c',
+    accent: '#c53a24',
     path: 'M878 684 C948 616 1124 624 1236 558 C1346 498 1482 544 1488 648 C1480 762 1364 888 1222 900 C1062 910 864 854 848 768 C840 732 856 704 878 684 Z',
     innerPath: 'M926 708 C988 656 1138 660 1232 608 C1318 558 1420 594 1426 666 C1420 748 1332 842 1218 852 C1088 860 924 816 908 756 Z',
   },
@@ -120,8 +120,8 @@ const REALM_LANDMASSES: RealmLandmass[] = [
     label: 'THIÊN GIỚI',
     labelX: 1365,
     labelY: 88,
-    fill: 'rgba(212,168,83,0.11)',
-    stroke: 'rgba(212,168,83,0.4)',
+    fill: 'rgba(227,176,75,0.11)',
+    stroke: 'rgba(227,176,75,0.4)',
     accent: '#f0cb78',
     path: 'M1162 114 C1222 52 1418 42 1528 118 C1586 184 1592 318 1526 368 C1424 396 1304 374 1232 292 C1154 242 1120 162 1162 114 Z',
     innerPath: 'M1206 134 C1256 90 1408 82 1486 138 C1532 192 1538 286 1486 324 C1408 346 1318 326 1264 264 Z',
@@ -139,10 +139,10 @@ const REALM_LANDMASSES: RealmLandmass[] = [
 ];
 
 function threatDotColor(threat = 1): string {
-  if (threat >= 2.0) return '#dc4c4c';
+  if (threat >= 2.0) return '#c53a24';
   if (threat >= 1.6) return '#d97736';
-  if (threat >= 1.25) return '#d4a853';
-  return '#3ea875';
+  if (threat >= 1.25) return '#e3b04b';
+  return '#62b894';
 }
 
 export const OverviewWorldMap: React.FC = () => {
@@ -293,7 +293,7 @@ export const OverviewWorldMap: React.FC = () => {
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-[#0c0d10] p-3'
+          ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-[#1b0d0a] p-3'
           : 'flex flex-col gap-2'
       }
     >
@@ -303,7 +303,7 @@ export const OverviewWorldMap: React.FC = () => {
           <button
             onClick={() => setRealmFilter('all')}
             className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              realmFilter === 'all' ? 'bg-[#f4f2ee] text-[#0f0f11]' : 'bg-[#1e1e22] text-[#b5b0a6] hover:text-[#f4f2ee]'
+              realmFilter === 'all' ? 'bg-[#f4ead6] text-[#1b0d0a]' : 'bg-[#40231c] text-[#cdb99c] hover:text-[#f4ead6]'
             }`}
           >
             Tất cả (16)
@@ -314,8 +314,8 @@ export const OverviewWorldMap: React.FC = () => {
               onClick={() => setRealmFilter(rid)}
               className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
                 realmFilter === rid
-                  ? 'bg-[#26262b] text-[#d4a853] border border-[#d4a853]/45'
-                  : 'bg-[#1e1e22] text-[#b5b0a6] hover:text-[#f4f2ee]'
+                  ? 'bg-[#4b2b22] text-[#e3b04b] border border-[#e3b04b]/45'
+                  : 'bg-[#40231c] text-[#cdb99c] hover:text-[#f4ead6]'
               }`}
             >
               {REALMS[rid].name}
@@ -324,21 +324,21 @@ export const OverviewWorldMap: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div className="inline-flex items-center rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#141417] p-0.5">
+          <div className="inline-flex items-center rounded-[4px] border border-[rgba(244,234,214,0.12)] bg-[#2b1511] p-0.5">
             <button
               onClick={() => setZoom((z) => clampZoom(z - 0.2))}
               title="Thu nhỏ"
-              className="rounded-[6px] p-1.5 text-[#f4f2ee] hover:bg-[#222228] cursor-pointer"
+              className="rounded-[6px] p-1.5 text-[#f4ead6] hover:bg-[#40231c] cursor-pointer"
             >
               <ZoomOut className="h-4 w-4 stroke-[2]" />
             </button>
-            <span className="px-2 font-mono-num text-[11px] text-[#f4f2ee] min-w-[44px] text-center">
+            <span className="px-2 font-mono-num text-[11px] text-[#f4ead6] min-w-[44px] text-center">
               {Math.round(zoom * 100)}%
             </span>
             <button
               onClick={() => setZoom((z) => clampZoom(z + 0.2))}
               title="Phóng to"
-              className="rounded-[6px] p-1.5 text-[#f4f2ee] hover:bg-[#222228] cursor-pointer"
+              className="rounded-[6px] p-1.5 text-[#f4ead6] hover:bg-[#40231c] cursor-pointer"
             >
               <ZoomIn className="h-4 w-4 stroke-[2]" />
             </button>
@@ -347,7 +347,7 @@ export const OverviewWorldMap: React.FC = () => {
           <button
             onClick={handleCenterOnPlayer}
             title="Đưa về vị trí đang đứng"
-            className="inline-flex items-center gap-1 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1.5 text-xs font-medium text-[#d4a853] hover:border-[#d4a853]/60 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[4px] border border-[rgba(244,234,214,0.12)] bg-[#40231c] px-2.5 py-1.5 text-xs font-medium text-[#e3b04b] hover:border-[#e3b04b]/60 cursor-pointer"
           >
             <Crosshair className="h-3.5 w-3.5 stroke-[1.6]" />
             <span className="hidden sm:inline">Vị trí</span>
@@ -356,7 +356,7 @@ export const OverviewWorldMap: React.FC = () => {
           <button
             onClick={handleResetView}
             title="Khớp toàn bản đồ"
-            className="inline-flex items-center gap-1 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1.5 text-xs font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[4px] border border-[rgba(244,234,214,0.12)] bg-[#40231c] px-2.5 py-1.5 text-xs font-medium text-[#cdb99c] hover:text-[#f4ead6] cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5 stroke-[1.6]" />
             <span className="hidden sm:inline">Khớp</span>
@@ -364,10 +364,10 @@ export const OverviewWorldMap: React.FC = () => {
 
           <button
             onClick={() => setIsFullscreen((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-medium cursor-pointer ${
               isFullscreen
-                ? 'border-[#d4a853]/60 bg-[#201d17] text-[#d4a853]'
-                : 'border-[rgba(244,242,238,0.16)] bg-[#1e1e22] text-[#f4f2ee] hover:border-[#d4a853]/60'
+                ? 'border-[#e3b04b]/60 bg-[#311914] text-[#e3b04b]'
+                : 'border-[rgba(244,234,214,0.16)] bg-[#40231c] text-[#f4ead6] hover:border-[#e3b04b]/60'
             }`}
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5 stroke-[1.6]" /> : <Maximize2 className="h-3.5 w-3.5 stroke-[1.6]" />}
@@ -383,7 +383,7 @@ export const OverviewWorldMap: React.FC = () => {
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerLeave={endDrag}
-        className={`relative overflow-hidden rounded-[12px] border border-[rgba(212,168,83,0.22)] bg-[#0c0f14] select-none ${
+        className={`relative overflow-hidden rounded-[6px] border border-[rgba(227,176,75,0.22)] bg-[#1b0d0a] select-none ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         } ${
           isFullscreen ? 'flex-1 min-h-0' : 'h-[calc(100dvh-365px)] min-h-[320px] max-h-[500px]'
@@ -406,12 +406,12 @@ export const OverviewWorldMap: React.FC = () => {
           >
             <defs>
               <radialGradient id="atlasOcean" cx="50%" cy="48%" r="65%">
-                <stop offset="0%" stopColor="#171f28" />
-                <stop offset="60%" stopColor="#10151c" />
-                <stop offset="100%" stopColor="#090c11" />
+                <stop offset="0%" stopColor="#3b1a14" />
+                <stop offset="60%" stopColor="#2b1511" />
+                <stop offset="100%" stopColor="#1b0d0a" />
               </radialGradient>
               <pattern id="atlasGrid" width="80" height="80" patternUnits="userSpaceOnUse">
-                <path d="M80 0H0V80" fill="none" stroke="rgba(212,168,83,0.045)" strokeWidth="1" />
+                <path d="M80 0H0V80" fill="none" stroke="rgba(227,176,75,0.045)" strokeWidth="1" />
               </pattern>
               <filter id="routeGlow" x="-20%" y="-20%" width="140%" height="140%">
                 <feGaussianBlur stdDeviation="2.5" result="blur" />
@@ -425,10 +425,10 @@ export const OverviewWorldMap: React.FC = () => {
             {/* Ocean backdrop + cartographic grid */}
             <rect width={SVG_W} height={SVG_H} fill="url(#atlasOcean)" />
             <rect width={SVG_W} height={SVG_H} fill="url(#atlasGrid)" />
-            <rect x="16" y="16" width={SVG_W - 32} height={SVG_H - 32} rx="18" fill="none" stroke="rgba(212,168,83,0.16)" strokeWidth="1.5" />
+            <rect x="16" y="16" width={SVG_W - 32} height={SVG_H - 32} rx="18" fill="none" stroke="rgba(227,176,75,0.16)" strokeWidth="1.5" />
 
             {/* Subtle sea wave accents */}
-            <g stroke="rgba(56,189,248,0.14)" strokeWidth="1.5" fill="none" strokeLinecap="round">
+            <g stroke="rgba(227,176,75,0.16)" strokeWidth="1.5" fill="none" strokeLinecap="round">
               <path d="M90 190 Q125 180 160 190 Q195 200 230 190" />
               <path d="M120 790 Q160 778 200 790 Q240 802 280 790" />
               <path d="M895 72 Q935 60 975 72 Q1015 84 1055 72" />
@@ -463,14 +463,14 @@ export const OverviewWorldMap: React.FC = () => {
             {/* Stylized Cartographic Terrain Details (mountains, pine trees, caldera, ice spires, rifts) */}
             <g opacity="0.5">
               {/* Forest canopy dots */}
-              <g fill="#3ea875" fillOpacity="0.28">
+              <g fill="#62b894" fillOpacity="0.28">
                 <circle cx="385" cy="212" r="7" />
                 <circle cx="404" cy="202" r="9" />
                 <circle cx="486" cy="200" r="8" />
                 <circle cx="510" cy="218" r="7" />
               </g>
               {/* Mountain chevrons around Glacier & Sword Grave */}
-              <g stroke="#d4a853" strokeOpacity="0.34" strokeWidth="1.6" fill="none" strokeLinejoin="round">
+              <g stroke="#e3b04b" strokeOpacity="0.34" strokeWidth="1.6" fill="none" strokeLinejoin="round">
                 <path d="M564 134 L582 104 L600 134 M588 134 L604 112 L620 134" />
                 <path d="M582 326 L598 300 L614 326" />
                 <path d="M768 188 L786 158 L804 188" />
@@ -478,7 +478,7 @@ export const OverviewWorldMap: React.FC = () => {
               {/* Volcano magma glow */}
               <circle cx="725" cy="542" r="38" fill="#f97316" fillOpacity="0.14" />
               {/* Demon / Abyss cracks */}
-              <g stroke="#dc4c4c" strokeOpacity="0.36" strokeWidth="1.8" fill="none" strokeLinecap="round">
+              <g stroke="#c53a24" strokeOpacity="0.36" strokeWidth="1.8" fill="none" strokeLinecap="round">
                 <path d="M1262 678 L1284 702 L1270 726 L1292 752" />
                 <path d="M1402 666 L1420 694 L1404 716" />
               </g>
@@ -490,14 +490,14 @@ export const OverviewWorldMap: React.FC = () => {
 
             {/* Decorative Compass Rose (bottom-left) */}
             <g transform="translate(116, 824)" opacity="0.72">
-              <circle r="48" fill="rgba(12,15,20,0.7)" stroke="rgba(212,168,83,0.42)" strokeWidth="1.4" />
-              <circle r="38" fill="none" stroke="rgba(212,168,83,0.2)" strokeWidth="1" strokeDasharray="3 4" />
-              <path d="M0 -42 L8 -8 L42 0 L8 8 L0 42 L-8 8 L-42 0 L-8 -8 Z" fill="rgba(212,168,83,0.18)" stroke="#d4a853" strokeWidth="1.2" />
-              <path d="M0 -42 L8 -8 L0 0 Z" fill="#d4a853" />
-              <text x="0" y="-56" textAnchor="middle" fill="#d4a853" fontSize="13" fontWeight="700">B</text>
-              <text x="0" y="66" textAnchor="middle" fill="#9c968c" fontSize="11" fontWeight="600">N</text>
-              <text x="60" y="4" textAnchor="middle" fill="#9c968c" fontSize="11" fontWeight="600">Đ</text>
-              <text x="-60" y="4" textAnchor="middle" fill="#9c968c" fontSize="11" fontWeight="600">T</text>
+              <circle r="48" fill="rgba(27,13,10,0.8)" stroke="rgba(227,176,75,0.42)" strokeWidth="1.4" />
+              <circle r="38" fill="none" stroke="rgba(227,176,75,0.2)" strokeWidth="1" strokeDasharray="3 4" />
+              <path d="M0 -42 L8 -8 L42 0 L8 8 L0 42 L-8 8 L-42 0 L-8 -8 Z" fill="rgba(227,176,75,0.18)" stroke="#e3b04b" strokeWidth="1.2" />
+              <path d="M0 -42 L8 -8 L0 0 Z" fill="#e3b04b" />
+              <text x="0" y="-56" textAnchor="middle" fill="#e3b04b" fontSize="13" fontWeight="700">B</text>
+              <text x="0" y="66" textAnchor="middle" fill="#cdb99c" fontSize="11" fontWeight="600">N</text>
+              <text x="60" y="4" textAnchor="middle" fill="#cdb99c" fontSize="11" fontWeight="600">Đ</text>
+              <text x="-60" y="4" textAnchor="middle" fill="#cdb99c" fontSize="11" fontWeight="600">T</text>
             </g>
 
             {/* Curved Neighbor Routes */}
@@ -509,7 +509,7 @@ export const OverviewWorldMap: React.FC = () => {
                   key={`${rt.from}_${rt.to}`}
                   d={`M${rt.x1} ${rt.y1} Q${rt.cx} ${rt.cy} ${rt.x2} ${rt.y2}`}
                   fill="none"
-                  stroke={active ? 'rgba(212,168,83,0.82)' : 'rgba(244,242,238,0.16)'}
+                  stroke={active ? 'rgba(227,176,75,0.82)' : 'rgba(244,234,214,0.16)'}
                   strokeWidth={active ? 3 : 1.7}
                   strokeDasharray={active ? undefined : '5 6'}
                   filter={active ? 'url(#routeGlow)' : undefined}
@@ -527,7 +527,7 @@ export const OverviewWorldMap: React.FC = () => {
               const selected = zid === selectedZone;
               const here = zid === currentZone;
               const access = checkZoneAccess(char, zid, isAdminBypass);
-              const dotColor = zid === 'hub' ? '#f4f2ee' : threatDotColor(z.baseThreat);
+              const dotColor = zid === 'hub' ? '#f4ead6' : threatDotColor(z.baseThreat);
               const threatTxt = z.baseThreat ? `x${z.baseThreat.toFixed(1)}` : 'An toàn';
 
               return (
@@ -543,25 +543,25 @@ export const OverviewWorldMap: React.FC = () => {
                   className="cursor-pointer"
                 >
                   {here && (
-                    <circle r="30" fill="rgba(212,168,83,0.12)" stroke="#d4a853" strokeWidth="2" opacity="0.85" />
+                    <circle r="30" fill="rgba(227,176,75,0.12)" stroke="#e3b04b" strokeWidth="2" opacity="0.85" />
                   )}
                   {selected && !here && (
-                    <circle r="27" fill="rgba(244,242,238,0.06)" stroke="#f4f2ee" strokeWidth="1.4" strokeDasharray="4 3" />
+                    <circle r="27" fill="rgba(244,234,214,0.06)" stroke="#f4ead6" strokeWidth="1.4" strokeDasharray="4 3" />
                   )}
 
                   <circle
                     r={selected ? 19 : here ? 18 : 15}
-                    fill="#141519"
-                    stroke={selected ? '#d4a853' : access.allowed ? dotColor : '#9c968c'}
+                    fill="#24110e"
+                    stroke={selected ? '#e3b04b' : access.allowed ? dotColor : '#cdb99c'}
                     strokeWidth={selected ? 3.5 : 2.5}
                     strokeDasharray={access.allowed ? undefined : '4 3'}
                   />
-                  <circle r={selected ? 7.5 : 6} fill={here ? '#d4a853' : dotColor} />
+                  <circle r={selected ? 7.5 : 6} fill={here ? '#e3b04b' : dotColor} />
 
                   {/* Lock indicator chip if gated */}
                   {!access.allowed && (
                     <g transform="translate(14, -14)">
-                      <circle r="8.5" fill="#1b1214" stroke="#dc4c4c" strokeWidth="1.4" />
+                      <circle r="8.5" fill="#1b1214" stroke="#c53a24" strokeWidth="1.4" />
                       <path d="M-3 0 V-2.2 A3 3 0 0 1 3 -2.2 V0 M-4 0 H4 V4.5 H-4 Z" fill="none" stroke="#f87171" strokeWidth="1.2" />
                     </g>
                   )}
@@ -574,13 +574,13 @@ export const OverviewWorldMap: React.FC = () => {
                     height={42}
                     rx={8}
                     fill={selected ? '#231f16' : 'rgba(18,19,23,0.92)'}
-                    stroke={selected ? '#d4a853' : here ? 'rgba(212,168,83,0.6)' : 'rgba(244,242,238,0.15)'}
+                    stroke={selected ? '#e3b04b' : here ? 'rgba(227,176,75,0.6)' : 'rgba(244,234,214,0.15)'}
                     strokeWidth={selected ? 1.8 : 1.1}
                   />
                   <text
                     y={41}
                     textAnchor="middle"
-                    fill={selected || here ? '#f4f2ee' : '#e0dbd2'}
+                    fill={selected || here ? '#f4ead6' : '#e0dbd2'}
                     fontSize="13.5"
                     fontWeight={selected || here ? '700' : '600'}
                   >
@@ -589,7 +589,7 @@ export const OverviewWorldMap: React.FC = () => {
                   <text
                     y={58}
                     textAnchor="middle"
-                    fill={selected ? '#d4a853' : '#9c968c'}
+                    fill={selected ? '#e3b04b' : '#cdb99c'}
                     fontSize="11.5"
                     fontWeight="500"
                   >
@@ -602,43 +602,43 @@ export const OverviewWorldMap: React.FC = () => {
         </div>
 
         {/* Subtle interaction hint overlay */}
-        <div className="pointer-events-none absolute left-3 top-3 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#0f1014]/80 px-2.5 py-1 text-[11px] text-[#9c968c]">
+        <div className="pointer-events-none absolute left-3 top-3 rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#24110e]/80 px-2.5 py-1 text-[11px] text-[#bda68a]">
           Kéo để di chuyển · Lăn chuột để zoom
         </div>
       </div>
 
       {/* Compact Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#9c968c] shrink-0">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#d4a853]" /> Đang đứng</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#3ea875]" /> Dễ (F–D)</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#d4a853]" /> Vừa (C–B)</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#d97736]" /> Khó (B–A)</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#dc4c4c]" /> Cấm địa (S–SSS)</span>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#bda68a] shrink-0">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#e3b04b]" /> Đang đứng</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#62b894]" /> Dễ (F–D)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#e3b04b]" /> Vừa (C–B)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#e3b04b]" /> Khó (B–A)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#c53a24]" /> Cấm địa (S–SSS)</span>
         <span className="inline-flex items-center gap-1.5"><Lock className="h-3 w-3 stroke-[1.5]" /> Cần điều kiện</span>
       </div>
 
       {/* Selected Zone & Citadel Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.1)] bg-[#121214] px-3.5 py-2 text-xs shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#24110e] px-3.5 py-2 text-xs shrink-0">
         <div className="space-y-0.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 font-medium text-[#f4f2ee]">
-            <MapPin className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+          <div className="flex flex-wrap items-center gap-2 font-medium text-[#f4ead6]">
+            <MapPin className="h-3.5 w-3.5 stroke-[1.5] text-[#e3b04b]" />
             <span>{selMeta.name}</span>
-            <span className="rounded bg-[#201d17] border border-[#d4a853]/35 px-1.5 py-0.5 text-[11px] text-[#d4a853]">
+            <span className="rounded bg-[#311914] border border-[#e3b04b]/35 px-1.5 py-0.5 text-[11px] text-[#e3b04b]">
               {selCitadel.shortName}
             </span>
-            <span className="text-[#9c968c]">· {selRealm.name} · Lv.{selMeta.minLevel}+</span>
+            <span className="text-[#bda68a]">· {selRealm.name} · Lv.{selMeta.minLevel}+</span>
             {selMeta.baseThreat && (
-              <span className="font-mono-num text-[#d4a853]">· x{selMeta.baseThreat.toFixed(2)}</span>
+              <span className="font-mono-num text-[#e3b04b]">· x{selMeta.baseThreat.toFixed(2)}</span>
             )}
             {selOnlineCount > 0 && (
-              <span className="font-mono-num text-[11px] text-[#3ea875]">· {selOnlineCount} online</span>
+              <span className="font-mono-num text-[11px] text-[#8fd6b4]">· {selOnlineCount} online</span>
             )}
           </div>
-          <div className="text-[11px] text-[#9c968c] truncate">
-            Quái riêng: {selCitadel.exclusiveMonsters.map((m) => m.name).join(' · ')} · Boss: <span className="text-[#fca5a5]">{selCitadel.citadelBoss.name}</span>
+          <div className="text-[11px] text-[#bda68a] truncate">
+            Quái riêng: {selCitadel.exclusiveMonsters.map((m) => m.name).join(' · ')} · Boss: <span className="text-[#ffb7a3]">{selCitadel.citadelBoss.name}</span>
           </div>
           {!selAccess.allowed && (
-            <div className="text-[11px] text-[#dc4c4c]">{selAccess.reason}</div>
+            <div className="text-[11px] text-[#ff8f72]">{selAccess.reason}</div>
           )}
           {!levelOk && (
             <div className="text-[11px] text-[#f0cb78]">Cần đạt tối thiểu Lv.{selMeta.minLevel} để di chuyển (hiện tại Lv.{char.level}).</div>
@@ -649,7 +649,7 @@ export const OverviewWorldMap: React.FC = () => {
           {isHere && (
             <button
               onClick={() => store.setActiveModal('city')}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#d4a853]/50 bg-[#201d17] px-3 py-2 text-xs font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c]"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#e3b04b]/50 bg-[#311914] px-3 py-2 text-xs font-medium text-[#e3b04b] cursor-pointer hover:bg-[#40231c]"
             >
               <span>Vào Thành trì</span>
             </button>
@@ -657,7 +657,7 @@ export const OverviewWorldMap: React.FC = () => {
           {!hasMap && (
             <button
               onClick={() => store.buyWorldMap(getMapItemIdForZone(selectedZone))}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] px-3 py-2 text-xs font-medium text-[#f4f2ee] cursor-pointer hover:border-[#d4a853]/50"
+              className="inline-flex items-center gap-1.5 rounded-[4px] border border-[rgba(244,234,214,0.14)] bg-[#40231c] px-3 py-2 text-xs font-medium text-[#f4ead6] cursor-pointer hover:border-[#e3b04b]/50"
             >
               <Compass className="h-3.5 w-3.5 stroke-[1.5]" />
               <span>Mua bản đồ</span>
@@ -666,7 +666,7 @@ export const OverviewWorldMap: React.FC = () => {
           <button
             disabled={isHere || !selAccess.allowed || !levelOk}
             onClick={() => (selectedZone === 'hub' ? store.recallToHub() : store.travelToZone(selectedZone))}
-            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#f4f2ee] px-4 py-2 text-xs font-medium text-[#0f0f11] disabled:opacity-45 cursor-pointer hover:bg-[#e5e2dc]"
+            className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#f4ead6] px-4 py-2 text-xs font-medium text-[#1b0d0a] disabled:opacity-45 cursor-pointer hover:bg-[#f4ead6]"
           >
             <Navigation className="h-3.5 w-3.5 stroke-[1.5]" />
             <span>{isHere ? 'Đang ở đây' : !levelOk ? `Cần Lv.${selMeta.minLevel}` : `Đến vùng (${tpFee} LT)`}</span>

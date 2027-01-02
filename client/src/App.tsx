@@ -157,7 +157,7 @@ export const App: React.FC = () => {
           break;
         case 'mailbox:new':
           store.setUnclaimedMailCount(store.unclaimedMailCount + 1);
-          store.pushToast('📬 Có Thư Mới Thương Hội!', msg.title, 'loot');
+          store.pushToast('Có Thư Mới Thương Hội!', msg.title, 'loot');
           sfx.playTrade();
           break;
         case 'pvp:queued':
@@ -192,33 +192,45 @@ export const App: React.FC = () => {
             opponentRating: 1000,
           });
           break;
-        case 'pvp:opponent_state':
-          store.updateActivePvpRemote({
-            remoteX: msg.x,
-            remoteY: msg.y,
-            remoteAim: msg.aimAngle,
-            opponentHp: msg.hp,
+        case 'pvp:duel':
+          store.setDuelView({
+            roomId: msg.roomId,
+            you: msg.you,
+            round: msg.round,
+            endsAt: Date.now() + msg.endsInMs,
+            fighters: msg.fighters,
+            events: msg.events,
+            youReady: msg.youReady,
+            foeReady: msg.foeReady,
+            receivedAt: Date.now(),
           });
           break;
-        case 'pvp:hp_sync':
-          store.updateCharacter((c) => ({ ...c, hp: msg.yourHp }));
-          store.updateActivePvpRemote({ opponentHp: msg.opponentHp });
+        case 'auth:ok': {
+          // After a reconnect the server replays a running duel; if it does not, the duel is gone
+          const connectedAt = Date.now();
+          if (store.activePvp?.mode !== 'live' || store.duelResult) break;
+          window.setTimeout(() => {
+            const s = useGameStore.getState();
+            if (s.activePvp?.mode === 'live' && !s.duelResult && (s.duelView?.receivedAt ?? 0) < connectedAt) {
+              s.closeDuel();
+              s.pushToast('Trận đấu đã dừng', 'Mất kết nối quá lâu nên trận không còn nữa.', 'warn');
+            }
+          }, 1500);
+          break;
+        }
+        case 'error':
+          store.pushToast('Chưa thực hiện được', msg.message, 'warn');
           break;
         case 'pvp:end': {
           const myId = store.character?.id;
           const won = msg.winnerId === myId;
-          store.endPvpSession(
-            won,
-            `${msg.reason} (${won ? '+' : ''}${msg.ratingDelta} Elo, +${msg.goldReward} Linh Thạch)`,
-            (store.character?.gold ?? 0) + msg.goldReward,
-            (store.character?.pvpRating ?? 1000) + msg.ratingDelta
-          );
+          store.finishDuel({ won, reason: msg.reason, gold: msg.goldReward, rating: msg.ratingDelta });
           break;
         }
         case 'world:event_announce':
           store.setWorldEvent(msg.event);
-          store.showGlobalBanner('✨ BẢO VẬT SỰ KIỆN HÀNG NGÀY XUẤT THẾ!', msg.message, 'event');
-          store.pushToast('✨ Sự Kiện Toàn Server!', msg.message, 'system');
+          store.showGlobalBanner('BẢO VẬT SỰ KIỆN HÀNG NGÀY XUẤT THẾ!', msg.message, 'event');
+          store.pushToast('Sự Kiện Toàn Server!', msg.message, 'system');
           sfx.playLevelUp();
           break;
         case 'world:event_claimed':
@@ -229,8 +241,8 @@ export const App: React.FC = () => {
               claimedAt: Date.now(),
             });
           }
-          store.showGlobalBanner('🏆 Sự Kiện Đã Có Chủ!', msg.message, 'event');
-          store.pushToast('🏆 Dị Bảo Đã Được Nhặt!', msg.message, 'loot');
+          store.showGlobalBanner('Sự Kiện Đã Có Chủ!', msg.message, 'event');
+          store.pushToast('Dị Bảo Đã Được Nhặt!', msg.message, 'loot');
           break;
         case 'world:announcement':
           store.showGlobalBanner(msg.title, msg.message, msg.tone ?? 'city');
@@ -241,11 +253,11 @@ export const App: React.FC = () => {
           break;
         case 'world:boss_defeated':
           store.showGlobalBanner(
-            '🐉 WORLD BOSS ĐÃ BỊ TIÊU DIỆT!',
+            'WORLD BOSS ĐÃ BỊ TIÊU DIỆT!',
             `${msg.bossName} bị hạ bởi ${msg.killerName}! ${msg.message}`,
             'event'
           );
-          store.pushToast('🐉 World Boss Gục Ngã!', `${msg.bossName} bị hạ bởi ${msg.killerName}!`, 'loot');
+          store.pushToast('World Boss Gục Ngã!', `${msg.bossName} bị hạ bởi ${msg.killerName}!`, 'loot');
           sfx.playLevelUp();
           api.getCurrentWorldBoss().then(store.setWorldBoss).catch(() => {});
           break;
@@ -289,7 +301,7 @@ export const App: React.FC = () => {
   if (!authChecked) {
     return (
       <>
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#12100e] p-4">
+        <div className="min-h-screen w-full flex items-center justify-center bg-[#24110e] p-4">
           <div className="w-full max-w-md">
             <PanelSkeleton compact label="Đang kết nối Thiên Đạo Hệ Thống..." />
           </div>
@@ -302,7 +314,7 @@ export const App: React.FC = () => {
   if (authError && !authUser) {
     return (
       <>
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#12100e] p-4">
+        <div className="min-h-screen w-full flex items-center justify-center bg-[#24110e] p-4">
           <div className="w-full max-w-md space-y-3">
             <ErrorRetryBanner
               title="Kết nối máy chủ gián đoạn"
@@ -368,7 +380,7 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className="relative min-h-screen w-full bg-[#0f0f11]">
+    <div className="relative min-h-screen w-full bg-[#1b0d0a]">
       <NumericDashboard renderPage={renderPage} />
       <HotkeysOverlay />
       <OfflineSleepModal />

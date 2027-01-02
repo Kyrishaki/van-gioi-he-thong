@@ -6,6 +6,7 @@ import type {
   GuildKind,
   GuildMemberInfo,
   GuildRoleKey,
+  CharacterState,
   ItemInstance,
   PartyInfo,
   PlayerCityInfo,
@@ -890,6 +891,49 @@ export function createSocialRouter(db: DatabaseSync, hub: HubHandle): Router {
       'death'
     );
     res.status(201).json({ id, zone: zId, x, y });
+  });
+
+  /** A fallen character leaves one item to the account's next character. */
+  router.post('/heirloom', (req, res) => {
+    const user = getAuthUser(db, req);
+    if (!user) {
+      res.status(401).json({ error: 'Vui lòng đăng nhập.' });
+      return;
+    }
+    const { charId, itemUid } = req.body as { charId?: string; itemUid?: string };
+    const row = charId
+      ? (db.prepare('SELECT user_id, name, is_dead, state_json FROM characters WHERE id = ?').get(charId) as
+          | { user_id: string; name: string; is_dead: number; state_json: string }
+          | undefined)
+      : undefined;
+    if (!row || row.user_id !== user.id) {
+      res.status(404).json({ error: 'Không tìm thấy nhân vật.' });
+      return;
+    }
+    const state = JSON.parse(row.state_json) as CharacterState;
+    if (!Number(row.is_dead) && !state.isDead) {
+      res.status(400).json({ error: 'Chỉ nhân vật đã ngã xuống mới để lại di vật.' });
+      return;
+    }
+    const item = [...Object.values(state.equipment ?? {}), ...(state.inventory ?? [])].find((i) => i?.uid === itemUid);
+    if (!item) {
+      res.status(400).json({ error: 'Không tìm thấy món đồ này.' });
+      return;
+    }
+    const ins = db
+      .prepare('INSERT OR IGNORE INTO heirlooms (char_id, user_id, from_name, item_json, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(charId!, user.id, row.name, JSON.stringify({ ...item, quantity: 1 }), Date.now());
+    if (ins.changes === 0) {
+      res.status(409).json({ error: 'Nhân vật này đã để lại di vật rồi.' });
+      return;
+    }
+    // The same item must not also be looted from the grave
+    db.prepare("UPDATE tombstones SET loot_json = ? WHERE char_id = ? AND json_extract(loot_json, '$.uid') = ?").run(
+      JSON.stringify(createStaticItem('chest_C', 1)),
+      charId!,
+      item.uid
+    );
+    res.status(201).json({ itemName: item.name });
   });
 
   router.post('/tombstones/:id/loot', (req, res) => {

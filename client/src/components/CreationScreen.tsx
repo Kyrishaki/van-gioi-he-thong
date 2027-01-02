@@ -41,7 +41,7 @@ import { getTalentRank, rollRandomTalents, TALENT_TIER_WEIGHTS, TALENTS } from '
 import { rollRandomSystem, SYSTEM_GENRE_META, SYSTEM_TIER_WEIGHTS, SYSTEMS } from '../../../shared/systems';
 import { RANK_META, RANK_ORDER } from '../../../shared/ranks';
 import type { RngCategoryId } from '../../../shared/rngStats';
-import { getEffectiveSystemActiveCooldown } from '../../../shared/alchemy';
+import { getPlaystyle } from '../../../shared/playstyles';
 import { SKILL_MAP } from '../../../shared/skills';
 import { RankBadge } from './RankBadge';
 import { RngStatsModal } from './RngStatsModal';
@@ -68,22 +68,22 @@ const CLOAK_COLORS = ['#2d5a8c', '#9c3232', '#5b4482', '#2d6e53', '#a87424', '#2
 const COIN_BADGE: Record<CoinFace, { label: string; cls: string; title: string }> = {
   yang: {
     label: '+2',
-    cls: 'bg-[#2b2418] text-[#e5be73] border-[#d4a853]/55',
+    cls: 'bg-[#40231c] text-[#e3b04b] border-[#e3b04b]/55',
     title: 'Xu Dương (+2 điểm)',
   },
   yin: {
     label: '+1',
-    cls: 'bg-[#1c1a18] text-[#c4bdb2] border-[rgba(239,233,222,0.18)]',
+    cls: 'bg-[#311914] text-[#cdb99c] border-[rgba(244,234,214,0.18)]',
     title: 'Xu Âm (+1 điểm)',
   },
   supreme: {
     label: '+5',
-    cls: 'bg-[#d4a853] text-[#12110f] border-[#efe9de]/80 font-semibold',
+    cls: 'bg-[#e3b04b] text-[#24110e] border-[#f4ead6]/80 font-semibold',
     title: 'Xu Thiên Kim (+5 điểm)',
   },
   dark: {
     label: 'Ma',
-    cls: 'bg-[#26171b] text-[#eba0a6] border-[#e5484d]/50',
+    cls: 'bg-[#4a1a12] text-[#ffb7a3] border-[#c53a24]/50',
     title: 'Xu Hắc Ám (+0 điểm nhưng +1% Hút Máu & +0.8% Bạo)',
   },
 };
@@ -131,26 +131,26 @@ const CatalogFilterBar: React.FC<CatalogFilterBarProps> = ({
   <div className="space-y-2.5">
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative flex-1 min-w-[200px]">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[1.5] text-[#9c958a]" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[1.5] text-[#bda68a]" />
         <input
           type="text"
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={searchPlaceholder}
-          className="lg-input w-full rounded-[8px] py-2 pl-9 pr-8 text-xs"
+          className="lg-input w-full rounded-[4px] py-2 pl-9 pr-8 text-xs"
         />
         {search && (
           <button
             type="button"
             onClick={() => onSearchChange('')}
             aria-label="Xóa tìm kiếm"
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[4px] p-1 text-[#9c958a] hover:text-[#efe9de] cursor-pointer"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-[4px] p-1 text-[#bda68a] hover:text-[#f4ead6] cursor-pointer"
           >
             <X className="h-3.5 w-3.5 stroke-[1.5]" />
           </button>
         )}
       </div>
-      <span className="font-mono-num text-xs text-[#9c958a]">
+      <span className="font-mono-num text-xs text-[#bda68a]">
         {filteredCount}/{totalCount} mục
       </span>
     </div>
@@ -161,8 +161,8 @@ const CatalogFilterBar: React.FC<CatalogFilterBarProps> = ({
         onClick={() => onRankChange('all')}
         className={`rounded-[6px] border px-2.5 py-1 transition-colors cursor-pointer ${
           rankFilter === 'all'
-            ? 'border-[#efe9de]/60 bg-[#efe9de] text-[#12110f]'
-            : 'border-[rgba(239,233,222,0.08)] bg-[#1c1a18] text-[#c4bdb2] hover:border-[rgba(239,233,222,0.2)]'
+            ? 'border-[#f4ead6]/60 bg-[#f4ead6] text-[#24110e]'
+            : 'border-[rgba(244,234,214,0.08)] bg-[#311914] text-[#cdb99c] hover:border-[rgba(244,234,214,0.2)]'
         }`}
       >
         Tất cả ({totalCount})
@@ -179,11 +179,11 @@ const CatalogFilterBar: React.FC<CatalogFilterBarProps> = ({
             onClick={() => onRankChange(rk)}
             className={`font-mono-num rounded-[6px] border px-2.5 py-1 transition-colors cursor-pointer ${
               active
-                ? 'border-[#d4a853] bg-[#d4a853] text-[#12110f] font-semibold'
-                : 'border-[rgba(239,233,222,0.08)] bg-[#1c1a18] text-[#c4bdb2] hover:border-[rgba(239,233,222,0.2)]'
+                ? 'border-[#e3b04b] bg-[#e3b04b] text-[#24110e] font-semibold'
+                : 'border-[rgba(244,234,214,0.08)] bg-[#311914] text-[#cdb99c] hover:border-[rgba(244,234,214,0.2)]'
             }`}
           >
-            {rk} <span className={active ? 'text-[#12110f]/75' : 'text-[#9c958a]'}>{cnt}</span>
+            {rk} <span className={active ? 'text-[#24110e]/75' : 'text-[#bda68a]'}>{cnt}</span>
           </button>
         );
       })}
@@ -427,7 +427,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
         name: name.trim(),
         avatar: {
           cloakColor,
-          trimColor: '#d4a853',
+          trimColor: '#e3b04b',
           auraColor: system.color,
         },
         coinRolls: rolls,
@@ -462,18 +462,18 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
     <div ref={scrollContainerRef} className="lg-backdrop h-dvh w-full overflow-y-auto px-3 py-3 sm:px-4 sm:py-6">
       <div className="mx-auto max-w-6xl space-y-5">
         {isAdmin && (
-          <div className="sys-panel sys-panel-gold flex flex-wrap items-center justify-between gap-2 rounded-[12px] px-4 py-2.5 text-xs">
-            <span className="inline-flex items-center gap-2 font-medium text-[#d4a853]">
+          <div className="sys-panel sys-panel-gold flex flex-wrap items-center justify-between gap-2 rounded-[6px] px-4 py-2.5 text-xs">
+            <span className="inline-flex items-center gap-2 font-medium text-[#e3b04b]">
               <Shield className="h-4 w-4 stroke-[1.5]" />
               <span>Admin · Tối đa 20 nhân vật</span>
             </span>
             <button
               type="button"
               onClick={() => setAdminManualMode((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1 font-medium transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1 font-medium transition-colors cursor-pointer ${
                 adminManualMode
-                  ? 'border-[#d4a853]/60 bg-[#d4a853]/15 text-[#efe9de]'
-                  : 'lg-btn-ghost text-[#c4bdb2]'
+                  ? 'border-[#e3b04b]/60 bg-[#e3b04b]/15 text-[#f4ead6]'
+                  : 'lg-btn-ghost text-[#cdb99c]'
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5 stroke-[1.5]" />
@@ -483,20 +483,20 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
         )}
 
         {/* Ledger Top Header & 4-Step Progress Bar */}
-        <div className="sys-panel rounded-[16px] p-4 sm:p-5 space-y-4">
+        <div className="sys-panel rounded-[6px] p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={onCancel}
-                className="lg-btn-ghost inline-flex items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4a853]/60"
+                className="lg-btn-ghost inline-flex items-center gap-2 rounded-[4px] px-3 py-2 text-xs font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e3b04b]/60"
               >
-                <ArrowLeft className="h-4 w-4 stroke-[1.5] text-[#9c958a]" />
+                <ArrowLeft className="h-4 w-4 stroke-[1.5] text-[#bda68a]" />
                 <span>Quay lại</span>
               </button>
               <div>
-                <div className="text-xs font-medium text-[#d4a853]">Sổ Khởi Tạo Ký Chủ</div>
-                <h1 className="font-fantasy text-xl sm:text-2xl font-semibold text-[#efe9de] tracking-tight">
+                <div className="text-xs font-medium text-[#e3b04b]">Sổ Khởi Tạo Ký Chủ</div>
+                <h1 className="font-fantasy text-xl sm:text-2xl font-semibold text-[#f4ead6] tracking-tight">
                   Biên Niên Ký Khai Sinh
                 </h1>
               </div>
@@ -508,14 +508,14 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 setStatsTab(step === 2 ? 'coins' : step === 3 ? 'talents' : step === 4 ? 'systems' : 'all');
                 setStatsOpen(true);
               }}
-              className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-xs font-medium text-[#c4bdb2] hover:text-[#efe9de] cursor-pointer"
+              className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-xs font-medium text-[#cdb99c] hover:text-[#f4ead6] cursor-pointer"
             >
-              <BarChart3 className="h-4 w-4 stroke-[1.5] text-[#d4a853]" />
+              <BarChart3 className="h-4 w-4 stroke-[1.5] text-[#e3b04b]" />
               <span>Bảng tỉ lệ RNG</span>
             </button>
           </div>
 
-          <div className="grimoire-divider h-px w-full bg-[rgba(212,168,83,0.22)]" />
+          <div className="grimoire-divider h-px w-full bg-[rgba(227,176,75,0.22)]" />
 
           {/* 4-Step Progress Bar */}
           <nav aria-label="Tiến trình khởi tạo" className="grid grid-cols-4 gap-1.5 sm:gap-2">
@@ -529,28 +529,28 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   type="button"
                   disabled={!canJump && !isCurrent}
                   onClick={() => canJump && setStep(item.num)}
-                  className={`flex flex-col items-center gap-1.5 rounded-[10px] border px-1.5 py-2 text-center transition-colors sm:flex-row sm:gap-3 sm:px-3 sm:py-2.5 sm:text-left ${
+                  className={`flex flex-col items-center gap-1.5 rounded-[6px] border px-1.5 py-2 text-center transition-colors sm:flex-row sm:gap-3 sm:px-3 sm:py-2.5 sm:text-left ${
                     isCurrent
-                      ? 'border-[#d4a853]/70 bg-[#262421] text-[#efe9de]'
+                      ? 'border-[#e3b04b]/70 bg-[#40231c] text-[#f4ead6]'
                       : isDone
-                        ? 'border-[#4cc38a]/35 bg-[#1c1a18] text-[#c4bdb2] hover:border-[#4cc38a]/60 cursor-pointer'
-                        : 'border-[rgba(239,233,222,0.08)] bg-[#161513] text-[#9c958a] cursor-default'
+                        ? 'border-[#62b894]/35 bg-[#311914] text-[#cdb99c] hover:border-[#62b894]/60 cursor-pointer'
+                        : 'border-[rgba(244,234,214,0.08)] bg-[#2b1511] text-[#bda68a] cursor-default'
                   }`}
                 >
                   <span
-                    className={`font-mono-num flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border text-xs font-semibold ${
+                    className={`font-mono-num flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border text-xs font-semibold ${
                       isCurrent
-                        ? 'border-[#d4a853] bg-[#d4a853] text-[#12110f]'
+                        ? 'border-[#e3b04b] bg-[#e3b04b] text-[#24110e]'
                         : isDone
-                          ? 'border-[#4cc38a]/50 bg-[#4cc38a]/15 text-[#4cc38a]'
-                          : 'border-[rgba(239,233,222,0.14)] bg-[#1c1a18] text-[#9c958a]'
+                          ? 'border-[#62b894]/50 bg-[#62b894]/15 text-[#8fd6b4]'
+                          : 'border-[rgba(244,234,214,0.14)] bg-[#311914] text-[#bda68a]'
                     }`}
                   >
                     {isDone ? <Check className="h-4 w-4 stroke-[1.75]" /> : item.num}
                   </span>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">{item.label}</div>
-                    <div className="text-[11px] text-[#9c958a] truncate hidden sm:block">{item.sub}</div>
+                    <div className="text-[11px] text-[#bda68a] truncate hidden sm:block">{item.sub}</div>
                   </div>
                 </button>
               );
@@ -564,13 +564,13 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
           <div className="min-w-0">
             {/* STEP 1: IDENTITY, BIO, RACE & ORIGIN */}
             {step === 1 && (
-              <div className="sys-panel sys-unfold rounded-[16px] p-5 sm:p-6 space-y-5">
+              <div className="sys-panel sys-unfold rounded-[6px] p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-fantasy text-xl font-semibold text-[#efe9de]">
+                    <h2 className="font-fantasy text-xl font-semibold text-[#f4ead6]">
                       Chương I · Lập Đạo Hiệu & Lai Lịch
                     </h2>
-                    <p className="mt-0.5 text-xs text-[#9c958a]">
+                    <p className="mt-0.5 text-xs text-[#bda68a]">
                       Ghi danh tên gọi, bối cảnh xuất thân và huyết mạch bẩm sinh
                     </p>
                   </div>
@@ -582,9 +582,9 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       setRaceId(rollRandomRace());
                       setOriginId(rollRandomOrigin().id);
                     }}
-                    className="lg-btn-ghost inline-flex items-center gap-2 rounded-[8px] px-3 py-2 text-xs font-medium text-[#efe9de] cursor-pointer"
+                    className="lg-btn-ghost inline-flex items-center gap-2 rounded-[4px] px-3 py-2 text-xs font-medium text-[#f4ead6] cursor-pointer"
                   >
-                    <Dices className="h-4 w-4 stroke-[1.5] text-[#d4a853]" />
+                    <Dices className="h-4 w-4 stroke-[1.5] text-[#e3b04b]" />
                     <span>Gieo lại cả 3</span>
                   </button>
                 </div>
@@ -592,7 +592,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 {/* Name & Cloak Color */}
                 <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                   <div>
-                    <label className="mb-1.5 block text-xs font-medium text-[#c4bdb2]">
+                    <label className="mb-1.5 block text-xs font-medium text-[#cdb99c]">
                       Đạo hiệu (2–24 ký tự)
                     </label>
                     <input
@@ -600,21 +600,21 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       onChange={(e) => setName(e.target.value)}
                       maxLength={24}
                       placeholder="Nhập tên ký chủ..."
-                      className="lg-input w-full rounded-[10px] px-4 py-2.5 text-sm font-medium"
+                      className="lg-input w-full rounded-[6px] px-4 py-2.5 text-sm font-medium"
                     />
                     {(nameStatus.checking || name.trim().length > 0) && (
                       <div className="mt-1.5 text-xs">
                         {nameStatus.checking && (
-                          <span className="text-[#5b9bd5]">Đang kiểm tra tên...</span>
+                          <span className="text-[#a9cbe2]">Đang kiểm tra tên...</span>
                         )}
                         {!nameStatus.checking && nameStatus.available && (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-[#4cc38a]">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-[#8fd6b4]">
                             <CheckCircle2 className="h-3.5 w-3.5 stroke-[1.5]" />
                             <span>Đạo hiệu hợp lệ</span>
                           </span>
                         )}
                         {!nameStatus.checking && !nameStatus.available && name.trim().length > 0 && (
-                          <span className="inline-flex items-center gap-1.5 font-medium text-[#e5484d]">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-[#ff8f72]">
                             <XCircle className="h-3.5 w-3.5 stroke-[1.5]" />
                             <span>{nameStatus.reason}</span>
                           </span>
@@ -624,10 +624,10 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-xs font-medium text-[#c4bdb2]">
+                    <label className="mb-1.5 block text-xs font-medium text-[#cdb99c]">
                       Sắc áo choàng
                     </label>
-                    <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[rgba(239,233,222,0.1)] bg-[#161513] px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-2 rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#2b1511] px-3 py-2">
                       {CLOAK_COLORS.map((col) => {
                         const picked = cloakColor === col;
                         return (
@@ -638,8 +638,8 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                             aria-label={`Chọn màu áo ${col}`}
                             className={`h-6 w-6 rounded-full border transition-colors cursor-pointer ${
                               picked
-                                ? 'border-[#efe9de] ring-2 ring-[#d4a853]'
-                                : 'border-[rgba(239,233,222,0.2)] hover:border-[#efe9de]/60'
+                                ? 'border-[#f4ead6] ring-2 ring-[#e3b04b]'
+                                : 'border-[rgba(244,234,214,0.2)] hover:border-[#f4ead6]/60'
                             }`}
                             style={{ backgroundColor: col }}
                           />
@@ -651,7 +651,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
                 {/* Gender */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#c4bdb2]">Giới tính</label>
+                  <label className="mb-1.5 block text-xs font-medium text-[#cdb99c]">Giới tính</label>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {(['male', 'female'] as CharacterGender[]).map((gk) => {
                       const gd = GENDER_DEFS[gk];
@@ -674,10 +674,10 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                             },
                             `gender_${gk}`
                           )}
-                          className={`rounded-[12px] border px-4 py-3 text-left text-xs transition-colors cursor-pointer ${
+                          className={`rounded-[6px] border px-4 py-3 text-left text-xs transition-colors cursor-pointer ${
                             selected
-                              ? 'border-[#d4a853] bg-[#262421]'
-                              : 'border-[rgba(239,233,222,0.1)] bg-[#1c1a18] hover:border-[rgba(239,233,222,0.22)]'
+                              ? 'border-[#e3b04b] bg-[#40231c]'
+                              : 'border-[rgba(244,234,214,0.1)] bg-[#311914] hover:border-[rgba(244,234,214,0.22)]'
                           }`}
                         >
                           <div className="flex items-center justify-between font-medium">
@@ -685,12 +685,12 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                               <User className="h-4 w-4 stroke-[1.5]" />
                               <span>{gd.label}</span>
                             </span>
-                            <span className="font-mono-num text-[11px] text-[#c4bdb2]">
+                            <span className="font-mono-num text-[11px] text-[#cdb99c]">
                               {gk === 'male' ? '+ATK · +VIT · -AGI' : '+AGI · +CHA · -ATK'}
                             </span>
                           </div>
                           {showFull && (
-                            <p className="mt-1.5 text-xs leading-relaxed text-[#9c958a]">{gd.summary}</p>
+                            <p className="mt-1.5 text-xs leading-relaxed text-[#bda68a]">{gd.summary}</p>
                           )}
                         </button>
                       );
@@ -701,20 +701,20 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 {/* Background & Age (105 items) */}
                 <div
                   {...sysTipHandlers(buildBackgroundTooltip(curBgDef), `bio_bg_${curBgDef.id}`)}
-                  className={`rounded-[12px] border p-4 space-y-3 text-xs ${
+                  className={`rounded-[6px] border p-4 space-y-3 text-xs ${
                     curBgDef.rank === 'F'
-                      ? 'border-[#e5484d]/35 bg-[#1c1a18]'
+                      ? 'border-[#c53a24]/35 bg-[#311914]'
                       : curBgDef.isSupreme
-                        ? 'border-[#d4a853]/60 bg-[#221f1a]'
-                        : 'border-[rgba(239,233,222,0.1)] bg-[#1c1a18]'
+                        ? 'border-[#e3b04b]/60 bg-[#311914]'
+                        : 'border-[rgba(244,234,214,0.1)] bg-[#311914]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <ScrollText className="h-4 w-4 stroke-[1.5] text-[#d4a853]" />
-                      <span className="text-sm font-medium text-[#efe9de]">Bối cảnh & Tuổi</span>
+                      <ScrollText className="h-4 w-4 stroke-[1.5] text-[#e3b04b]" />
+                      <span className="text-sm font-medium text-[#f4ead6]">Bối cảnh & Tuổi</span>
                       <RankBadge rank={curBgDef.rank} size="sm" />
-                      <span className="font-mono-num text-xs text-[#c4bdb2]">{bio.age} tuổi</span>
+                      <span className="font-mono-num text-xs text-[#cdb99c]">{bio.age} tuổi</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -724,7 +724,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           setStatsOpen(true);
                         }}
                         title="Xem tỉ lệ Bối cảnh"
-                        className="lg-btn-ghost inline-flex items-center rounded-[8px] px-2.5 py-1.5 text-xs text-[#c4bdb2] cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center rounded-[4px] px-2.5 py-1.5 text-xs text-[#cdb99c] cursor-pointer"
                       >
                         <BarChart3 className="h-3.5 w-3.5 stroke-[1.5]" />
                       </button>
@@ -734,17 +734,17 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           sfx.playCardReveal();
                           setBio(rollRandomCharacterBio(gender));
                         }}
-                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-xs font-medium cursor-pointer"
                       >
-                        <Dices className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+                        <Dices className="h-3.5 w-3.5 stroke-[1.5] text-[#e3b04b]" />
                         <span>Đổi</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowBgLibrary((v) => !v)}
-                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium text-[#c4bdb2] cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-xs font-medium text-[#cdb99c] cursor-pointer"
                       >
-                        <BookOpen className="h-3.5 w-3.5 stroke-[1.5] text-[#9c958a]" />
+                        <BookOpen className="h-3.5 w-3.5 stroke-[1.5] text-[#bda68a]" />
                         <span className="font-mono-num">
                           {showBgLibrary ? 'Ẩn thư viện' : `Thư viện (${BACKGROUND_POOL.length})`}
                         </span>
@@ -752,21 +752,21 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     </div>
                   </div>
 
-                  <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] px-3.5 py-2.5 space-y-1">
+                  <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] px-3.5 py-2.5 space-y-1">
                     <div className="font-medium text-sm" style={{ color: RANK_META[curBgDef.rank].color }}>
                       {bio.backgroundTitle}
                     </div>
                     {showFull && (
-                      <div className="text-xs text-[#c4bdb2] leading-relaxed">
+                      <div className="text-xs text-[#cdb99c] leading-relaxed">
                         {bio.ageStageLabel} · {bio.birthplace} · {bio.traitNote} ·{' '}
-                        <span className="text-[#4cc38a]">{getAgeStage(bio.age).desc}</span>
+                        <span className="text-[#8fd6b4]">{getAgeStage(bio.age).desc}</span>
                       </div>
                     )}
                   </div>
 
                   {isAdmin && adminManualMode && (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-[rgba(239,233,222,0.08)] pt-2.5 text-xs">
-                      <span className="text-[#d4a853] font-medium">Tuổi (Admin):</span>
+                    <div className="flex flex-wrap items-center gap-2 border-t border-[rgba(244,234,214,0.08)] pt-2.5 text-xs">
+                      <span className="text-[#e3b04b] font-medium">Tuổi (Admin):</span>
                       <input
                         type="number"
                         min={14}
@@ -776,14 +776,14 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           const a = Math.max(14, Math.min(80, Number(e.target.value) || 20));
                           setBio((prev) => ({ ...prev, age: a, ageStageLabel: getAgeStage(a).label }));
                         }}
-                        className="lg-input font-mono-num w-20 rounded-[8px] px-2.5 py-1 text-xs"
+                        className="lg-input font-mono-num w-20 rounded-[4px] px-2.5 py-1 text-xs"
                       />
-                      <span className="text-[#9c958a]">Mở thư viện để chọn bối cảnh</span>
+                      <span className="text-[#bda68a]">Mở thư viện để chọn bối cảnh</span>
                     </div>
                   )}
 
                   {(showBgLibrary || (isAdmin && adminManualMode)) && (
-                    <div className="space-y-3 border-t border-[rgba(239,233,222,0.08)] pt-3">
+                    <div className="space-y-3 border-t border-[rgba(244,234,214,0.08)] pt-3">
                       <CatalogFilterBar
                         search={bgSearch}
                         onSearchChange={setBgSearch}
@@ -795,7 +795,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                         filteredCount={filteredBackgrounds.length}
                       />
                       {filteredBackgrounds.length === 0 ? (
-                        <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] py-6 text-center text-xs text-[#9c958a]">
+                        <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] py-6 text-center text-xs text-[#bda68a]">
                           Không tìm thấy bối cảnh phù hợp
                         </div>
                       ) : (
@@ -812,12 +812,12 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                   setBio(rollRandomCharacterBio(gender, { age: bio.age, backgroundId: b.id }));
                                 }}
                                 {...sysTipHandlers(buildBackgroundTooltip(b), `bg_${b.id}`)}
-                                className={`rounded-[8px] border px-3 py-2 text-left text-xs transition-colors ${
+                                className={`rounded-[4px] border px-3 py-2 text-left text-xs transition-colors ${
                                   canPick ? 'cursor-pointer' : 'cursor-help'
                                 } ${
                                   picked
-                                    ? 'border-[#d4a853] bg-[#262421] text-[#efe9de]'
-                                    : 'border-[rgba(239,233,222,0.08)] bg-[#161513] text-[#c4bdb2] hover:border-[rgba(239,233,222,0.2)]'
+                                    ? 'border-[#e3b04b] bg-[#40231c] text-[#f4ead6]'
+                                    : 'border-[rgba(244,234,214,0.08)] bg-[#2b1511] text-[#cdb99c] hover:border-[rgba(244,234,214,0.2)]'
                                 }`}
                               >
                                 <div className="flex items-center justify-between gap-2 font-medium">
@@ -826,7 +826,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                   </span>
                                   <RankBadge rank={b.rank} size="sm" />
                                 </div>
-                                <div className="mt-1 truncate text-[11px] text-[#9c958a]">{b.birthplace}</div>
+                                <div className="mt-1 truncate text-[11px] text-[#bda68a]">{b.birthplace}</div>
                               </button>
                             );
                           })}
@@ -837,10 +837,10 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 </div>
 
                 {/* Race Selection (105 items) */}
-                <div className="rounded-[12px] border border-[rgba(239,233,222,0.1)] bg-[#1c1a18] p-4 space-y-3">
+                <div className="rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#311914] p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-[#efe9de]">Tộc hệ</span>
+                      <span className="text-sm font-medium text-[#f4ead6]">Tộc hệ</span>
                       <RankBadge rank={curRace.rank} size="sm" />
                     </div>
                     <div className="flex items-center gap-2">
@@ -851,7 +851,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           setStatsOpen(true);
                         }}
                         title="Xem tỉ lệ Tộc hệ"
-                        className="lg-btn-ghost inline-flex items-center rounded-[8px] px-2.5 py-1.5 text-xs text-[#c4bdb2] cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center rounded-[4px] px-2.5 py-1.5 text-xs text-[#cdb99c] cursor-pointer"
                       >
                         <BarChart3 className="h-3.5 w-3.5 stroke-[1.5]" />
                       </button>
@@ -861,17 +861,17 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           sfx.playCardReveal();
                           setRaceId(rollRandomRace());
                         }}
-                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-xs font-medium cursor-pointer"
                       >
-                        <Dices className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+                        <Dices className="h-3.5 w-3.5 stroke-[1.5] text-[#e3b04b]" />
                         <span>Đổi</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowRaceLibrary((v) => !v)}
-                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium text-[#c4bdb2] cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-xs font-medium text-[#cdb99c] cursor-pointer"
                       >
-                        <BookOpen className="h-3.5 w-3.5 stroke-[1.5] text-[#9c958a]" />
+                        <BookOpen className="h-3.5 w-3.5 stroke-[1.5] text-[#bda68a]" />
                         <span className="font-mono-num">
                           {showRaceLibrary ? 'Ẩn thư viện' : `Thư viện (${RACE_ORDER.length})`}
                         </span>
@@ -881,27 +881,27 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
                   <div
                     {...sysTipHandlers(buildRaceTooltip(curRace), `selected_race_${curRace.id}`)}
-                    className={`rounded-[8px] border px-3.5 py-2.5 text-xs cursor-help ${
+                    className={`rounded-[4px] border px-3.5 py-2.5 text-xs cursor-help ${
                       curRace.isSupreme
-                        ? 'border-[#d4a853]/60 bg-[#262421]'
+                        ? 'border-[#e3b04b]/60 bg-[#40231c]'
                         : curRace.rank === 'F'
-                          ? 'border-[#e5484d]/35 bg-[#e5484d]/5'
-                          : 'border-[rgba(239,233,222,0.1)] bg-[#161513]'
+                          ? 'border-[#c53a24]/35 bg-[#c53a24]/5'
+                          : 'border-[rgba(244,234,214,0.1)] bg-[#2b1511]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-sm" style={{ color: curRace.color }}>
                         {curRace.name}
                       </span>
-                      <span className="font-mono-num text-xs text-[#c4bdb2]">
+                      <span className="font-mono-num text-xs text-[#cdb99c]">
                         Chiêu: {SKILL_MAP[curRace.signatureSkillId]?.name ?? curRace.signatureSkillId} · {curRace.homeZones.length} vùng
                       </span>
                     </div>
-                    <div className="mt-1 text-xs text-[#9c958a] leading-snug">{curRace.shortDesc}</div>
+                    <div className="mt-1 text-xs text-[#bda68a] leading-snug">{curRace.shortDesc}</div>
                   </div>
 
                   {(showRaceLibrary || (isAdmin && adminManualMode)) && (
-                    <div className="space-y-3 border-t border-[rgba(239,233,222,0.08)] pt-3">
+                    <div className="space-y-3 border-t border-[rgba(244,234,214,0.08)] pt-3">
                       <CatalogFilterBar
                         search={raceSearch}
                         onSearchChange={setRaceSearch}
@@ -915,7 +915,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       />
 
                       {filteredRaces.length === 0 ? (
-                        <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] py-6 text-center text-xs text-[#9c958a]">
+                        <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] py-6 text-center text-xs text-[#bda68a]">
                           Không tìm thấy tộc hệ phù hợp
                         </div>
                       ) : (
@@ -929,17 +929,17 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                 type="button"
                                 onClick={() => setRaceId(rid)}
                                 {...sysTipHandlers(buildRaceTooltip(r), `race_${rid}`)}
-                                className={`rounded-[8px] border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                                className={`rounded-[4px] border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                                   selected
-                                    ? 'border-[#d4a853] bg-[#262421]'
-                                    : 'border-[rgba(239,233,222,0.08)] bg-[#161513] hover:border-[rgba(239,233,222,0.2)]'
+                                    ? 'border-[#e3b04b] bg-[#40231c]'
+                                    : 'border-[rgba(244,234,214,0.08)] bg-[#2b1511] hover:border-[rgba(244,234,214,0.2)]'
                                 }`}
                               >
                                 <div className="font-medium flex items-center justify-between gap-2" style={{ color: r.color }}>
                                   <span className="truncate">{r.shortName}</span>
                                   <RankBadge rank={r.rank} size="sm" />
                                 </div>
-                                <div className="mt-1 truncate text-[11px] text-[#9c958a]">{r.title}</div>
+                                <div className="mt-1 truncate text-[11px] text-[#bda68a]">{r.title}</div>
                               </button>
                             );
                           })}
@@ -950,10 +950,10 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 </div>
 
                 {/* Origin Selection (105 items) */}
-                <div className="rounded-[12px] border border-[rgba(239,233,222,0.1)] bg-[#1c1a18] p-4 space-y-3">
+                <div className="rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#311914] p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-[#efe9de]">Xuất thân</span>
+                      <span className="text-sm font-medium text-[#f4ead6]">Xuất thân</span>
                       <RankBadge rank={curOrg.rank} size="sm" />
                     </div>
                     <div className="flex items-center gap-2">
@@ -964,7 +964,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           setStatsOpen(true);
                         }}
                         title="Xem tỉ lệ Xuất thân"
-                        className="lg-btn-ghost inline-flex items-center rounded-[8px] px-2.5 py-1.5 text-xs text-[#c4bdb2] cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center rounded-[4px] px-2.5 py-1.5 text-xs text-[#cdb99c] cursor-pointer"
                       >
                         <BarChart3 className="h-3.5 w-3.5 stroke-[1.5]" />
                       </button>
@@ -974,17 +974,17 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           sfx.playCardReveal();
                           setOriginId(rollRandomOrigin().id);
                         }}
-                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-xs font-medium cursor-pointer"
                       >
-                        <Dices className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+                        <Dices className="h-3.5 w-3.5 stroke-[1.5] text-[#e3b04b]" />
                         <span>Đổi</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setShowOriginLibrary((v) => !v)}
-                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-xs font-medium text-[#c4bdb2] cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 text-xs font-medium text-[#cdb99c] cursor-pointer"
                       >
-                        <BookOpen className="h-3.5 w-3.5 stroke-[1.5] text-[#9c958a]" />
+                        <BookOpen className="h-3.5 w-3.5 stroke-[1.5] text-[#bda68a]" />
                         <span className="font-mono-num">
                           {showOriginLibrary ? 'Ẩn thư viện' : `Thư viện (${CHARACTER_ORIGINS.length})`}
                         </span>
@@ -994,12 +994,12 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
                   <div
                     {...sysTipHandlers(buildOriginTooltip(curOrg), `selected_org_${curOrg.id}`)}
-                    className={`rounded-[8px] border px-3.5 py-2.5 text-xs cursor-help ${
+                    className={`rounded-[4px] border px-3.5 py-2.5 text-xs cursor-help ${
                       curOrg.isSupreme
-                        ? 'border-[#d4a853]/60 bg-[#262421]'
+                        ? 'border-[#e3b04b]/60 bg-[#40231c]'
                         : curOrg.rank === 'F'
-                          ? 'border-[#e5484d]/35 bg-[#e5484d]/5'
-                          : 'border-[rgba(239,233,222,0.1)] bg-[#161513]'
+                          ? 'border-[#c53a24]/35 bg-[#c53a24]/5'
+                          : 'border-[rgba(244,234,214,0.1)] bg-[#2b1511]'
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1008,17 +1008,17 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       </span>
                       <span
                         className={`font-mono-num text-xs font-medium ${
-                          curOrg.rank === 'F' ? 'text-[#e5484d]' : 'text-[#4cc38a]'
+                          curOrg.rank === 'F' ? 'text-[#ff8f72]' : 'text-[#8fd6b4]'
                         }`}
                       >
                         {curOrg.bonusSummary}
                       </span>
                     </div>
-                    <div className="mt-1 text-xs text-[#9c958a] leading-snug">{curOrg.shortTag}</div>
+                    <div className="mt-1 text-xs text-[#bda68a] leading-snug">{curOrg.shortTag}</div>
                   </div>
 
                   {(showOriginLibrary || (isAdmin && adminManualMode)) && (
-                    <div className="space-y-3 border-t border-[rgba(239,233,222,0.08)] pt-3">
+                    <div className="space-y-3 border-t border-[rgba(244,234,214,0.08)] pt-3">
                       <CatalogFilterBar
                         search={originSearch}
                         onSearchChange={setOriginSearch}
@@ -1032,7 +1032,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       />
 
                       {filteredOrigins.length === 0 ? (
-                        <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] py-6 text-center text-xs text-[#9c958a]">
+                        <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] py-6 text-center text-xs text-[#bda68a]">
                           Không tìm thấy xuất thân phù hợp
                         </div>
                       ) : (
@@ -1045,17 +1045,17 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                 type="button"
                                 onClick={() => setOriginId(org.id)}
                                 {...sysTipHandlers(buildOriginTooltip(org), `org_${org.id}`)}
-                                className={`rounded-[8px] border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                                className={`rounded-[4px] border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                                   selected
-                                    ? 'border-[#d4a853] bg-[#262421]'
-                                    : 'border-[rgba(239,233,222,0.08)] bg-[#161513] hover:border-[rgba(239,233,222,0.2)]'
+                                    ? 'border-[#e3b04b] bg-[#40231c]'
+                                    : 'border-[rgba(244,234,214,0.08)] bg-[#2b1511] hover:border-[rgba(244,234,214,0.2)]'
                                 }`}
                               >
                                 <div className="font-medium flex items-center justify-between gap-2" style={{ color: org.color }}>
                                   <span className="truncate">{org.name}</span>
                                   <RankBadge rank={org.rank} size="sm" />
                                 </div>
-                                <div className="mt-1 truncate font-mono-num text-[11px] text-[#9c958a]">
+                                <div className="mt-1 truncate font-mono-num text-[11px] text-[#bda68a]">
                                   {org.bonusSummary}
                                 </div>
                               </button>
@@ -1067,8 +1067,8 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   )}
                 </div>
 
-                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(239,233,222,0.1)] bg-[#1b1815] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
-                  <span className="min-w-0 text-xs text-[#b0a89b]">
+                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(244,234,214,0.1)] bg-[#2b1511] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
+                  <span className="min-w-0 text-xs text-[#cdb99c]">
                     {nameStatus.available ? 'Bối cảnh, tộc hệ và xuất thân đã được gieo sẵn.' : 'Nhập đạo hiệu để tiếp tục.'}
                   </span>
                   <button
@@ -1078,7 +1078,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       sfx.playCoinFlip();
                       setStep(2);
                     }}
-                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold disabled:opacity-40 cursor-pointer"
+                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[6px] px-5 py-2.5 text-sm font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     <span>Tiếp tục: Tung đồng xu</span>
                     <ArrowRight className="h-4 w-4 stroke-[1.75]" />
@@ -1089,18 +1089,18 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
             {/* STEP 2: COIN FLIP STAT ROLLING */}
             {step === 2 && (
-              <div className="sys-panel sys-unfold rounded-[16px] p-5 sm:p-6 space-y-5">
+              <div className="sys-panel sys-unfold rounded-[6px] p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-fantasy text-xl font-semibold text-[#efe9de]">
+                    <h2 className="font-fantasy text-xl font-semibold text-[#f4ead6]">
                       Chương II · Tung 80 Đồng Xu Căn Cốt
                     </h2>
-                    <p className="mt-0.5 text-xs text-[#9c958a]">
+                    <p className="mt-0.5 text-xs text-[#bda68a]">
                       +2 Dương · +1 Âm · +5 Thiên Kim · Ma Xu (+1% Hút máu & +0.8% Bạo)
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-mono-num rounded-[8px] border border-[#d4a853]/35 bg-[#d4a853]/10 px-3 py-1.5 text-xs font-medium text-[#d4a853]">
+                    <span className="font-mono-num rounded-[4px] border border-[#e3b04b]/35 bg-[#e3b04b]/10 px-3 py-1.5 text-xs font-medium text-[#e3b04b]">
                       Tổng điểm: {totalStatsSum}
                     </span>
                     {isAdmin && adminManualMode ? (
@@ -1112,7 +1112,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                             onClick={() =>
                               setManualStats({ atk: v, def: v, int: v, agi: v, vit: v, luk: v, spi: v, cha: v })
                             }
-                            className="lg-btn-ghost font-mono-num rounded-[8px] px-2.5 py-1.5 text-xs font-medium text-[#d4a853] cursor-pointer"
+                            className="lg-btn-ghost font-mono-num rounded-[4px] px-2.5 py-1.5 text-xs font-medium text-[#e3b04b] cursor-pointer"
                           >
                             Mức {v}
                           </button>
@@ -1123,9 +1123,9 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                         type="button"
                         onClick={handleRerollAllCoins}
                         disabled={rerollsLeft <= 0}
-                        className="lg-btn-ghost inline-flex items-center gap-2 rounded-[8px] px-3.5 py-2 text-xs font-medium text-[#efe9de] disabled:opacity-40 cursor-pointer"
+                        className="lg-btn-ghost inline-flex items-center gap-2 rounded-[4px] px-3.5 py-2 text-xs font-medium text-[#f4ead6] disabled:opacity-40 cursor-pointer"
                       >
-                        <Coins className="h-4 w-4 stroke-[1.5] text-[#d4a853]" />
+                        <Coins className="h-4 w-4 stroke-[1.5] text-[#e3b04b]" />
                         <span className="font-mono-num">Tung lại tất cả ({rerollsLeft})</span>
                       </button>
                     )}
@@ -1133,11 +1133,11 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 </div>
 
                 {!(isAdmin && adminManualMode) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#d4a853]/30 bg-[#1a1712] px-3.5 py-2 text-xs text-[#d6cfc3]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#e3b04b]/30 bg-[#2b1511] px-3.5 py-2 text-xs text-[#e3d3ba]">
                     <span>
-                      <b className="text-[#f5f2eb]">Còn {rerollsLeft} lượt tung lại</b> · Có thể quay lại Bước 1 mà không mất kết quả đã gieo.
+                      <b className="text-[#f4ead6]">Còn {rerollsLeft} lượt tung lại</b> · Có thể quay lại Bước 1 mà không mất kết quả đã gieo.
                     </span>
-                    <span className="text-[#eba0a6]">
+                    <span className="text-[#ffb7a3]">
                       Tác dụng phụ Ma Xu: +0 điểm nhưng +1% Hút máu và +0.8% Bạo kích mỗi xu.
                     </span>
                   </div>
@@ -1150,13 +1150,13 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       return (
                         <div
                           key={key}
-                          className="rounded-[12px] border border-[rgba(239,233,222,0.1)] bg-[#1c1a18] p-4 flex items-center justify-between gap-3"
+                          className="rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#311914] p-4 flex items-center justify-between gap-3"
                         >
                           <div>
                             <span className="text-sm font-medium" style={{ color: meta.color }}>
                               {meta.name}
                             </span>
-                            <p className="text-xs text-[#9c958a]">{meta.desc}</p>
+                            <p className="text-xs text-[#bda68a]">{meta.desc}</p>
                           </div>
                           <input
                             type="number"
@@ -1169,7 +1169,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                 [key]: Math.max(1, Math.min(9999, Number(e.target.value) || 1)),
                               }))
                             }
-                            className="lg-input font-mono-num w-24 rounded-[8px] px-3 py-2 text-right text-base font-medium"
+                            className="lg-input font-mono-num w-24 rounded-[4px] px-3 py-2 text-right text-base font-medium"
                           />
                         </div>
                       );
@@ -1187,7 +1187,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                         <div
                           key={key}
                           {...sysTipHandlers(buildStatTooltip(key, roll.total), `roll_stat_${key}`)}
-                          className="rounded-[12px] border border-[rgba(239,233,222,0.1)] bg-[#1c1a18] p-4 transition-colors hover:border-[rgba(239,233,222,0.2)]"
+                          className="rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#311914] p-4 transition-colors hover:border-[rgba(244,234,214,0.2)]"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -1199,25 +1199,25 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                   <span
                                     className={`font-mono-num inline-flex items-center rounded-[5px] border px-1.5 py-0.5 text-[11px] font-medium ${
                                       delta > 0
-                                        ? 'border-[#4cc38a]/40 bg-[#122019] text-[#7ed9ae]'
-                                        : 'border-[#e5484d]/40 bg-[#241517] text-[#f2a3a6]'
+                                        ? 'border-[#62b894]/40 bg-[#1f3329] text-[#8fd6b4]'
+                                        : 'border-[#c53a24]/40 bg-[#4a1a12] text-[#ffb7a3]'
                                     }`}
                                   >
                                     {prevRoll.total} → {roll.total} ({delta > 0 ? `+${delta}` : delta})
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-0.5 text-xs text-[#b0a89b]">{meta.desc}</p>
+                              <p className="mt-0.5 text-xs text-[#cdb99c]">{meta.desc}</p>
                             </div>
                             <div className="text-right shrink-0">
-                              <div className="font-mono-num text-2xl font-semibold text-[#efe9de]">
+                              <div className="font-mono-num text-2xl font-semibold text-[#f4ead6]">
                                 {roll.total}
                               </div>
                               <button
                                 type="button"
                                 onClick={() => handleRerollSingleCoin(key)}
                                 disabled={rerollsLeft <= 0}
-                                className="inline-flex items-center gap-1 text-xs font-medium text-[#b0a89b] hover:text-[#d4a853] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#cdb99c] hover:text-[#e3b04b] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                               >
                                 <RotateCcw className="h-3 w-3 stroke-[1.5]" />
                                 <span>{rerollsLeft > 0 ? `Tung lại (${rerollsLeft})` : 'Hết lượt'}</span>
@@ -1247,11 +1247,11 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   </div>
                 )}
 
-                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(239,233,222,0.1)] bg-[#1b1815] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
+                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(244,234,214,0.1)] bg-[#2b1511] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
+                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
                   >
                     <ArrowLeft className="h-3.5 w-3.5 stroke-[1.5]" />
                     <span>Quay lại</span>
@@ -1262,7 +1262,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       sfx.playCardReveal();
                       setStep(3);
                     }}
-                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
+                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[6px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
                   >
                     <span>Tiếp tục: Rút 3 thiên phú</span>
                     <ArrowRight className="h-4 w-4 stroke-[1.75]" />
@@ -1273,14 +1273,14 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
             {/* STEP 3: 3 RANDOM TALENTS (112 items) */}
             {step === 3 && (
-              <div className="sys-panel sys-unfold rounded-[16px] p-5 sm:p-6 space-y-5">
+              <div className="sys-panel sys-unfold rounded-[6px] p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-fantasy text-xl font-semibold text-[#efe9de]">
+                    <h2 className="font-fantasy text-xl font-semibold text-[#f4ead6]">
                       Chương III · Rút 3 Thiên Phú ({TALENTS.length})
                     </h2>
                     {showFull && (
-                      <p className="mt-0.5 text-xs text-[#9c958a] font-mono-num">
+                      <p className="mt-0.5 text-xs text-[#bda68a] font-mono-num">
                         Phân hạng từ F ({TALENT_TIER_WEIGHTS.F}%) đến SSS ({TALENT_TIER_WEIGHTS.SSS}%)
                       </p>
                     )}
@@ -1293,7 +1293,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                         setStatsOpen(true);
                       }}
                       title="Xem tỉ lệ Thiên phú"
-                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-xs font-medium text-[#c4bdb2] cursor-pointer"
+                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-xs font-medium text-[#cdb99c] cursor-pointer"
                     >
                       <BarChart3 className="h-4 w-4 stroke-[1.5]" />
                       <span>Tỉ lệ</span>
@@ -1301,7 +1301,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     <button
                       type="button"
                       onClick={() => setShowTalentCatalog((v) => !v)}
-                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-xs font-medium text-[#c4bdb2] cursor-pointer"
+                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-xs font-medium text-[#cdb99c] cursor-pointer"
                     >
                       <BookOpen className="h-4 w-4 stroke-[1.5]" />
                       <span className="font-mono-num">
@@ -1312,7 +1312,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       type="button"
                       onClick={handleRerollTalents}
                       disabled={talentRerolls <= 0}
-                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-xs font-medium text-[#d4a853] disabled:opacity-40 cursor-pointer"
+                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-3.5 py-2 text-xs font-medium text-[#e3b04b] disabled:opacity-40 cursor-pointer"
                     >
                       <Dices className="h-4 w-4 stroke-[1.5]" />
                       <span className="font-mono-num">Đổi ({talentRerolls})</span>
@@ -1321,14 +1321,14 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 </div>
 
                 {(showTalentCatalog || (isAdmin && adminManualMode)) && (
-                  <div className="rounded-[12px] border border-[rgba(239,233,222,0.1)] bg-[#161513] p-4 space-y-3">
+                  <div className="rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#2b1511] p-4 space-y-3">
                     {isAdmin && adminManualMode && (
-                      <div className="flex items-center justify-between text-xs font-medium text-[#d4a853]">
+                      <div className="flex items-center justify-between text-xs font-medium text-[#e3b04b]">
                         <span className="font-mono-num">Chế độ Admin chọn ({talents.length}/5)</span>
                         <button
                           type="button"
                           onClick={() => setTalents([])}
-                          className="lg-btn-ghost rounded-[6px] px-2.5 py-1 text-xs text-[#c4bdb2] cursor-pointer"
+                          className="lg-btn-ghost rounded-[6px] px-2.5 py-1 text-xs text-[#cdb99c] cursor-pointer"
                         >
                           Bỏ chọn hết
                         </button>
@@ -1348,7 +1348,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     />
 
                     {filteredTalents.length === 0 ? (
-                      <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#1c1a18] py-6 text-center text-xs text-[#9c958a]">
+                      <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#311914] py-6 text-center text-xs text-[#bda68a]">
                         Không tìm thấy thiên phú phù hợp
                       </div>
                     ) : (
@@ -1371,19 +1371,19 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                 );
                               }}
                               {...sysTipHandlers(buildTalentTooltip(t), `adm_tal_${t.id}`)}
-                              className={`rounded-[8px] border px-3 py-2 text-left text-xs transition-colors ${
+                              className={`rounded-[4px] border px-3 py-2 text-left text-xs transition-colors ${
                                 isAdmin && adminManualMode ? 'cursor-pointer' : 'cursor-help'
                               } ${
                                 active
-                                  ? 'border-[#d4a853] bg-[#262421] text-[#efe9de]'
-                                  : 'border-[rgba(239,233,222,0.08)] bg-[#1c1a18] text-[#c4bdb2] hover:border-[rgba(239,233,222,0.18)]'
+                                  ? 'border-[#e3b04b] bg-[#40231c] text-[#f4ead6]'
+                                  : 'border-[rgba(244,234,214,0.08)] bg-[#311914] text-[#cdb99c] hover:border-[rgba(244,234,214,0.18)]'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2 font-medium">
                                 <span className="truncate">{t.name}</span>
                                 <RankBadge rank={trk} size="sm" />
                               </div>
-                              <div className="mt-1 truncate text-[11px] text-[#9c958a]">{t.description}</div>
+                              <div className="mt-1 truncate text-[11px] text-[#bda68a]">{t.description}</div>
                             </button>
                           );
                         })}
@@ -1400,8 +1400,8 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       <div
                         key={t.id}
                         {...sysTipHandlers(buildTalentTooltip(t), `picked_tal_${t.id}`)}
-                        className={`rounded-[12px] border p-4 cursor-help ${
-                          t.isSupreme ? 'bg-[#262421]' : 'bg-[#1c1a18]'
+                        className={`rounded-[6px] border p-4 cursor-help ${
+                          t.isSupreme ? 'bg-[#40231c]' : 'bg-[#311914]'
                         }`}
                         style={{ borderColor: trk === 'F' ? 'rgba(229,72,77,0.4)' : `${rankMeta.color}55` }}
                       >
@@ -1409,14 +1409,14 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           <RankBadge rank={trk} size="sm" />
                           <span
                             className={`text-xs font-medium ${
-                              t.isSupreme ? 'text-[#d4a853]' : trk === 'F' ? 'text-[#e5484d]' : 'text-[#9c958a]'
+                              t.isSupreme ? 'text-[#e3b04b]' : trk === 'F' ? 'text-[#ff8f72]' : 'text-[#bda68a]'
                             }`}
                           >
                             {t.isSupreme ? 'Chí tôn SSS' : trk === 'F' ? 'Phế vật' : t.category}
                           </span>
                         </div>
-                        <h3 className="mt-3 text-base font-medium text-[#efe9de]">{t.name}</h3>
-                        <p className={`mt-1.5 text-xs leading-relaxed text-[#c4bdb2] ${showFull ? '' : 'line-clamp-2'}`}>
+                        <h3 className="mt-3 text-base font-medium text-[#f4ead6]">{t.name}</h3>
+                        <p className={`mt-1.5 text-xs leading-relaxed text-[#cdb99c] ${showFull ? '' : 'line-clamp-2'}`}>
                           {t.description}
                         </p>
                       </div>
@@ -1424,11 +1424,11 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   })}
                 </div>
 
-                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(239,233,222,0.1)] bg-[#1b1815] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
+                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(244,234,214,0.1)] bg-[#2b1511] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
+                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
                   >
                     <ArrowLeft className="h-3.5 w-3.5 stroke-[1.5]" />
                     <span>Quay lại</span>
@@ -1439,7 +1439,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       sfx.playSystemDing();
                       setStep(4);
                     }}
-                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
+                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[6px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
                   >
                     <span>Tiếp tục: Thức tỉnh Hệ Thống</span>
                     <ArrowRight className="h-4 w-4 stroke-[1.75]" />
@@ -1450,14 +1450,14 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
             {/* STEP 4: WEBNOVEL SYSTEMS ROULETTE (108 items) */}
             {step === 4 && (
-              <div className="sys-panel sys-unfold rounded-[16px] p-5 sm:p-6 space-y-5">
+              <div className="sys-panel sys-unfold rounded-[6px] p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h2 className="font-fantasy text-xl font-semibold text-[#efe9de]">
+                    <h2 className="font-fantasy text-xl font-semibold text-[#f4ead6]">
                       Chương IV · Thức Tỉnh Hệ Thống ({SYSTEMS.length})
                     </h2>
                     {showFull && (
-                      <p className="mt-0.5 text-xs text-[#9c958a] font-mono-num">
+                      <p className="mt-0.5 text-xs text-[#bda68a] font-mono-num">
                         Hạng F ({SYSTEM_TIER_WEIGHTS.F}%) mang 3 debuff nặng · S + SSS chỉ{' '}
                         {SYSTEM_TIER_WEIGHTS.S + SYSTEM_TIER_WEIGHTS.SSS}%
                       </p>
@@ -1470,7 +1470,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                         setStatsTab('systems');
                         setStatsOpen(true);
                       }}
-                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-xs font-medium text-[#c4bdb2] cursor-pointer"
+                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-xs font-medium text-[#cdb99c] cursor-pointer"
                     >
                       <BarChart3 className="h-4 w-4 stroke-[1.5]" />
                       <span>Tỉ lệ</span>
@@ -1478,7 +1478,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     <button
                       type="button"
                       onClick={() => setShowEncyclopedia((v) => !v)}
-                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-xs font-medium text-[#c4bdb2] cursor-pointer"
+                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-3 py-2 text-xs font-medium text-[#cdb99c] cursor-pointer"
                     >
                       <BookOpen className="h-4 w-4 stroke-[1.5]" />
                       <span className="font-mono-num">
@@ -1489,7 +1489,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       type="button"
                       onClick={handleSpinSystem}
                       disabled={systemRerolls <= 0 || systemRolling}
-                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[8px] px-3.5 py-2 text-xs font-medium text-[#d4a853] disabled:opacity-40 cursor-pointer"
+                      className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[4px] px-3.5 py-2 text-xs font-medium text-[#e3b04b] disabled:opacity-40 cursor-pointer"
                     >
                       <Dices className="h-4 w-4 stroke-[1.5]" />
                       <span className="font-mono-num">Rút lại ({systemRerolls})</span>
@@ -1499,7 +1499,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
 
                 {/* Selected System Focus Card */}
                 <div
-                  className="rounded-[12px] border p-5 bg-[#1c1a18] space-y-4"
+                  className="rounded-[6px] border p-5 bg-[#311914] space-y-4"
                   style={{ borderColor: RANK_META[system.rank].border }}
                   {...sysTipHandlers(buildSystemTooltip(system), `active_sys_${system.id}`)}
                 >
@@ -1523,7 +1523,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           : null,
                         'active_sys_sig_skill'
                       )}
-                      className="text-xs font-medium text-[#d4a853] cursor-help underline decoration-dotted"
+                      className="text-xs font-medium text-[#e3b04b] cursor-help underline decoration-dotted"
                     >
                       Chiêu riêng: {SKILL_MAP[system.signatureSkillId]?.name ?? system.signatureSkillId}
                     </span>
@@ -1533,7 +1533,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     <h3 className="font-fantasy text-2xl font-semibold" style={{ color: system.color }}>
                       {system.name}
                     </h3>
-                    <p className="mt-1 text-xs text-[#c4bdb2]">{system.tagline}</p>
+                    <p className="mt-1 text-xs text-[#cdb99c]">{system.tagline}</p>
                   </div>
 
                   {/* Buff & Debuff Chips */}
@@ -1541,21 +1541,21 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     {system.buffChips.map((b, idx) => (
                       <span
                         key={idx}
-                        className="inline-flex items-center gap-1 rounded-[6px] border border-[#4cc38a]/35 bg-[#4cc38a]/10 px-2.5 py-1 text-xs font-medium text-[#4cc38a]"
+                        className="inline-flex items-center gap-1 rounded-[6px] border border-[#62b894]/35 bg-[#62b894]/10 px-2.5 py-1 text-xs font-medium text-[#8fd6b4]"
                       >
                         <Check className="h-3.5 w-3.5 stroke-[1.5]" />
                         <span>{b}</span>
                       </span>
                     ))}
                     {system.debuffs.length === 0 ? (
-                      <span className="rounded-[6px] border border-[rgba(239,233,222,0.12)] bg-[#262421] px-2.5 py-1 text-xs font-medium text-[#c4bdb2]">
+                      <span className="rounded-[6px] border border-[rgba(244,234,214,0.12)] bg-[#40231c] px-2.5 py-1 text-xs font-medium text-[#cdb99c]">
                         0 debuff
                       </span>
                     ) : (
                       system.debuffs.map((d, idx) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center gap-1 rounded-[6px] border border-[#e5484d]/35 bg-[#e5484d]/10 px-2.5 py-1 text-xs font-medium text-[#f2a3a6]"
+                          className="inline-flex items-center gap-1 rounded-[6px] border border-[#c53a24]/35 bg-[#c53a24]/10 px-2.5 py-1 text-xs font-medium text-[#ffb7a3]"
                         >
                           <AlertTriangle className="h-3.5 w-3.5 stroke-[1.5]" />
                           <span>{d.label}</span>
@@ -1565,23 +1565,23 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                    <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] p-3">
-                      <div className="font-medium text-[#efe9de] mb-1">Nội tại</div>
-                      <p className="text-[#c4bdb2] leading-relaxed">{system.passiveDesc}</p>
+                    <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] p-3">
+                      <div className="font-medium text-[#f4ead6] mb-1">Nội tại</div>
+                      <p className="text-[#cdb99c] leading-relaxed">{system.passiveDesc}</p>
                     </div>
-                    <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#161513] p-3">
-                      <div className="font-medium text-[#d4a853] mb-1 font-mono-num">
-                        Chủ động [Q]: {system.activeSkillName} ({getEffectiveSystemActiveCooldown(system.activeCooldown)}s)
+                    <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] p-3">
+                      <div className="font-medium text-[#e3b04b] mb-1 font-mono-num">
+                        Lối chơi {getPlaystyle(system.id).name}: {system.activeSkillName}
                       </div>
-                      <p className="text-[#c4bdb2] leading-relaxed">{system.activeSkillDesc}</p>
+                      <p className="text-[#cdb99c] leading-relaxed">{getPlaystyle(system.id).ultimate} {getPlaystyle(system.id).passive}</p>
                     </div>
                   </div>
                 </div>
 
                 {(showEncyclopedia || (isAdmin && adminManualMode)) && (
-                  <div className="rounded-[12px] border border-[rgba(239,233,222,0.1)] bg-[#161513] p-4 space-y-3">
+                  <div className="rounded-[6px] border border-[rgba(244,234,214,0.1)] bg-[#2b1511] p-4 space-y-3">
                     {isAdmin && adminManualMode && (
-                      <div className="text-xs font-medium text-[#d4a853]">
+                      <div className="text-xs font-medium text-[#e3b04b]">
                         Chế độ Admin: nhấn trực tiếp vào Hệ thống bên dưới để chọn
                       </div>
                     )}
@@ -1593,8 +1593,8 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                         onClick={() => setGenreFilter('all')}
                         className={`rounded-[6px] border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
                           genreFilter === 'all'
-                            ? 'border-[#efe9de]/60 bg-[#efe9de] text-[#12110f]'
-                            : 'border-[rgba(239,233,222,0.08)] bg-[#1c1a18] text-[#c4bdb2]'
+                            ? 'border-[#f4ead6]/60 bg-[#f4ead6] text-[#24110e]'
+                            : 'border-[rgba(244,234,214,0.08)] bg-[#311914] text-[#cdb99c]'
                         }`}
                       >
                         Mọi thể loại ({SYSTEMS.length})
@@ -1606,8 +1606,8 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                           onClick={() => setGenreFilter(g)}
                           className={`rounded-[6px] border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
                             genreFilter === g
-                              ? 'border-[#efe9de]/60 bg-[#efe9de] text-[#12110f]'
-                              : 'border-[rgba(239,233,222,0.08)] bg-[#1c1a18] text-[#c4bdb2]'
+                              ? 'border-[#f4ead6]/60 bg-[#f4ead6] text-[#24110e]'
+                              : 'border-[rgba(244,234,214,0.08)] bg-[#311914] text-[#cdb99c]'
                           }`}
                         >
                           {SYSTEM_GENRE_META[g].label}
@@ -1628,7 +1628,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     />
 
                     {filteredSystems.length === 0 ? (
-                      <div className="rounded-[8px] border border-[rgba(239,233,222,0.08)] bg-[#1c1a18] py-6 text-center text-xs text-[#9c958a]">
+                      <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#311914] py-6 text-center text-xs text-[#bda68a]">
                         Không tìm thấy hệ thống phù hợp
                       </div>
                     ) : (
@@ -1645,12 +1645,12 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                 }
                               }}
                               {...sysTipHandlers(buildSystemTooltip(s), `enc_sys_${s.id}`)}
-                              className={`rounded-[8px] border px-3 py-2.5 text-xs transition-colors ${
+                              className={`rounded-[4px] border px-3 py-2.5 text-xs transition-colors ${
                                 isAdmin && adminManualMode ? 'cursor-pointer' : 'cursor-help'
                               } ${
                                 isPicked
-                                  ? 'border-[#d4a853] bg-[#262421]'
-                                  : 'border-[rgba(239,233,222,0.08)] bg-[#1c1a18] hover:border-[rgba(239,233,222,0.18)]'
+                                  ? 'border-[#e3b04b] bg-[#40231c]'
+                                  : 'border-[rgba(244,234,214,0.08)] bg-[#311914] hover:border-[rgba(244,234,214,0.18)]'
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -1663,7 +1663,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                 {s.buffChips.slice(0, 2).map((b, i) => (
                                   <span
                                     key={i}
-                                    className="rounded-[4px] bg-[#4cc38a]/10 px-1.5 py-0.5 text-[11px] text-[#4cc38a]"
+                                    className="rounded-[4px] bg-[#62b894]/10 px-1.5 py-0.5 text-[11px] text-[#8fd6b4]"
                                   >
                                     +{b}
                                   </span>
@@ -1671,7 +1671,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                                 {s.debuffs.slice(0, 1).map((d, i) => (
                                   <span
                                     key={i}
-                                    className="rounded-[4px] bg-[#e5484d]/10 px-1.5 py-0.5 text-[11px] text-[#f2a3a6]"
+                                    className="rounded-[4px] bg-[#c53a24]/10 px-1.5 py-0.5 text-[11px] text-[#ffb7a3]"
                                   >
                                     {d.label}
                                   </span>
@@ -1686,16 +1686,16 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 )}
 
                 {submitErr && (
-                  <div className="rounded-[8px] border border-[#e5484d]/40 bg-[#e5484d]/10 p-3 text-xs text-[#f2a3a6]">
+                  <div className="rounded-[4px] border border-[#c53a24]/40 bg-[#c53a24]/10 p-3 text-xs text-[#ffb7a3]">
                     {submitErr}
                   </div>
                 )}
 
-                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(239,233,222,0.1)] bg-[#1b1815] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
+                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(244,234,214,0.1)] bg-[#2b1511] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
                   <button
                     type="button"
                     onClick={() => setStep(3)}
-                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
+                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
                   >
                     <ArrowLeft className="h-3.5 w-3.5 stroke-[1.5]" />
                     <span>Quay lại</span>
@@ -1704,7 +1704,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     type="button"
                     disabled={submitting || systemRolling}
                     onClick={handleFinish}
-                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[10px] px-6 py-2.5 text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[6px] px-6 py-2.5 text-sm font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     <Sparkles className="h-4 w-4 stroke-[1.5]" />
                     <span>{submitting ? 'Đang khai sinh...' : 'Bước vào Vạn Giới'}</span>
@@ -1715,40 +1715,40 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
           </div>
 
           {/* RIGHT: Live Host Profile Dossier Summary */}
-          <aside className="sys-panel rounded-[16px] p-5 space-y-4 lg:sticky lg:top-6">
+          <aside className="sys-panel rounded-[6px] p-5 space-y-4 lg:sticky lg:top-6">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#d4a853]/50 text-[#efe9de]"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] border border-[#e3b04b]/50 text-[#f4ead6]"
                   style={{ backgroundColor: cloakColor }}
                 >
                   <User className="h-4 w-4 stroke-[1.5]" />
                 </span>
                 <div className="min-w-0">
-                  <div className="text-[11px] text-[#9c958a]">Hồ sơ ký chủ</div>
-                  <div className="font-fantasy text-base font-semibold text-[#efe9de] truncate">
+                  <div className="text-[11px] text-[#bda68a]">Hồ sơ ký chủ</div>
+                  <div className="font-fantasy text-base font-semibold text-[#f4ead6] truncate">
                     {name.trim() || 'Chưa lập đạo hiệu'}
                   </div>
                 </div>
               </div>
-              <span className="font-mono-num rounded-[6px] border border-[rgba(239,233,222,0.12)] bg-[#1c1a18] px-2 py-1 text-[11px] text-[#c4bdb2]">
+              <span className="font-mono-num rounded-[6px] border border-[rgba(244,234,214,0.12)] bg-[#311914] px-2 py-1 text-[11px] text-[#cdb99c]">
                 {curGender.shortLabel} · {bio.age}t
               </span>
             </div>
 
-            <div className="h-px w-full bg-[rgba(239,233,222,0.08)]" />
+            <div className="h-px w-full bg-[rgba(244,234,214,0.08)]" />
 
             {/* Background, Race, Origin */}
             <div className="space-y-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#9c958a]">Bối cảnh</span>
+                <span className="text-[#bda68a]">Bối cảnh</span>
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="truncate font-medium text-[#efe9de]">{bio.backgroundTitle}</span>
+                  <span className="truncate font-medium text-[#f4ead6]">{bio.backgroundTitle}</span>
                   <RankBadge rank={curBgDef.rank} />
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#9c958a]">Tộc hệ</span>
+                <span className="text-[#bda68a]">Tộc hệ</span>
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="truncate font-medium" style={{ color: curRace.color }}>
                     {curRace.shortName}
@@ -1757,7 +1757,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#9c958a]">Xuất thân</span>
+                <span className="text-[#bda68a]">Xuất thân</span>
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="truncate font-medium" style={{ color: curOrg.color }}>
                     {curOrg.name}
@@ -1767,13 +1767,13 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
               </div>
             </div>
 
-            <div className="h-px w-full bg-[rgba(239,233,222,0.08)]" />
+            <div className="h-px w-full bg-[rgba(244,234,214,0.08)]" />
 
             {/* Base Stats Snapshot */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-[#9c958a]">Căn cốt cơ bản</span>
-                <span className="font-mono-num font-semibold text-[#d4a853]">Tổng {totalStatsSum}</span>
+                <span className="text-[#bda68a]">Căn cốt cơ bản</span>
+                <span className="font-mono-num font-semibold text-[#e3b04b]">Tổng {totalStatsSum}</span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
                 {STAT_KEYS.map((key) => {
@@ -1784,39 +1784,39 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   return (
                     <div
                       key={key}
-                      className="rounded-[6px] border border-[rgba(239,233,222,0.08)] bg-[#161513] px-2 py-1.5 text-center"
+                      className="rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] px-2 py-1.5 text-center"
                     >
-                      <div className="text-[11px] text-[#9c958a]">{STAT_META[key].short}</div>
-                      <div className="font-mono-num text-xs font-semibold text-[#efe9de]">{val}</div>
+                      <div className="text-[11px] text-[#bda68a]">{STAT_META[key].short}</div>
+                      <div className="font-mono-num text-xs font-semibold text-[#f4ead6]">{val}</div>
                     </div>
                   );
                 })}
               </div>
             </div>
 
-            <div className="h-px w-full bg-[rgba(239,233,222,0.08)]" />
+            <div className="h-px w-full bg-[rgba(244,234,214,0.08)]" />
 
             {/* Talents Snapshot (only revealed from Step 3+) */}
             {step >= 3 && (
               <>
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#9c958a]">Thiên phú ({talents.length})</span>
-                    <span className="font-mono-num text-[11px] text-[#d4a853]">Đã định</span>
+                    <span className="text-[#bda68a]">Thiên phú ({talents.length})</span>
+                    <span className="font-mono-num text-[11px] text-[#e3b04b]">Đã định</span>
                   </div>
                   <div className="space-y-1.5">
                     {talents.map((t) => (
                       <div
                         key={t.id}
-                        className="flex items-center justify-between gap-2 rounded-[6px] border border-[rgba(239,233,222,0.08)] bg-[#161513] px-2.5 py-1.5"
+                        className="flex items-center justify-between gap-2 rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] px-2.5 py-1.5"
                       >
-                        <span className="truncate text-[#efe9de]">{t.name}</span>
+                        <span className="truncate text-[#f4ead6]">{t.name}</span>
                         <RankBadge rank={getTalentRank(t)} />
                       </div>
                     ))}
                   </div>
                 </div>
-                <div className="h-px w-full bg-[rgba(239,233,222,0.08)]" />
+                <div className="h-px w-full bg-[rgba(244,234,214,0.08)]" />
               </>
             )}
 
@@ -1824,20 +1824,20 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
             {step >= 4 ? (
               <div className="space-y-1.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#9c958a]">Hệ thống</span>
+                  <span className="text-[#bda68a]">Hệ thống</span>
                   <RankBadge rank={system.rank} />
                 </div>
-                <div className="rounded-[8px] border border-[rgba(239,233,222,0.1)] bg-[#161513] px-3 py-2">
+                <div className="rounded-[4px] border border-[rgba(244,234,214,0.1)] bg-[#2b1511] px-3 py-2">
                   <div className="font-medium truncate" style={{ color: system.color }}>
                     {system.name}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[#9c958a] truncate">
+                  <div className="mt-0.5 text-[11px] text-[#bda68a] truncate">
                     {SYSTEM_GENRE_META[system.genre].label} · {system.debuffs.length} debuff
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="rounded-[8px] border border-[rgba(239,233,222,0.06)] bg-[#141311] px-3 py-2 text-[11px] text-[#9c968c]">
+              <div className="rounded-[4px] border border-[rgba(244,234,214,0.06)] bg-[#24110e] px-3 py-2 text-[11px] text-[#bda68a]">
                 {step < 3 ? 'Thiên phú & Hệ thống sẽ thức tỉnh ở Bước 3 và 4.' : 'Hệ thống sẽ thức tỉnh ở Bước 4.'}
               </div>
             )}

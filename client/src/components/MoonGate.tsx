@@ -50,16 +50,16 @@ function SpireTower({
   return (
     <g transform={`translate(${x} ${y}) scale(${scale})`}>
       {/* Roof finial & spire */}
-      <path d="M0 -68L3.5 -24H-3.5Z" fill="#181411" stroke="#d4a853" strokeWidth="0.7" strokeOpacity="0.65" />
-      <circle cx="0" cy="-71" r="2.2" fill="#d4a853" opacity="0.8" />
+      <path d="M0 -68L3.5 -24H-3.5Z" fill="#2b1511" stroke="#e3b04b" strokeWidth="0.7" strokeOpacity="0.65" />
+      <circle cx="0" cy="-71" r="2.2" fill="#e3b04b" opacity="0.8" />
       {/* Upper bellfry */}
-      <path d="M-24 -24Q0 -38 24 -24L18 -14H-18Z" fill="#1a1612" stroke="#d4a853" strokeWidth="0.8" strokeOpacity="0.55" />
-      <rect x="-14" y="-14" width="28" height="30" fill="#15120f" />
-      <rect x="-6" y="-8" width="4" height="12" rx="2" fill="#e5b968" opacity="0.82" />
-      <rect x="2" y="-8" width="4" height="12" rx="2" fill="#e5b968" opacity="0.82" />
+      <path d="M-24 -24Q0 -38 24 -24L18 -14H-18Z" fill="#2b1511" stroke="#e3b04b" strokeWidth="0.8" strokeOpacity="0.55" />
+      <rect x="-14" y="-14" width="28" height="30" fill="#24110e" />
+      <rect x="-6" y="-8" width="4" height="12" rx="2" fill="#e3b04b" opacity="0.82" />
+      <rect x="2" y="-8" width="4" height="12" rx="2" fill="#e3b04b" opacity="0.82" />
       {/* Main eave & body */}
-      <path d="M-34 16Q0 -2 34 16L25 26H-25Z" fill="#1c1814" stroke="#d4a853" strokeWidth="0.9" strokeOpacity="0.55" />
-      <rect x="-21" y="26" width="42" height="44" fill="#14110e" />
+      <path d="M-34 16Q0 -2 34 16L25 26H-25Z" fill="#2b1511" stroke="#e3b04b" strokeWidth="0.9" strokeOpacity="0.55" />
+      <rect x="-21" y="26" width="42" height="44" fill="#24110e" />
       {[-12, 0, 12].map((dx) => (
         <rect
           key={dx}
@@ -68,7 +68,7 @@ function SpireTower({
           width="5"
           height="13"
           rx="2.5"
-          fill="#e5b968"
+          fill="#e3b04b"
           opacity={dx === 0 ? 0.88 : 0.65}
         />
       ))}
@@ -86,47 +86,47 @@ export const MoonGate = memo(function MoonGate() {
     >
       <defs>
         <linearGradient id="grimoire-sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0a090b" />
-          <stop offset="42%" stopColor="#141216" />
-          <stop offset="72%" stopColor="#211b17" />
-          <stop offset="100%" stopColor="#12100e" />
+          <stop offset="0%" stopColor="#1b0d0a" />
+          <stop offset="42%" stopColor="#2b1511" />
+          <stop offset="72%" stopColor="#311914" />
+          <stop offset="100%" stopColor="#24110e" />
         </linearGradient>
 
         <radialGradient id="moon-aura" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#efe9de" stopOpacity="0.22" />
-          <stop offset="38%" stopColor="#d4a853" stopOpacity="0.1" />
-          <stop offset="72%" stopColor="#d4a853" stopOpacity="0.03" />
-          <stop offset="100%" stopColor="#12100e" stopOpacity="0" />
+          <stop offset="0%" stopColor="#f4ead6" stopOpacity="0.22" />
+          <stop offset="38%" stopColor="#e3b04b" stopOpacity="0.1" />
+          <stop offset="72%" stopColor="#e3b04b" stopOpacity="0.03" />
+          <stop offset="100%" stopColor="#24110e" stopOpacity="0" />
         </radialGradient>
 
         <linearGradient id="moon-disc" x1="0.2" y1="0" x2="0.8" y2="1">
-          <stop offset="0%" stopColor="#f5efe2" />
-          <stop offset="60%" stopColor="#e4d6bb" />
-          <stop offset="100%" stopColor="#c9ae7d" />
+          <stop offset="0%" stopColor="#f4ead6" />
+          <stop offset="60%" stopColor="#f0cb78" />
+          <stop offset="100%" stopColor="#e3b04b" />
         </linearGradient>
 
         <linearGradient id="valley-mist" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#2c241d" stopOpacity="0" />
-          <stop offset="45%" stopColor="#2c241d" stopOpacity="0.46" />
-          <stop offset="100%" stopColor="#161310" stopOpacity="0.86" />
+          <stop offset="0%" stopColor="#40231c" stopOpacity="0" />
+          <stop offset="45%" stopColor="#40231c" stopOpacity="0.46" />
+          <stop offset="100%" stopColor="#24110e" stopOpacity="0.86" />
         </linearGradient>
 
         <linearGradient id="horizon-haze" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#d4a853" stopOpacity="0" />
-          <stop offset="55%" stopColor="#d4a853" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#12100e" stopOpacity="0" />
+          <stop offset="0%" stopColor="#e3b04b" stopOpacity="0" />
+          <stop offset="55%" stopColor="#e3b04b" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#24110e" stopOpacity="0" />
         </linearGradient>
 
         <linearGradient id="river-bed" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#2a2420" />
-          <stop offset="45%" stopColor="#1f1b19" />
-          <stop offset="100%" stopColor="#12100e" />
+          <stop offset="0%" stopColor="#40231c" />
+          <stop offset="45%" stopColor="#311914" />
+          <stop offset="100%" stopColor="#24110e" />
         </linearGradient>
 
         <linearGradient id="river-gleam" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#efe9de" stopOpacity="0.45" />
-          <stop offset="50%" stopColor="#d4a853" stopOpacity="0.32" />
-          <stop offset="100%" stopColor="#d4a853" stopOpacity="0.05" />
+          <stop offset="0%" stopColor="#f4ead6" stopOpacity="0.45" />
+          <stop offset="50%" stopColor="#e3b04b" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#e3b04b" stopOpacity="0.05" />
         </linearGradient>
 
         <path
@@ -151,7 +151,7 @@ export const MoonGate = memo(function MoonGate() {
             cx={s.cx}
             cy={s.cy}
             r={s.r}
-            fill={s.gold ? '#d4a853' : '#efe9de'}
+            fill={s.gold ? '#e3b04b' : '#f4ead6'}
             opacity={s.opacity}
           />
         ))}
@@ -164,12 +164,12 @@ export const MoonGate = memo(function MoonGate() {
         {/* Subtle lunar crescent shadow */}
         <path
           d="M-38 -118A126 126 0 0 0 -38 118A104 126 0 0 1 -38 -118Z"
-          fill="#a9926d"
+          fill="#bda68a"
           opacity="0.22"
         />
 
         {/* Astrolabe astronomical rings */}
-        <g fill="none" stroke="#d4a853">
+        <g fill="none" stroke="#e3b04b">
           <circle r="144" strokeWidth="0.9" strokeOpacity="0.48" />
           <circle r="158" strokeDasharray="1.5 9" strokeWidth="4" strokeOpacity="0.4" />
           <circle r="174" strokeWidth="1" strokeDasharray="96 22 28 22" strokeOpacity="0.62" />
@@ -183,7 +183,7 @@ export const MoonGate = memo(function MoonGate() {
               key={angle}
               transform={`rotate(${angle})`}
               d="M0 -228L7 -216L0 -204L-7 -216Z"
-              fill="#d4a853"
+              fill="#e3b04b"
               fillOpacity="0.72"
               stroke="none"
             />
@@ -200,17 +200,17 @@ export const MoonGate = memo(function MoonGate() {
       </g>
 
       {/* Far Mountain Ridge & Dusk Horizon */}
-      <path d={RIDGE_FAR} fill="#231d19" />
+      <path d={RIDGE_FAR} fill="#311914" />
       <rect y="330" width="1600" height="220" fill="url(#horizon-haze)" />
 
       {/* Midground Mountain Ridge & Mist */}
-      <path d={RIDGE_MID} fill="#1b1714" />
+      <path d={RIDGE_MID} fill="#2b1511" />
       <rect y="420" width="1600" height="240" fill="url(#valley-mist)" />
 
       {/* Subtle Cloud Ribbons */}
       <path
         d="M80 420Q280 404 460 426Q310 434 110 432ZM760 448Q980 432 1190 454Q990 462 790 458Z"
-        fill="#d8cbb8"
+        fill="#e3d3ba"
         opacity="0.12"
       />
 
@@ -219,16 +219,16 @@ export const MoonGate = memo(function MoonGate() {
         {/* Floating crag island base */}
         <path
           d="M-164 46L-112 78L-72 108L-28 158L0 198L34 152L76 112L122 80L166 46L134 26H-134Z"
-          fill="#14110f"
+          fill="#24110e"
         />
         <path
           d="M-134 26L-58 46L0 198L-72 108L-164 46Z"
-          fill="#1d1814"
+          fill="#2b1511"
           opacity="0.65"
         />
         <path
           d="M0 198L58 54L134 26L166 46L76 112Z"
-          fill="#0e0c0a"
+          fill="#1b0d0a"
           opacity="0.7"
         />
 
@@ -239,7 +239,7 @@ export const MoonGate = memo(function MoonGate() {
           rx="58"
           ry="11"
           fill="none"
-          stroke="#d4a853"
+          stroke="#e3b04b"
           strokeWidth="0.9"
           strokeOpacity="0.42"
           strokeDasharray="10 6"
@@ -248,14 +248,14 @@ export const MoonGate = memo(function MoonGate() {
         {/* Viaduct arches & battlements */}
         <path
           d="M-140 26V-8H-82V26M82 26V-8H140V26"
-          fill="#161310"
-          stroke="#d4a853"
+          fill="#24110e"
+          stroke="#e3b04b"
           strokeWidth="0.6"
           strokeOpacity="0.35"
         />
         <path
           d="M-92 10H92V28H-92Z"
-          fill="#15120f"
+          fill="#24110e"
         />
 
         {/* Flanking Spires & Central Keep */}
@@ -264,23 +264,23 @@ export const MoonGate = memo(function MoonGate() {
         <SpireTower x={0} y={-44} scale={1.04} />
 
         {/* Central Cathedral Rose Window & Lanterns */}
-        <circle cx="0" cy="-10" r="10" fill="#231c15" stroke="#d4a853" strokeWidth="0.9" strokeOpacity="0.75" />
-        <circle cx="0" cy="-10" r="5" fill="#e5b968" opacity="0.78" />
+        <circle cx="0" cy="-10" r="10" fill="#311914" stroke="#e3b04b" strokeWidth="0.9" strokeOpacity="0.75" />
+        <circle cx="0" cy="-10" r="5" fill="#e3b04b" opacity="0.78" />
         {[-124, -76, -42, 42, 76, 124].map((lx) => (
-          <circle key={lx} cx={lx} cy="12" r="1.8" fill="#e5b968" opacity="0.82" />
+          <circle key={lx} cx={lx} cy="12" r="1.8" fill="#e3b04b" opacity="0.82" />
         ))}
 
         {/* Flanking citadel pines */}
-        <use href="#pine-silhouette" transform="translate(-142 4) scale(0.45)" fill="#12100e" />
-        <use href="#pine-silhouette" transform="translate(142 6) scale(0.42)" fill="#12100e" />
+        <use href="#pine-silhouette" transform="translate(-142 4) scale(0.45)" fill="#24110e" />
+        <use href="#pine-silhouette" transform="translate(142 6) scale(0.42)" fill="#24110e" />
       </g>
 
       {/* Secondary Distant Gatehouse on Left Spur */}
-      <g transform="translate(274 510)" fill="#161310">
+      <g transform="translate(274 510)" fill="#24110e">
         <rect x="-28" y="-18" width="56" height="32" />
-        <path d="M-36 -18L0 -36L36 -18Z" stroke="#d4a853" strokeWidth="0.7" strokeOpacity="0.4" />
-        <rect x="-10" y="-8" width="4" height="8" fill="#e5b968" opacity="0.65" />
-        <rect x="6" y="-8" width="4" height="8" fill="#e5b968" opacity="0.65" />
+        <path d="M-36 -18L0 -36L36 -18Z" stroke="#e3b04b" strokeWidth="0.7" strokeOpacity="0.4" />
+        <rect x="-10" y="-8" width="4" height="8" fill="#e3b04b" opacity="0.65" />
+        <rect x="6" y="-8" width="4" height="8" fill="#e3b04b" opacity="0.65" />
       </g>
 
       {/* Valley Mist Layer */}
@@ -301,25 +301,25 @@ export const MoonGate = memo(function MoonGate() {
       <path
         d="M538 614C516 646 502 674 530 712C566 762 710 794 748 872"
         fill="none"
-        stroke="#efe9de"
+        stroke="#f4ead6"
         strokeWidth="1"
         strokeOpacity="0.28"
         strokeDasharray="24 18 10 22"
       />
 
       {/* Foreground Framing Mountain Slopes */}
-      <path d={RIDGE_NEAR_LEFT} fill="#14110f" />
-      <path d={RIDGE_NEAR_RIGHT} fill="#12100e" />
+      <path d={RIDGE_NEAR_LEFT} fill="#24110e" />
+      <path d={RIDGE_NEAR_RIGHT} fill="#24110e" />
 
       {/* Layered Pine Forests */}
       {[
-        [44, 620, 2.3, '#12100e'],
-        [136, 594, 1.55, '#161310'],
-        [232, 686, 1.35, '#12100e'],
-        [334, 742, 1.15, '#14110f'],
-        [894, 790, 1.25, '#12100e'],
-        [988, 720, 1.5, '#14110f'],
-        [1110, 668, 1.35, '#12100e'],
+        [44, 620, 2.3, '#24110e'],
+        [136, 594, 1.55, '#24110e'],
+        [232, 686, 1.35, '#24110e'],
+        [334, 742, 1.15, '#24110e'],
+        [894, 790, 1.25, '#24110e'],
+        [988, 720, 1.5, '#24110e'],
+        [1110, 668, 1.35, '#24110e'],
       ].map(([x, y, s, color]) => (
         <g key={`${x}-${y}`} transform={`translate(${x} ${y}) scale(${s})`} fill={String(color)}>
           <use href="#pine-silhouette" y="-94" />
@@ -335,7 +335,7 @@ export const MoonGate = memo(function MoonGate() {
             key={idx}
             href="#blossom-petal"
             transform={`translate(${x} ${y}) rotate(${rot}) scale(${scale})`}
-            fill={gold ? '#d4a853' : '#efe9de'}
+            fill={gold ? '#e3b04b' : '#f4ead6'}
             opacity={gold ? 0.42 : 0.32}
           />
         ))}

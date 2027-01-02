@@ -34,20 +34,20 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-3 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 sm:p-5"
       onClick={onClose}
     >
       <div
-        className="sys-panel sys-panel-gold sys-unfold relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl"
+        className="sys-panel sys-panel-gold sys-unfold relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-[6px]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-cyan-400/40 bg-cyan-500/15">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[6px] border border-cyan-400/40 bg-cyan-500/15">
               <BarChart3 className="h-5 w-5 text-cyan-300" />
             </div>
             <div>
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-[#f4ead6]">
                 Thống Kê Tỉ Lệ Tier (F → SSS)
               </h2>
               <p className="text-xs text-slate-400">
@@ -59,7 +59,7 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="lg-btn-ghost rounded-xl p-2 text-slate-300 hover:text-white cursor-pointer"
+            className="lg-btn-ghost rounded-[4px] p-2 text-slate-300 hover:text-[#f4ead6] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -68,24 +68,24 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
         <div className="overflow-y-auto p-5 sm:p-6 space-y-4">
         {/* KPI Banner */}
         <div className="grid gap-2.5 sm:grid-cols-4 text-xs">
-          <div className="lg-card rounded-2xl p-3 border-slate-500/40">
+          <div className="lg-card rounded-[6px] p-3 border-slate-500/40">
             <div className="text-[11px] text-slate-400">Tier F (Phế Vật)</div>
             <div className="mt-1 text-xl font-extrabold text-slate-200 flex items-center gap-1.5">
               <Skull className="h-4 w-4 text-rose-400" /> 38.0%
             </div>
             <div className="text-[11px] text-slate-400">Mang bất lợi / chỉ số âm nhẹ</div>
           </div>
-          <div className="lg-card rounded-2xl p-3 border-emerald-500/30">
+          <div className="lg-card rounded-[6px] p-3 border-emerald-500/30">
             <div className="text-[11px] text-slate-400">Nhóm Hạ Đẳng (F + D)</div>
             <div className="mt-1 text-xl font-extrabold text-emerald-300">65.0%</div>
             <div className="text-[11px] text-slate-400">Chiếm đa số lượt quay ngẫu nhiên</div>
           </div>
-          <div className="lg-card rounded-2xl p-3 border-amber-400/30">
+          <div className="lg-card rounded-[6px] p-3 border-amber-400/30">
             <div className="text-[11px] text-slate-400">Nhóm Trung - Cao (C · B · A)</div>
             <div className="mt-1 text-xl font-extrabold text-amber-300">32.5%</div>
             <div className="text-[11px] text-slate-400">C: 17% · B: 10% · A: 5.5%</div>
           </div>
-          <div className="lg-card rounded-2xl p-3 border-rose-400/40">
+          <div className="lg-card rounded-[6px] p-3 border-rose-400/40">
             <div className="text-[11px] text-slate-400">Siêu Hiếm (S + SSS)</div>
             <div className="mt-1 text-xl font-extrabold text-yellow-300 flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 text-yellow-300" /> 2.5%
@@ -95,22 +95,22 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
         </div>
 
         {/* Category Tabs */}
-        <div className="lg-segmented flex flex-wrap gap-1.5 rounded-2xl p-1.5 text-xs font-semibold">
+        <div className="lg-segmented flex flex-wrap gap-1.5 rounded-[6px] p-1.5 text-xs font-semibold">
           <button
             type="button"
             onClick={() => setTab('all')}
-            className={`rounded-xl px-3 py-1.5 cursor-pointer transition ${
+            className={`rounded-[4px] px-3 py-1.5 cursor-pointer transition ${
               tab === 'all' ? 'lg-btn-primary' : 'text-slate-300 hover:bg-white/[0.08]'
             }`}
           >
-            📊 Tất Cả (5 Mục)
+            Tất Cả (5 Mục)
           </button>
           {reports.map((rep) => (
             <button
               key={rep.id}
               type="button"
               onClick={() => setTab(rep.id)}
-              className={`rounded-xl px-3 py-1.5 cursor-pointer transition ${
+              className={`rounded-[4px] px-3 py-1.5 cursor-pointer transition ${
                 tab === rep.id ? 'lg-btn-primary' : 'text-slate-300 hover:bg-white/[0.08]'
               }`}
             >
@@ -120,11 +120,11 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
           <button
             type="button"
             onClick={() => setTab('coins')}
-            className={`rounded-xl px-3 py-1.5 cursor-pointer transition ${
+            className={`rounded-[4px] px-3 py-1.5 cursor-pointer transition ${
               tab === 'coins' ? 'lg-btn-primary' : 'text-slate-300 hover:bg-white/[0.08]'
             }`}
           >
-            🪙 80 Đồng Xu
+            80 Đồng Xu
           </button>
         </div>
 
@@ -132,9 +132,9 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
         {tab !== 'coins' ? (
           <div className="space-y-4">
             {visibleReports.map((rep) => (
-              <div key={rep.id} className="lg-card rounded-2xl p-4 space-y-3">
+              <div key={rep.id} className="lg-card rounded-[6px] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                  <h3 className="text-base font-extrabold text-[#f4ead6] flex items-center gap-2">
                     <span>{rep.icon}</span>
                     <span>{rep.label}</span>
                     <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-mono text-cyan-200">
@@ -142,10 +142,10 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
                     </span>
                   </h3>
                   <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
-                    <span className="rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-emerald-200">
+                    <span className="rounded-[4px] border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-emerald-200">
                       F+D: {rep.lowTierPct}%
                     </span>
-                    <span className="rounded-lg border border-yellow-400/50 bg-yellow-500/15 px-2.5 py-1 text-yellow-200">
+                    <span className="rounded-[4px] border border-yellow-400/50 bg-yellow-500/15 px-2.5 py-1 text-yellow-200">
                       S+SSS: {rep.highTierPct}%
                     </span>
                   </div>
@@ -188,7 +188,7 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
                                 )}
                               </div>
                             </td>
-                            <td className="py-2 pr-3 text-right font-mono font-bold text-white">
+                            <td className="py-2 pr-3 text-right font-mono font-bold text-[#f4ead6]">
                               {row.count}
                             </td>
                             <td className="py-2 pr-3 text-right font-mono font-extrabold" style={{ color: meta.color }}>
@@ -221,15 +221,15 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
             ))}
           </div>
         ) : (
-          <div className="lg-card rounded-2xl p-4 space-y-3">
-            <div className="flex items-center gap-2 text-base font-extrabold text-white">
+          <div className="lg-card rounded-[6px] p-4 space-y-3">
+            <div className="flex items-center gap-2 text-base font-extrabold text-[#f4ead6]">
               <Coins className="h-5 w-5 text-amber-300" />
               <span>Xác Suất Tung 80 Đồng Xu (10 Xu / Chỉ Số · 8 Chỉ Số)</span>
             </div>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {coinStats.map((c) => (
-                <div key={c.face} className="rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs">
-                  <div className="flex items-center justify-between font-bold text-white">
+                <div key={c.face} className="rounded-[4px] border border-white/10 bg-slate-950/60 p-3 text-xs">
+                  <div className="flex items-center justify-between font-bold text-[#f4ead6]">
                     <span>{c.label}</span>
                     <span className="font-mono text-amber-300">{c.pct}% / xu</span>
                   </div>

@@ -105,6 +105,9 @@ import { decideAutoPilotAction, DEFAULT_AUTO_PILOT_CONFIG, estimateAutoCombatWin
 import { CITADELS_BY_ZONE, getCitadelForZone } from '../../shared/citadels';
 import { COMBAT_CLASSES, computeCoopSynergy } from '../../shared/classes';
 import { EXPEDITIONS } from '../../shared/expeditions';
+import { resolveDuelRound, type DuelFighter } from '../../shared/duel';
+import { hasExplicitPlaystyle } from '../../shared/playstyles';
+import { getChoiceBlock, getChoiceChance, listWildEventItemIds, pickWildEvent, resolveWildChoice, WILD_EVENTS } from '../../shared/wildEvents';
 import { checkZoneAccess, PASS_ITEMS, RACE_ORDER, RACES, rollRandomRace } from '../../shared/races';
 import { getAllRngTierReports, getCoinFlipStats } from '../../shared/rngStats';
 import { SKILL_TREE_BRANCH_ORDER, SKILL_TREE_NODES } from '../../shared/skillTree';
@@ -686,28 +689,33 @@ async function runSmokeTest() {
       new Promise<void>((res) => wsB.on('open', () => res())),
     ]);
 
-    let pvpRoomId = '';
     let pvpEnded = false;
+    let duelRounds = 0;
 
     const waitPvp = new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('WS PvP timeout')), 5000);
-      wsA.on('message', (raw) => {
-        const msg = JSON.parse(raw.toString()) as { type: string; roomId?: string; winnerId?: string };
-        if (msg.type === 'pvp:start' && msg.roomId) {
-          pvpRoomId = msg.roomId;
-          wsA.send(JSON.stringify({ type: 'pvp:hit', roomId: pvpRoomId, damage: 2500 }));
+      const timeout = setTimeout(() => reject(new Error('WS PvP timeout')), 8000);
+      type DuelMsg = { type: string; roomId: string; round: number; youReady: boolean; you: 0 | 1; fighters: DuelFighter[]; winnerId?: string };
+      const play = (ws: WebSocket, move: string) => (raw: { toString(): string }) => {
+        const msg = JSON.parse(raw.toString()) as DuelMsg;
+        if (msg.type === 'pvp:duel' && !msg.youReady) {
+          duelRounds = Math.max(duelRounds, msg.round);
+          // Claimed damage from a client must be ignored
+          ws.send(JSON.stringify({ type: 'pvp:hit', roomId: msg.roomId, damage: 5000 }));
+          ws.send(JSON.stringify({ type: 'pvp:move', roomId: msg.roomId, round: msg.round, move }));
         }
-        if (msg.type === 'pvp:end') {
+        if (msg.type === 'pvp:end' && ws === wsA) {
           pvpEnded = true;
-          assert.equal(msg.winnerId, charA.id);
+          assert.equal(msg.winnerId, charA.id, 'Quick strikes must beat an opponent who only charges');
           clearTimeout(timeout);
           resolve();
         }
-      });
+      };
+      wsA.on('message', play(wsA, 'quick'));
+      wsB.on('message', play(wsB, 'charge'));
     });
 
-    wsA.send(JSON.stringify({ type: 'auth', charId: charA.id }));
-    wsB.send(JSON.stringify({ type: 'auth', charId: charB.id }));
+    wsA.send(JSON.stringify({ type: 'auth', charId: charA.id, token: authHeaders.Authorization.slice(7) }));
+    wsB.send(JSON.stringify({ type: 'auth', charId: charB.id, token: authHeaders.Authorization.slice(7) }));
 
     await new Promise((r) => setTimeout(r, 100));
     wsA.send(JSON.stringify({ type: 'pvp:queue' }));
@@ -715,6 +723,7 @@ async function runSmokeTest() {
 
     await waitPvp;
     assert.ok(pvpEnded, 'Live PvP duel completed via WebSocket');
+    assert.ok(duelRounds >= 3, `Duel must be decided by rounds, not by client damage (rounds: ${duelRounds})`);
 
     wsA.close();
     wsB.close();
@@ -2038,8 +2047,8 @@ async function runSmokeTest() {
       body: JSON.stringify({ charId: c1.id }),
     });
     let curStatus = 'in_progress';
-    for (let turn = 0; turn < 35 && curStatus === 'in_progress'; turn++) {
-      const act = turn % 3 === 0 ? 'role_skill' : turn % 5 === 0 ? 'supply_share' : 'attack';
+    for (let turn = 0; turn < 160 && curStatus === 'in_progress'; turn++) {
+      const act = turn % 8 === 0 ? 'role_skill' : turn % 8 === 1 ? 'supply_share' : 'attack';
       const who = turn % 2 === 0 ? { tok: u1.token, id: c1.id } : { tok: u2.token, id: c2.id };
       const res = await fetch(`${base}/api/expeditions/${createdRoom.room.id}/action`, {
         method: 'POST',
@@ -2074,6 +2083,45 @@ async function runSmokeTest() {
       const fb = rollRandomCharacterBio('female');
       assert.ok(!/(Cậu Bé|Thiếu Gia)/i.test(fb.backgroundTitle), `Female cannot get male title: ${fb.backgroundTitle}`);
     }
+    // Playstyles, road events and duel rules
+    for (const sys of SYSTEMS) assert.ok(hasExplicitPlaystyle(sys.id), `System ${sys.id} needs a playstyle`);
+    for (const id of listWildEventItemIds()) assert.equal(createStaticItem(id, 1).templateId, id, `Road event item ${id} must exist`);
+    assert.equal(new Set(WILD_EVENTS.map((e) => e.id)).size, WILD_EVENTS.length);
+    for (const e of WILD_EVENTS) {
+      assert.ok(e.choices.length >= 2, `${e.id} needs real choices`);
+      assert.ok(e.choices.some((c) => !c.costGold && !c.costItem) , `${e.id} must always offer a free way out`);
+      for (const c of e.choices) {
+        assert.ok(c.chance === undefined || c.bad, `${e.id}/${c.id} can fail but has no failure text`);
+        const out = resolveWildChoice(apChar, e, c, 1);
+        assert.equal(out.story.recent.at(-1), e.id);
+        assert.ok((getChoiceChance(apChar, c) ?? 50) >= 10 && getChoiceBlock(apChar, c) !== undefined);
+      }
+    }
+    for (let i = 0; i < 100; i++) {
+      assert.ok(!pickWildEvent({ ...apChar, wildStory: undefined }, () => i / 100).needFlag, 'Follow-ups need their flag');
+    }
+    const slowBoss = resolvePlayerCommand({
+      command: 'basic_attack', char: apChar, derived: apDerived, targetUid: apEnemy.uid, stamina: 100, isOverloaded: false, rng: () => 0.5,
+      enemies: [{ ...apEnemy, hp: 1e6, maxHp: 1e6, intent: 'attack', statuses: [{ kind: 'slow', turns: 2, potency: 1 }] }],
+    });
+    assert.ok(slowBoss.didCrit && !slowBoss.enemies[0].statuses.some((st) => st.kind === 'slow'), 'Slow guarantees a crit and is consumed');
+    const charging = resolvePlayerCommand({
+      command: 'basic_attack', char: apChar, derived: apDerived, targetUid: apEnemy.uid, stamina: 100, isOverloaded: false, rng: () => 0.2,
+      enemies: [{ ...apEnemy, hp: 1e6, maxHp: 1e6, intent: 'attack', bossKit: 'eruption', chargeTurns: 2, barrier: 1, barrierMax: 1, statuses: [] }],
+    });
+    assert.equal(charging.enemies[0].chargeTurns, 0, 'Breaking the barrier interrupts the charge');
+    const dummy = (id: string): DuelFighter => ({
+      charId: id, name: id, level: 1, systemId: 'signin', playstyle: '', hp: 1000, maxHp: 1000, mp: 100, maxMp: 100,
+      atk: 50, def: 20, speed: id === 'a' ? 20 : 10, critPct: 5, skills: [], timeouts: 0, damageDealt: 0,
+    });
+    const duel = (x: 'quick' | 'charge' | 'guard', y: 'quick' | 'charge' | 'guard') => resolveDuelRound([dummy('a'), dummy('b')], [x, y], () => 0.5).fighters;
+    const qc = duel('quick', 'charge');
+    const cg = duel('charge', 'guard');
+    const gq = duel('guard', 'quick');
+    for (const [name, f] of [['quick>charge', qc], ['charge>guard', cg], ['guard>quick', gq]] as const) {
+      assert.ok(f[0].hp > f[1].hp, `Duel triangle broken: ${name}`);
+    }
+
     const trivialEnemyTurn = resolveEnemyAndPetTurn({
       char: apChar,
       derived: { ...apDerived, defense: 5000, dodgeRate: 0 },

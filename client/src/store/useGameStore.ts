@@ -1,3 +1,4 @@
+import type { DuelEvent, DuelFighter } from '../../../shared/duel';
 import { create } from 'zustand';
 import { rollFor } from '../../../shared/worldVariety';
 import type {
@@ -180,6 +181,26 @@ export interface ChatMessage {
   ts: number;
 }
 
+/** Latest server view of a live duel. */
+export interface DuelView {
+  roomId: string;
+  you: 0 | 1;
+  round: number;
+  endsAt: number;
+  fighters: [DuelFighter, DuelFighter];
+  events: DuelEvent[];
+  youReady: boolean;
+  foeReady: boolean;
+  receivedAt: number;
+}
+
+export interface DuelResult {
+  won: boolean;
+  reason: string;
+  gold: number;
+  rating: number;
+}
+
 export interface LivePvpSession {
   mode: 'live' | 'shadow';
   roomId?: string;
@@ -237,6 +258,8 @@ interface GameStoreState {
   incomingInvite: { fromCharId: string; fromName: string; powerScore: number } | null;
   activePvp: LivePvpSession | null;
   pvpResultBanner: { won: boolean; text: string } | null;
+  duelView: DuelView | null;
+  duelResult: DuelResult | null;
   riftModifiers: RiftModifier[];
   worldSeed: number;
   zoneVisit: number;
@@ -440,6 +463,9 @@ interface GameStoreState {
   updateActivePvpRemote: (patch: Partial<LivePvpSession>) => void;
   endPvpSession: (won: boolean, text: string, newGold?: number, newRating?: number) => void;
   clearPvpResultBanner: () => void;
+  setDuelView: (view: DuelView) => void;
+  finishDuel: (result: DuelResult) => void;
+  closeDuel: () => void;
   setAutosavePaused: (p: boolean) => void;
   saveNow: () => Promise<void>;
   claimOfflineSleepReward: () => void;
@@ -569,6 +595,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   incomingInvite: null,
   activePvp: null,
   pvpResultBanner: null,
+  duelView: null,
+  duelResult: null,
   riftModifiers: rollRiftModifiers(1),
   worldSeed: 1,
   zoneVisit: 0,
@@ -622,6 +650,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if(get().character?.id===char.id) worldSeed=get().worldSeed;
     const normalizedChar: CharacterState = {
       ...char,
+      // Duels used to move the character; bring anyone stuck there home
+      currentZone: char.currentZone === 'pvp_arena' ? 'hub' : char.currentZone,
       survival: ensureCalendarSurvival(char.survival),
     };
     const derived = computeDerivedStats(normalizedChar);
@@ -638,14 +668,19 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       fishingLocation: getFishingLocationForZone(normalizedChar.currentZone),
     });
     wsClient.connect(normalizedChar.id);
+    api.listTombstones().then((r) => set({ worldTombstones: r.tombstones, legacyBonusPct: r.userLegacyBonusPct })).catch(() => {});
     api.getNpcMarket().then((m) => set({ npcMarket: m })).catch(() => {});
     api.getBlackMarket().then((bm) => set({ blackMarket: bm })).catch(() => {});
   },
 
   logoutCharacter: () => {
     get().saveNow();
+    const duel = get().duelView;
+    if (duel && !get().duelResult) wsClient.send({ type: 'pvp:forfeit', roomId: duel.roomId });
     wsClient.disconnect();
     set({
+      duelView: null,
+      duelResult: null,
       character: null,
       derived: null,
       activeModal: null,
@@ -946,7 +981,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           activeTreasureMarker: { zone: z, x: tx, y: ty, label: 'Kho Báu Cổ Đại' },
         }));
         sfx.playSystemDing();
-        get().pushToast('🧭 Đã Giải Mã Tàng Bảo Đồ!', `Mở bản đồ [B] hoặc xem minimap để tìm dấu ❌ Kho Báu tại ${zoneDef.name}!`, 'system');
+        get().pushToast('Đã Giải Mã Tàng Bảo Đồ!', `Mở bản đồ [B] hoặc xem minimap để tìm dấu Kho Báu tại ${zoneDef.name}!`, 'system');
         return;
       }
       if (eff?.unlockMapZone) {
@@ -962,7 +997,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           get().triggerHiddenQuest('hq_cartographer');
         }
         sfx.playSystemDing();
-        get().pushToast('🗺️ Đã Tích Hợp Bản Đồ!', `${item.name} đã đồng bộ vào Hệ Thống & Minimap!`, 'system');
+        get().pushToast('Đã Tích Hợp Bản Đồ!', `${item.name} đã đồng bộ vào Hệ Thống & Minimap!`, 'system');
         return;
       }
     }
@@ -1167,7 +1202,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur || !def || cur.unlockedSkills.includes(skillId)) return;
     const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
     if (!prox.allowed) {
-      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để học chiêu mới.', 'warn');
+      get().pushToast('Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để học chiêu mới.', 'warn');
       return;
     }
     const defRank = toRankTier(def.rarity);
@@ -1188,7 +1223,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur) return;
     const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
     if (!prox.allowed) {
-      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để tu luyện kỹ năng.', 'warn');
+      get().pushToast('Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để tu luyện kỹ năng.', 'warn');
       return;
     }
     const prog = cur.skillMastery?.[skillId];
@@ -1207,7 +1242,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur || !def) return;
     const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
     if (!prox.allowed) {
-      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để tiến hóa kỹ năng.', 'warn');
+      get().pushToast('Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ [F] để tiến hóa kỹ năng.', 'warn');
       return;
     }
     const prog = cur.skillMastery?.[skillId];
@@ -1808,7 +1843,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       if (!hasProf && !chk.ok) {
         const missStr = chk.missing.map((m) => `${STAT_META[m.stat].short} ${m.current}/${m.required}`).join(', ');
         get().pushToast(
-          '⚒️ Đúc Thần Binh Cần Nghề Thợ Rèn!',
+          'Đúc Thần Binh Cần Nghề Thợ Rèn!',
           `Cần chỉ số gốc: ${missStr}. Mở [I] → Danh Hiệu & Nghề để nhậm chức!`,
           'warn'
         );
@@ -2125,7 +2160,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       if (!hasProf && !chk.ok) {
         const missStr = chk.missing.map((m) => `${STAT_META[m.stat].short} ${m.current}/${m.required}`).join(', ');
         get().pushToast(
-          '⚗️ Đan Phương Cao Cần Nghề Dược Sư!',
+          'Đan Phương Cao Cần Nghề Dược Sư!',
           `Yêu cầu chỉ số gốc: ${missStr}. Mở [I] → Danh Hiệu & Nghề để nhậm chức!`,
           'warn'
         );
@@ -2220,7 +2255,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     const mktProx = canAccessWorldService('market', get().nearbyInteraction, get().adminGodMode);
     if (!mktProx.allowed) {
-      get().pushToast('🔒 Cần Gặp Thương Hội!', mktProx.reason ?? 'Hãy tới NPC Thương Hội [F] để mua Bản Đồ.', 'warn');
+      get().pushToast('Cần Gặp Thương Hội!', mktProx.reason ?? 'Hãy tới NPC Thương Hội [F] để mua Bản Đồ.', 'warn');
       return;
     }
     const finalPrice = getNpcBuyPrice(def.price, derived.tradeBuyMult);
@@ -2236,7 +2271,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         activeTreasureMarker: { zone: z, x: tx, y: ty, label: 'Kho Báu Cổ Đại' },
       }));
       sfx.playSystemDing();
-      get().pushToast('🧭 Đã Kích Hoạt Tàng Bảo Đồ!', `Dấu ❌ Kho Báu đã hiện tại ${zoneDef.name}!`, 'system');
+      get().pushToast('Đã Kích Hoạt Tàng Bảo Đồ!', `Dấu Kho Báu đã hiện tại ${zoneDef.name}!`, 'system');
       return;
     }
 
@@ -2251,7 +2286,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().triggerHiddenQuest('hq_cartographer');
     }
     sfx.playSystemDing();
-    get().pushToast('🗺️ Đã Tích Hợp Bản Đồ!', `${def.name} đã mở khóa toàn bộ đường mòn & thành trì trên Minimap!`, 'system');
+    get().pushToast('Đã Tích Hợp Bản Đồ!', `${def.name} đã mở khóa toàn bộ đường mòn & thành trì trên Minimap!`, 'system');
   },
 
   progressStory: (type, amount = 1, realm) => {
@@ -2263,7 +2298,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (res.chapterJustCompletedTitle) {
       sfx.playSystemDing();
       get().pushToast(
-        `📖 Hoàn Thành ${res.chapterJustCompletedTitle}!`,
+        `Hoàn Thành ${res.chapterJustCompletedTitle}!`,
         `Mở [H] → Cốt Truyện Riêng để chọn nhánh phần thưởng!`,
         'system'
       );
@@ -2310,12 +2345,12 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           title: choice.titleGrant ?? c.story.title,
           currentChapter: chapterIndex < chapters.length - 1 ? nextIdx : c.story.currentChapter,
           chapters,
-          journal: [...c.story.journal, `★ [${ch.title}] Chọn "${choice.label}" → ${choice.rewardSummary}`],
+          journal: [...c.story.journal, `[${ch.title}] Chọn "${choice.label}" → ${choice.rewardSummary}`],
         },
       };
     });
     sfx.playLevelUp();
-    get().pushToast('📖 Cốt Truyện Tiến Triển!', `${choice.label}: ${choice.rewardSummary}`, 'system');
+    get().pushToast('Cốt Truyện Tiến Triển!', `${choice.label}: ${choice.rewardSummary}`, 'system');
   },
 
   sellToSystemFixed: (uid, qty = 1) => {
@@ -2410,7 +2445,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().addItemToInventory(createStaticItem(offer.templateId, 1));
     }
     sfx.playSystemDing();
-    get().pushToast('🕵️ Mua Hàng Lậu Thành Công!', `Đã nhận [${offer.name}] (-${offer.price} LT)`, 'loot');
+    get().pushToast('Mua Hàng Lậu Thành Công!', `Đã nhận [${offer.name}] (-${offer.price} LT)`, 'loot');
   },
 
   enhanceEquipment: (uid) => {
@@ -2468,7 +2503,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (success) {
       sfx.playLevelUp();
       get().pushToast(
-        hasCraftCheat ? '⚡ HACK CƯỜNG HÓA 100%!' : 'Cường Hóa Thành Công!',
+        hasCraftCheat ? 'HACK CƯỜNG HÓA 100%!' : 'Cường Hóa Thành Công!',
         `${item.name} đã lên +${nextEnh}!`,
         'system'
       );
@@ -3296,6 +3331,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({
       activeModal: null,
       pvpResultBanner: null,
+      duelResult: null,
+      duelView: null,
       activePvp: {
         mode: 'shadow',
         opponentName: opp.name,
@@ -3309,7 +3346,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         shadowState: opp.state,
       },
     });
-    get().updateCharacter((c) => ({ ...c, currentZone: 'pvp_arena' }));
     sfx.playSystemDing();
   },
 
@@ -3319,9 +3355,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       pvpQueued: false,
       incomingInvite: null,
       pvpResultBanner: null,
+      duelResult: null,
+      duelView: null,
       activePvp: session,
     });
-    get().updateCharacter((c) => ({ ...c, currentZone: 'pvp_arena' }));
     sfx.playSystemDing();
   },
 
@@ -3336,9 +3373,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         ...char,
         gold: newGold ?? char.gold,
         pvpRating: newRating ?? char.pvpRating,
-        currentZone: 'hub',
-        hp: s.derived?.maxHp ?? char.hp,
-        mp: s.derived?.maxMp ?? char.mp,
       };
       return {
         character: updatedChar,
@@ -3351,6 +3385,30 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   clearPvpResultBanner: () => set({ pvpResultBanner: null }),
+
+  setDuelView: (view) => {
+    const prev = get().duelView;
+    // A "ready" update carries no events; keep showing what the last round did
+    const events = view.events.length === 0 && prev?.roomId === view.roomId && prev.round === view.round ? prev.events : view.events;
+    set({ duelView: { ...view, events } });
+  },
+
+  finishDuel: (result) => {
+    if (!get().activePvp || get().duelResult) return;
+    set({ duelResult: result });
+    const ranked = get().activePvp?.mode === 'live';
+    get().updateCharacter((c) => ({
+      ...c,
+      gold: c.gold + result.gold,
+      pvpRating: Math.max(500, c.pvpRating + result.rating),
+      pvpWins: c.pvpWins + (ranked && result.won ? 1 : 0),
+      pvpLosses: c.pvpLosses + (ranked && !result.won ? 1 : 0),
+    }));
+    if (result.won) sfx.playLevelUp();
+    else sfx.playHit();
+  },
+
+  closeDuel: () => set({ activePvp: null, duelView: null, duelResult: null, activeModal: 'pvp' }),
   setAutosavePaused: (p) => set({ autosavePaused: p }),
 
   saveNow: async () => {
@@ -3416,7 +3474,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({ offlineSleepReport: null });
     sfx.playLevelUp();
     get().pushToast(
-      report.isSleepCheatSystem ? '🛌 Tỉnh Dậy Sau Giấc Ngủ Hack Cấp!' : '☀️ Đã Nghỉ Ngơi Hồi Phục!',
+      report.isSleepCheatSystem ? 'Tỉnh Dậy Sau Giấc Ngủ Hack Cấp!' : 'Đã Nghỉ Ngơi Hồi Phục!',
       `+${report.expGain.toLocaleString()} EXP, +${report.goldGain.toLocaleString()} LT${report.levelsEstimated > 0 ? ` (+${report.levelsEstimated} Cấp!)` : ''}`,
       'system'
     );
@@ -3531,7 +3589,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     if (reason === 'afk_sleep') {
       get().pushToast(
-        `☀️ Bình Minh ${nextLabel}`,
+        `Bình Minh ${nextLabel}`,
         `Thời tiết hôm nay: ${nextWeather}${cropsMatured > 0 ? ` · ${cropsMatured} cây chín` : ''}`,
         'system'
       );
@@ -3577,7 +3635,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const isGodMode = Boolean(get().adminGodMode && get().authUser?.role === 'admin');
     if (!inSafeZone && curSurv.worldTimeMinutes < STARDEW_SUNSET_START_MIN && !isGodMode) {
       get().pushToast(
-        '☀️ Chưa Tới Giờ Nghỉ Đêm',
+        'Chưa Tới Giờ Nghỉ Đêm',
         'Ở ngoài hoang dã bạn có thể dựng trại ngủ qua đêm từ 18:00 trở đi, hoặc về Thành Trì để nghỉ bất cứ lúc nào.',
         'warn'
       );
@@ -3606,14 +3664,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (next) {
       sfx.playSystemDing();
       get().pushToast(
-        cheat.archetype === 'sleep_level' ? '🛌 Bật Chế Độ Nằm Ngủ Lên Cấp!' : '🛌 Bật Chế Độ Nghỉ Ngơi!',
+        cheat.archetype === 'sleep_level' ? 'Bật Chế Độ Nằm Ngủ Lên Cấp!' : 'Bật Chế Độ Nghỉ Ngơi!',
         cheat.archetype === 'sleep_level'
           ? `Đang tự in ~${cheat.sleepExpPerMin} EXP/phút & hồi Sinh Tồn. (Tắt game đi ngủ vẫn nhận EXP thật!)`
           : 'Ngừng tụt đói/khát & hồi HP/MP/Thể Lực nhanh chóng.',
         'system'
       );
     } else if (typeof force !== 'boolean') {
-      get().pushToast('☀️ Đã Thức Dậy', 'Tiếp tục hành tẩu Vạn Giới.', 'system');
+      get().pushToast('Đã Thức Dậy', 'Tiếp tục hành tẩu Vạn Giới.', 'system');
     }
   },
 
@@ -3660,7 +3718,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             },
           };
         });
-        get().pushToast('🛌 HACK NGỦ TRƯA TỨC THÌ!', `+${expBurst} EXP, +${goldBurst} LT, +1 ${picked.toUpperCase()} vĩnh viễn & hồi đầy Thể Lực!`, 'system');
+        get().pushToast('HACK NGỦ TRƯA TỨC THÌ!', `+${expBurst} EXP, +${goldBurst} LT, +1 ${picked.toUpperCase()} vĩnh viễn & hồi đầy Thể Lực!`, 'system');
         break;
       }
       case 'hundred_crit': {
@@ -3673,7 +3731,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             cheatHundredCritCharges: (c.systemState.cheatHundredCritCharges ?? 0) + 3,
           },
         }));
-        get().pushToast('💥 BẬT HACK BÁCH BỘI x10–x50!', '+3 lượt Nhân Hệ Số Phần Thưởng + 1 Vé Quay Vạn Giới!', 'system');
+        get().pushToast('BẬT HACK BÁCH BỘI x10–x50!', '+3 lượt Nhân Hệ Số Phần Thưởng + 1 Vé Quay Vạn Giới!', 'system');
         break;
       }
       case 'money_cheat': {
@@ -3699,9 +3757,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
               systemState: { ...c.systemState, cheatCooldownUntil: cdEnd, totalGoldSpent: (c.systemState.totalGoldSpent ?? 0) + spend },
             };
           });
-          get().pushToast('💎 PAY-TO-WIN THÀNH CÔNG!', `Nạp 250 LT → +${expGain} EXP & +1 ATK/INT/VIT vĩnh viễn!`, 'system');
+          get().pushToast('PAY-TO-WIN THÀNH CÔNG!', `Nạp 250 LT → +${expGain} EXP & +1 ATK/INT/VIT vĩnh viễn!`, 'system');
         } else if (cur.gold >= 80) {
-          get().pushToast('💎 Chưa Đủ 250 LT', `Cần 250 LT để mua sức mạnh (hiện có ${cur.gold} LT). Cứu trợ chỉ cấp khi dưới 80 LT.`, 'warn');
+          get().pushToast('Chưa Đủ 250 LT', `Cần 250 LT để mua sức mạnh (hiện có ${cur.gold} LT). Cứu trợ chỉ cấp khi dưới 80 LT.`, 'warn');
           return;
         } else {
           get().updateCharacter((c) => ({
@@ -3709,7 +3767,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             gold: c.gold + 65,
             systemState: { ...c.systemState, cheatCooldownUntil: cdEnd },
           }));
-          get().pushToast('💸 CỨU TRỢ KHẨN CẤP!', 'Túi dưới 80 LT → Hệ Thống cấp +65 Linh Thạch sinh tồn.', 'system');
+          get().pushToast('CỨU TRỢ KHẨN CẤP!', 'Túi dưới 80 LT → Hệ Thống cấp +65 Linh Thạch sinh tồn.', 'system');
         }
         break;
       }
@@ -3726,7 +3784,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           permBonusStats: { ...c.permBonusStats, [st]: (c.permBonusStats[st] ?? 0) + 2 },
           systemState: { ...c.systemState, cheatCooldownUntil: cdEnd },
         }));
-        get().pushToast('📍 ĐIỂM DANH LẬU ĐỒ!', `+${goldGift} LT, +2 ${st.toUpperCase()} vĩnh viễn, +2 Lương Khô, +2 Bình Nước & Thuốc!`, 'system');
+        get().pushToast('ĐIỂM DANH LẬU ĐỒ!', `+${goldGift} LT, +2 ${st.toUpperCase()} vĩnh viễn, +2 Lương Khô, +2 Bình Nước & Thuốc!`, 'system');
         break;
       }
       case 'devour_cheat': {
@@ -3742,7 +3800,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           survival: c.survival ? { ...c.survival, hunger: 100, thirst: 100 } : undefined,
           systemState: { ...c.systemState, cheatCooldownUntil: cdEnd, devourCount: (c.systemState.devourCount ?? 0) + 1 },
         }));
-        get().pushToast('🩸 THÔN PHỆ LINH KHÍ!', '+1 ATK/VIT/INT vĩnh viễn, đầy 100% No/Khát & hồi 45% Máu!', 'system');
+        get().pushToast('THÔN PHỆ LINH KHÍ!', '+1 ATK/VIT/INT vĩnh viễn, đầy 100% No/Khát & hồi 45% Máu!', 'system');
         break;
       }
       case 'craft_cheat': {
@@ -3762,7 +3820,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             cheatGuaranteedCraftCharges: (c.systemState.cheatGuaranteedCraftCharges ?? 0) + 3,
           },
         }));
-        get().pushToast('⚒️ HACK 100% RÈN & NÔNG TRẠI!', '+3 lượt Cường Hóa 100% thành công, +2 Tinh Hoa & ép chín toàn bộ ruộng!', 'system');
+        get().pushToast('HACK 100% RÈN & NÔNG TRẠI!', '+3 lượt Cường Hóa 100% thành công, +2 Tinh Hoa & ép chín toàn bộ ruộng!', 'system');
         break;
       }
       case 'time_sim_cheat': {
@@ -3803,7 +3861,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             cheatExecuteCharges: (c.systemState.cheatExecuteCharges ?? 0) + 2,
           },
         }));
-        get().pushToast('⚔️ NẠP HACK NHẤT ĐAO & BẮT 100%!', '+2 phát Xuyên Giáp 600% (hoặc ném cầu bắt 100%) + 1 Khốn Yêu Cầu!', 'system');
+        get().pushToast('NẠP HACK NHẤT ĐAO & BẮT 100%!', '+2 phát Xuyên Giáp 600% (hoặc ném cầu bắt 100%) + 1 Khốn Yêu Cầu!', 'system');
         break;
       }
       case 'survival_cheat':
@@ -3823,7 +3881,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             cheatNoHungerUntil: now + 180_000,
           },
         }));
-        get().pushToast('🛡️ BẬT HACK BẤT TỬ SINH TỒN 3 PHÚT!', 'Khóa 0 tụt No/Khát, miễn độc 180s, hồi đầy 100% HP/MP/Thể Lực!', 'system');
+        get().pushToast('BẬT HACK BẤT TỬ SINH TỒN 3 PHÚT!', 'Khóa 0 tụt No/Khát, miễn độc 180s, hồi đầy 100% HP/MP/Thể Lực!', 'system');
         break;
       }
     }
@@ -3836,7 +3894,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur || !node) return;
     const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
     if (!prox.allowed) {
-      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ Võ Đạo [F] để lĩnh ngộ Cây Kỹ Năng.', 'warn');
+      get().pushToast('Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ Võ Đạo [F] để lĩnh ngộ Cây Kỹ Năng.', 'warn');
       return;
     }
     const owned = new Set(cur.skillTreeNodes ?? []);
@@ -3863,7 +3921,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       get().triggerHiddenQuest('hq_skill_master');
     }
     sfx.playLevelUp();
-    get().pushToast('🌳 Lĩnh Ngộ Cây Kỹ Năng!', `${node.name}: ${node.desc}`, 'system');
+    get().pushToast('Lĩnh Ngộ Cây Kỹ Năng!', `${node.name}: ${node.desc}`, 'system');
   },
 
   resetSkillTree: () => {
@@ -3871,7 +3929,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (!cur || !(cur.skillTreeNodes?.length)) return;
     const prox = canAccessWorldService('mentor', get().nearbyInteraction, get().adminGodMode);
     if (!prox.allowed) {
-      get().pushToast('🔒 Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ Võ Đạo [F] để tẩy tủy Cây Kỹ Năng.', 'warn');
+      get().pushToast('Cần Lại Gần Sư Phụ!', prox.reason ?? 'Tìm NPC Sư Phụ Võ Đạo [F] để tẩy tủy Cây Kỹ Năng.', 'warn');
       return;
     }
     const refund = cur.skillTreeNodes.reduce((sum, nid) => sum + (SKILL_TREE_NODE_MAP[nid]?.costSp ?? 1), 0);
@@ -4065,7 +4123,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       },
     }));
     sfx.playSystemDing();
-    get().pushToast('📜 Gia Nhập Công Hội Thành Công!', 'Bạn đã chính thức trở thành Mạo Hiểm Giả Hạng F!', 'system');
+    get().pushToast('Gia Nhập Công Hội Thành Công!', 'Bạn đã chính thức trở thành Mạo Hiểm Giả Hạng F!', 'system');
   },
 
   acceptGuildQuest: (questId) => {
@@ -4156,7 +4214,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     if (newlyDoneTitle) {
       sfx.playSystemDing();
-      get().pushToast('✅ Hoàn Thành Ủy Thác!', `[${newlyDoneTitle}] đã xong! Mở Công Hội [J] để nhận thưởng.`, 'system');
+      get().pushToast('Hoàn Thành Ủy Thác!', `[${newlyDoneTitle}] đã xong! Mở Công Hội [J] để nhận thưởng.`, 'system');
     }
   },
 
@@ -4215,7 +4273,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     sfx.playLevelUp();
     get().pushToast(
-      rankedUp ? `🎖️ THĂNG HẠNG MẠO HIỂM GIẢ [${nextRank}]!` : `🏆 Trả Nhiệm Vụ Thành Công!`,
+      rankedUp ? `THĂNG HẠNG MẠO HIỂM GIẢ [${nextRank}]!` : `Trả Nhiệm Vụ Thành Công!`,
       `+${questGold} LT, +${qDef.rewardExp} EXP, +${qDef.rewardAdvPoints} Thành Tích!`,
       'loot'
     );
@@ -4284,7 +4342,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
     sfx.playLevelUp();
     get().pushToast(
-      kind === 'ward' ? `🧿 Bảo Vật Hộ Mệnh Kích Hoạt!` : `🔥 Bảo Vật Hồi Sinh Kích Hoạt!`,
+      kind === 'ward' ? `Bảo Vật Hộ Mệnh Kích Hoạt!` : `Bảo Vật Hồi Sinh Kích Hoạt!`,
       `[${chosen.name}] đã tiêu hao cứu mạng bạn (+${healHp} HP & Bất Tử ${invulnSec}s)!`,
       'system'
     );
@@ -4371,7 +4429,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
             ? { ...c.survival, hunger: Math.max(0, c.survival.hunger - 15), thirst: Math.max(0, c.survival.thirst - 15) }
             : c.survival,
         }));
-        get().pushToast('⚠️ Hồi Thành Khẩn Cấp', `Không đủ ${fee} LT — hao kiệt thể lực (-15 No, -15 Khát).`, 'warn');
+        get().pushToast('Hồi Thành Khẩn Cấp', `Không đủ ${fee} LT — hao kiệt thể lực (-15 No, -15 Khát).`, 'warn');
       }
     }
     get().travelToZone('hub', undefined, { fromPortal: true, free: true });
@@ -4410,7 +4468,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
     sfx.playSystemDing();
     get().pushToast(
-      `🚚 Khởi Hành Áp Tiêu Cấp ${tier}!`,
+      `Khởi Hành Áp Tiêu Cấp ${tier}!`,
       `Hộ tống tới ${targetName} (${ZONES[targetZone]?.name}) để nhận +${rewardGold} LT & +${rewardAdvPoints} điểm Công Hội!`,
       'system'
     );
@@ -4423,7 +4481,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (nextHp <= 0) {
       set({ caravan: null });
       sfx.playHit();
-      get().pushToast('💥 Áp Tiêu Thất Bại!', 'Xe tiêu đã bị đạo tặc phá hủy giữa đường!', 'warn');
+      get().pushToast('Áp Tiêu Thất Bại!', 'Xe tiêu đã bị đạo tặc phá hủy giữa đường!', 'warn');
     } else {
       set({ caravan: { ...car, cartHp: nextHp } });
     }
@@ -4444,7 +4502,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
     sfx.playLevelUp();
     get().pushToast(
-      `🏆 Áp Tiêu Thành Công Tới ${car.targetName}!`,
+      `Áp Tiêu Thành Công Tới ${car.targetName}!`,
       `Nhận +${gainedGold} LT & +${car.rewardAdvPoints} Điểm Thành Tích Công Hội!`,
       'loot'
     );
@@ -4459,7 +4517,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({ relicCarrierUntil: 0 });
     get().grantGold(300, 'Hộ tống Dị Bảo về Thành Trì An Toàn');
     sfx.playLevelUp();
-    get().pushToast('🛡️ Khóa Dị Bảo An Toàn!', 'Đã đưa Dị Bảo về khu an toàn (+300 LT thưởng)!', 'system');
+    get().pushToast('Khóa Dị Bảo An Toàn!', 'Đã đưa Dị Bảo về khu an toàn (+300 LT thưởng)!', 'system');
   },
 
   openProfessionsTab: () =>
@@ -4479,7 +4537,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const isAdminBypass = (get().authUser?.role === 'admin' && get().adminBypassGates) || get().adminGodMode;
     const prox = canAccessWorldService('mentor', get().nearbyInteraction, isAdminBypass, profId);
     if (!prox.allowed) {
-      get().pushToast('🔒 Cần Gặp Sư Phụ Hoặc Đồng Nghiệp!', prox.reason ?? 'Tìm NPC Sư Phụ [F] hoặc Người Chơi có nghề tương ứng!', 'warn');
+      get().pushToast('Cần Gặp Sư Phụ Hoặc Đồng Nghiệp!', prox.reason ?? 'Tìm NPC Sư Phụ [F] hoặc Người Chơi có nghề tương ứng!', 'warn');
       return;
     }
     const chk = checkProfessionRequirement(cur, profId);
@@ -4533,7 +4591,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
     sfx.playSystemDing();
     get().pushToast(
-      tDef ? `🏅 Trang Bị Danh Hiệu [${tDef.name}]!` : 'Đã Tháo Danh Hiệu',
+      tDef ? `Trang Bị Danh Hiệu [${tDef.name}]!` : 'Đã Tháo Danh Hiệu',
       tDef ? tDef.desc : 'Đã gỡ danh hiệu đang đeo.',
       'system'
     );
@@ -4601,7 +4659,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
     sfx.playLevelUp();
     get().pushToast(
-      `🎁 Đã Nhận Thưởng Bước ${q.step}!`,
+      `Đã Nhận Thưởng Bước ${q.step}!`,
       `+${tutGold} LT, +${q.rewardExp} EXP${q.rewardTitleId ? `, Danh hiệu [${TITLE_MAP[q.rewardTitleId]?.name}]` : ''}!`,
       'loot'
     );
@@ -4668,7 +4726,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
     sfx.playLevelUp();
     get().pushToast(
-      `🕵️ Khai Mở Nhiệm Vụ Ẩn!`,
+      `Khai Mở Nhiệm Vụ Ẩn!`,
       `[${hq.title}] — Mở Công Hội [J] → Nhiệm Vụ Ẩn để nhận danh hiệu hiếm!`,
       'system'
     );
@@ -4709,7 +4767,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     sfx.playLevelUp();
     const tDef = TITLE_MAP[hq.rewardTitleId];
     get().pushToast(
-      `🏅 Mở Khóa Danh Hiệu Hiếm!`,
+      `Mở Khóa Danh Hiệu Hiếm!`,
       `+${hqGold} LT, +${hq.rewardExp} EXP & Danh hiệu [${tDef?.name ?? hq.rewardTitleId}]!`,
       'loot'
     );

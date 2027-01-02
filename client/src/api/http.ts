@@ -10,6 +10,7 @@ import type {
   CityMarketListing,
   CombatClassId,
   CoinStatRoll,
+  ExpeditionAction,
   ExpeditionRoomSummary,
   GuildKind,
   GuildRoleKey,
@@ -410,6 +411,12 @@ export const api = {
   listTombstones: () =>
     req<{ tombstones: WorldTombstone[]; userLegacyBonusPct: number }>('/api/social/tombstones'),
 
+  leaveHeirloom: (charId: string, itemUid: string) =>
+    req<{ itemName: string }>('/api/social/heirloom', {
+      method: 'POST',
+      body: JSON.stringify({ charId, itemUid }),
+    }),
+
   createTombstone: (payload: {
     charId: string;
     charName: string;
@@ -506,7 +513,7 @@ export const api = {
       body: JSON.stringify({ charId }),
     }),
 
-  actExpedition: (roomId: string, payload: { charId: string; action: 'attack' | 'role_skill' | 'supply_share' }) =>
+  actExpedition: (roomId: string, payload: { charId: string; action: ExpeditionAction }) =>
     req<{ room: ExpeditionRoomSummary }>(`/api/expeditions/${encodeURIComponent(roomId)}/action`, {
       method: 'POST',
       body: JSON.stringify(payload),

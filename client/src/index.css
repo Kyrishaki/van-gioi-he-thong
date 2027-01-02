@@ -1,64 +1,196 @@
+@import "@fontsource/be-vietnam-pro/vietnamese-400.css";
+@import "@fontsource/be-vietnam-pro/vietnamese-500.css";
+@import "@fontsource/be-vietnam-pro/vietnamese-600.css";
+@import "@fontsource/be-vietnam-pro/vietnamese-700.css";
+@import "@fontsource/be-vietnam-pro/latin-400.css";
+@import "@fontsource/be-vietnam-pro/latin-500.css";
+@import "@fontsource/be-vietnam-pro/latin-600.css";
+@import "@fontsource/be-vietnam-pro/latin-700.css";
+@import "@fontsource-variable/phudu";
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-serif: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
 
   /* Older panels use Tailwind's slate/emerald/cyan/amber utilities. Mapping them
      here keeps every panel on the same neutral + gold palette. */
-  --color-slate-50: #f4f2ee;
-  --color-slate-100: #f4f2ee;
-  --color-slate-200: #e0dbd2;
-  --color-slate-300: #cfc9be;
-  --color-slate-400: #a8a297;
-  --color-slate-500: #9c968c;
-  --color-slate-600: #4a4a52;
-  --color-slate-700: #34343b;
-  --color-slate-800: #26262b;
-  --color-slate-900: #1b1b1f;
-  --color-slate-950: #121214;
-  --color-emerald-200: #a5dfc4;
-  --color-emerald-300: #7ed9ae;
-  --color-emerald-400: #4cc38a;
-  --color-emerald-500: #3ea875;
-  --color-emerald-950: #121e18;
-  --color-cyan-200: #b4d3ee;
-  --color-cyan-300: #93bfe6;
-  --color-cyan-400: #6fa8da;
-  --color-cyan-500: #5b9bd5;
+  --color-slate-50: #f4ead6;
+  --color-slate-100: #f4ead6;
+  --color-slate-200: #e3d3ba;
+  --color-slate-300: #e3d3ba;
+  --color-slate-400: #cdb99c;
+  --color-slate-500: #bda68a;
+  --color-slate-600: #6b4133;
+  --color-slate-700: #573428;
+  --color-slate-800: #40231c;
+  --color-slate-900: #311914;
+  --color-slate-950: #24110e;
+  --color-emerald-200: #b5e6cd;
+  --color-emerald-300: #8fd6b4;
+  --color-emerald-400: #8fd6b4;
+  --color-emerald-500: #62b894;
+  --color-emerald-600: #3f8a69;
+  --color-emerald-950: #1f3329;
+  --color-cyan-200: #c6dcea;
+  --color-cyan-300: #a9cbe2;
+  --color-cyan-400: #8ab6d4;
+  --color-cyan-500: #6d9fc4;
+  --color-cyan-600: #4d7f9f;
+  --color-cyan-950: #1c2f3b;
+  --color-amber-100: #f8e4b4;
   --color-amber-200: #f0d9a4;
   --color-amber-300: #f0cb78;
-  --color-amber-400: #d4a853;
-  --color-amber-500: #c2933c;
+  --color-amber-400: #e3b04b;
+  --color-amber-500: #c9963a;
+  --color-amber-600: #a87a2a;
+  --color-amber-950: #40231c;
   --color-yellow-200: #f0d9a4;
   --color-yellow-300: #f0cb78;
-  --color-yellow-400: #d4a853;
-  --color-yellow-500: #c2933c;
+  --color-yellow-400: #e3b04b;
+  --color-yellow-500: #c9963a;
+  --color-rose-100: #ffd9cf;
+  --color-rose-200: #ffb7a3;
+  --color-rose-300: #ff9a80;
+  --color-rose-400: #ef6a4c;
+  --color-rose-500: #c53a24;
+  --color-rose-600: #a82f1c;
+  --color-rose-950: #4a1a12;
+  --color-red-100: #ffd9cf;
+  --color-red-200: #ffb7a3;
+  --color-red-300: #ff9a80;
+  --color-red-400: #ef6a4c;
+  --color-red-500: #c53a24;
+  --color-red-600: #a82f1c;
+  --color-red-950: #4a1a12;
+  --color-orange-300: #ffb08a;
+  --color-orange-400: #f09058;
+  --color-orange-500: #d9692f;
+  --color-green-200: #b5e6cd;
+  --color-green-300: #8fd6b4;
+  --color-green-400: #8fd6b4;
+  --color-green-500: #62b894;
+  --color-green-600: #3f8a69;
+  --color-green-950: #1f3329;
+  --color-teal-200: #b5e6cd;
+  --color-teal-300: #8fd6b4;
+  --color-teal-400: #8fd6b4;
+  --color-teal-500: #62b894;
+  --color-teal-600: #3f8a69;
+  --color-teal-950: #1f3329;
+  --color-sky-200: #c6dcea;
+  --color-sky-300: #a9cbe2;
+  --color-sky-400: #8ab6d4;
+  --color-sky-500: #6d9fc4;
+  --color-sky-600: #4d7f9f;
+  --color-sky-950: #1c2f3b;
+  --color-blue-200: #c6dcea;
+  --color-blue-300: #a9cbe2;
+  --color-blue-400: #8ab6d4;
+  --color-blue-500: #6d9fc4;
+  --color-blue-600: #4d7f9f;
+  --color-blue-950: #1c2f3b;
+  --color-indigo-200: #c6dcea;
+  --color-indigo-300: #a9cbe2;
+  --color-indigo-400: #8ab6d4;
+  --color-indigo-500: #6d9fc4;
+  --color-indigo-600: #4d7f9f;
+  --color-indigo-950: #1c2f3b;
+  --color-purple-200: #c6dcea;
+  --color-purple-300: #a9cbe2;
+  --color-purple-400: #8ab6d4;
+  --color-purple-500: #6d9fc4;
+  --color-purple-600: #4d7f9f;
+  --color-purple-950: #1c2f3b;
+  --color-violet-200: #c6dcea;
+  --color-violet-300: #a9cbe2;
+  --color-violet-400: #8ab6d4;
+  --color-violet-500: #6d9fc4;
+  --color-violet-600: #4d7f9f;
+  --color-violet-950: #1c2f3b;
+  --color-fuchsia-200: #c6dcea;
+  --color-fuchsia-300: #a9cbe2;
+  --color-fuchsia-400: #8ab6d4;
+  --color-fuchsia-500: #6d9fc4;
+  --color-fuchsia-600: #4d7f9f;
+  --color-fuchsia-950: #1c2f3b;
+  --color-pink-100: #ffd9cf;
+  --color-pink-200: #ffb7a3;
+  --color-pink-300: #ff9a80;
+  --color-pink-400: #ef6a4c;
+  --color-pink-500: #c53a24;
+  --color-pink-600: #a82f1c;
+  --color-pink-950: #4a1a12;
+  --color-gray-50: #f4ead6;
+  --color-gray-100: #f4ead6;
+  --color-gray-200: #e3d3ba;
+  --color-gray-300: #e3d3ba;
+  --color-gray-400: #cdb99c;
+  --color-gray-500: #bda68a;
+  --color-gray-600: #6b4133;
+  --color-gray-700: #573428;
+  --color-gray-800: #40231c;
+  --color-gray-900: #311914;
+  --color-gray-950: #24110e;
+  --color-zinc-50: #f4ead6;
+  --color-zinc-100: #f4ead6;
+  --color-zinc-200: #e3d3ba;
+  --color-zinc-300: #e3d3ba;
+  --color-zinc-400: #cdb99c;
+  --color-zinc-500: #bda68a;
+  --color-zinc-600: #6b4133;
+  --color-zinc-700: #573428;
+  --color-zinc-800: #40231c;
+  --color-zinc-900: #311914;
+  --color-zinc-950: #24110e;
+  --color-neutral-50: #f4ead6;
+  --color-neutral-100: #f4ead6;
+  --color-neutral-200: #e3d3ba;
+  --color-neutral-300: #e3d3ba;
+  --color-neutral-400: #cdb99c;
+  --color-neutral-500: #bda68a;
+  --color-neutral-600: #6b4133;
+  --color-neutral-700: #573428;
+  --color-neutral-800: #40231c;
+  --color-neutral-900: #311914;
+  --color-neutral-950: #24110e;
+  --color-stone-50: #f4ead6;
+  --color-stone-100: #f4ead6;
+  --color-stone-200: #e3d3ba;
+  --color-stone-300: #e3d3ba;
+  --color-stone-400: #cdb99c;
+  --color-stone-500: #bda68a;
+  --color-stone-600: #6b4133;
+  --color-stone-700: #573428;
+  --color-stone-800: #40231c;
+  --color-stone-900: #311914;
+  --color-stone-950: #24110e;
 }
 
 :root {
-  --bg-deep: #12100e;
-  --bg-page: #161310;
-  --bg-card: #1b1815;
-  --bg-raised: #25211c;
-  --border-hairline: rgba(239, 233, 222, 0.09);
-  --border-strong: rgba(239, 233, 222, 0.18);
-  --border-gold: rgba(212, 168, 83, 0.34);
-  --text-primary: #f5f2eb;
-  --text-secondary: #d6cfc3;
-  --text-muted: #b0a89b;
-  --accent: #d4a853;
-  --accent-soft: rgba(212, 168, 83, 0.14);
-  --sem-pos: #4cc38a;
-  --sem-neg: #e5484d;
-  --sem-mana: #5b9bd5;
+  /* Lacquer painting: "cánh gián" red-brown, gold leaf, cinnabar, eggshell, jade, indigo */
+  --bg-deep: #24110e;
+  --bg-page: #2b1511;
+  --bg-card: #311914;
+  --bg-raised: #40231c;
+  --border-hairline: rgba(244, 234, 214, 0.12);
+  --border-strong: rgba(244, 234, 214, 0.26);
+  --border-gold: rgba(227, 176, 75, 0.4);
+  --text-primary: #f4ead6;
+  --text-secondary: #e3d3ba;
+  --text-muted: #cdb99c;
+  --accent: #e3b04b;
+  --accent-soft: rgba(227, 176, 75, 0.16);
+  --sem-pos: #8fd6b4;
+  --sem-neg: #ef6a4c;
+  --sem-mana: #6d9fc4;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
   body {
-    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
     background-color: var(--bg-deep);
     color: var(--text-primary);
     overflow-x: hidden;
@@ -69,20 +201,15 @@
     text-rendering: optimizeLegibility;
   }
 
-  .font-display {
-    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    letter-spacing: -0.015em;
-  }
-
+  .font-display,
   .font-fantasy {
-    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: 1.25;
+    font-family: 'Phudu Variable', 'Be Vietnam Pro', system-ui, sans-serif;
+    font-weight: 600;
+    line-height: 1.15;
   }
 
   .font-mono-num {
-    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
   }
@@ -134,11 +261,9 @@
 .sys-panel,
 .sys-donghua-frame {
   position: relative;
-  background-color: rgba(27, 24, 21, 0.94);
+  background-color: rgba(49, 25, 20, 0.97);
   border: 1px solid var(--border-hairline);
   box-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .sys-panel-gold {
@@ -147,10 +272,10 @@
 
 .grimoire-frame {
   position: relative;
-  border: 1px solid rgba(212, 168, 83, 0.28);
+  border: 1px solid rgba(227, 176, 75, 0.28);
   box-shadow:
     inset 0 0 0 4px var(--bg-card),
-    inset 0 0 0 5px rgba(212, 168, 83, 0.14),
+    inset 0 0 0 5px rgba(227, 176, 75, 0.14),
     0 20px 48px -16px rgba(0, 0, 0, 0.74);
 }
 
@@ -161,7 +286,7 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(212, 168, 83, 0.42) 50%,
+    rgba(227, 176, 75, 0.42) 50%,
     transparent 100%
   );
 }
@@ -194,7 +319,7 @@
 }
 
 .lg-card:hover {
-  background-color: #211d19;
+  background-color: #40231c;
   border-color: var(--border-strong);
 }
 
@@ -211,20 +336,20 @@
 
 .lg-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(212, 168, 83, 0.28);
+  box-shadow: 0 0 0 2px rgba(227, 176, 75, 0.28);
   outline: none;
 }
 
 .lg-btn-primary {
-  background-color: var(--text-primary);
+  background-color: var(--accent);
   color: var(--bg-deep);
-  border: 1px solid rgba(239, 233, 222, 0.45);
+  border: 1px solid rgba(244, 234, 214, 0.45);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
   transition: background-color 150ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
 .lg-btn-primary:hover:not(:disabled) {
-  background-color: #ffffff;
+  background-color: #efc163;
 }
 
 .lg-btn-primary:active:not(:disabled) {
@@ -245,7 +370,7 @@
 }
 
 .lg-btn-ghost:hover:not(:disabled) {
-  background-color: #2e2923;
+  background-color: #4b2b22;
   border-color: var(--border-strong);
 }
 
@@ -269,7 +394,7 @@
 .sys-aim-active {
   background-color: var(--bg-raised);
   border-color: var(--accent) !important;
-  box-shadow: inset 0 1px 0 rgba(239, 233, 222, 0.12);
+  box-shadow: inset 0 1px 0 rgba(244, 234, 214, 0.12);
 }
 
 .sys-scanline {
@@ -292,7 +417,7 @@
   justify-content: center;
   padding: 1px 5px;
   border-radius: 4px;
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
   font-size: 11px;
@@ -317,11 +442,11 @@
   background: var(--bg-deep);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(239, 233, 222, 0.16);
+  background: rgba(244, 234, 214, 0.16);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(239, 233, 222, 0.3);
+  background: rgba(244, 234, 214, 0.3);
 }
 
 .touch-none-game {
@@ -439,7 +564,7 @@
   50% { opacity: 0.85; }
 }
 .skeleton-bar {
-  background-color: #25211c;
+  background-color: #40231c;
   animation: skeletonPulse 1.4s ease-in-out infinite;
 }
 button:focus-visible,
@@ -457,4 +582,15 @@ textarea:focus-visible,
   .skeleton-bar {
     animation: none;
   }
+}
+
+/* Gold dust settling on wet lacquer; used behind duels */
+.lacquer-field {
+  background-color: #311914;
+  background-image:
+    radial-gradient(ellipse 60% 70% at 50% 110%, rgba(197, 58, 36, 0.55), transparent 70%),
+    radial-gradient(circle at 18% 22%, rgba(227, 176, 75, 0.5) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 71% 14%, rgba(227, 176, 75, 0.4) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 44% 31%, rgba(227, 176, 75, 0.35) 0 0.8px, transparent 1.4px);
+  background-size: 100% 100%, 90px 70px, 130px 110px, 60px 80px;
 }

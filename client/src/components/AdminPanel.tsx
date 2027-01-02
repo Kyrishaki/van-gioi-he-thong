@@ -80,16 +80,16 @@ export const AdminPanel: React.FC = () => {
 
   return (
     <ModalShell
-      title="Bảng Điều Khiển Admin (Test Toàn Diện)"
+      title="Quản trị"
       subtitle={`Tài khoản: ${authUser.username} [ADMIN] • Cấp ${char.level} • Tộc ${RACES[char.raceId ?? 'human'].shortName} • Phím tắt [F9]`}
       accent="#facc15"
     >
       {/* Top Quick Toggles Bar */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-950/20 p-3 text-xs">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-amber-400/40 bg-amber-950/20 p-3 text-xs">
         <div className="flex flex-wrap gap-2">
           <button
             onClick={store.toggleAdminGodMode}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-extrabold cursor-pointer transition ${
+            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 font-extrabold cursor-pointer transition ${
               adminGodMode
                 ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-lg shadow-amber-400/30'
                 : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400'
@@ -100,7 +100,7 @@ export const AdminPanel: React.FC = () => {
 
           <button
             onClick={store.toggleAdminBypassGates}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-extrabold cursor-pointer transition ${
+            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 font-extrabold cursor-pointer transition ${
               adminBypassGates
                 ? 'border-emerald-300 bg-emerald-400 text-slate-950'
                 : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-emerald-400'
@@ -111,7 +111,7 @@ export const AdminPanel: React.FC = () => {
 
           <button
             onClick={store.adminFullRestore}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-3 py-1.5 font-extrabold text-cyan-200 cursor-pointer hover:bg-cyan-500/30"
+            className="inline-flex items-center gap-1.5 rounded-[4px] border border-cyan-400/50 bg-cyan-500/20 px-3 py-1.5 font-extrabold text-cyan-200 cursor-pointer hover:bg-cyan-500/30"
           >
             <Flame className="h-3.5 w-3.5" /> Hồi Full HP/MP/No/Khát
           </button>
@@ -123,15 +123,15 @@ export const AdminPanel: React.FC = () => {
       {/* Sub-Tabs */}
       <div className="mb-4 flex flex-wrap gap-2">
         {[
-          { id: 'stats', label: '⚙️ Chỉ Số & Tộc / Hệ Thống' },
-          { id: 'teleport', label: '🧭 Dịch Chuyển (Teleport)' },
-          { id: 'unlocks', label: '🔓 Mở Full Kỹ Năng / Map / Đồ' },
-          { id: 'spawn', label: '📦 Spawn Vật Phẩm' },
+          { id: 'stats', label: 'Chỉ Số & Tộc / Hệ Thống' },
+          { id: 'teleport', label: 'Dịch Chuyển (Teleport)' },
+          { id: 'unlocks', label: 'Mở Full Kỹ Năng / Map / Đồ' },
+          { id: 'spawn', label: 'Spawn Vật Phẩm' },
         ].map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id as AdminTab)}
-            className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold cursor-pointer transition ${
+            className={`rounded-[4px] px-3.5 py-1.5 text-xs font-extrabold cursor-pointer transition ${
               tab === t.id ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
             }`}
           >
@@ -144,7 +144,7 @@ export const AdminPanel: React.FC = () => {
       {tab === 'stats' && (
         <div className="space-y-4 text-xs">
           <div className="grid gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div className="rounded-[4px] border border-slate-800 bg-slate-950 p-3">
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Cấp Độ (1–9999)</label>
               <input
                 type="number"
@@ -152,48 +152,48 @@ export const AdminPanel: React.FC = () => {
                 max={9999}
                 value={levelVal}
                 onChange={(e) => setLevelVal(Number(e.target.value) || 1)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-white"
+                className="w-full rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-[#f4ead6]"
               />
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div className="rounded-[4px] border border-slate-800 bg-slate-950 p-3">
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Linh Thạch (Gold)</label>
               <input
                 type="number"
                 min={0}
                 value={goldVal}
                 onChange={(e) => setGoldVal(Number(e.target.value) || 0)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-amber-300"
+                className="w-full rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-amber-300"
               />
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div className="rounded-[4px] border border-slate-800 bg-slate-950 p-3">
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Điểm Kỹ Năng (SP)</label>
               <input
                 type="number"
                 min={0}
                 value={spVal}
                 onChange={(e) => setSpVal(Number(e.target.value) || 0)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-emerald-300"
+                className="w-full rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-emerald-300"
               />
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div className="rounded-[4px] border border-slate-800 bg-slate-950 p-3">
               <label className="block text-[11px] font-bold text-slate-400 mb-1">Điểm Tự Do</label>
               <input
                 type="number"
                 min={0}
                 value={freePtVal}
                 onChange={(e) => setFreePtVal(Number(e.target.value) || 0)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-cyan-300"
+                className="w-full rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-extrabold text-cyan-300"
               />
             </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div className="rounded-[4px] border border-slate-800 bg-slate-950 p-3">
               <label className="block text-[11px] font-bold text-slate-300 mb-1">Đổi Tộc Người (8 Tộc)</label>
               <select
                 value={raceVal}
                 onChange={(e) => setRaceVal(e.target.value as RaceId)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs font-bold text-white"
+                className="w-full rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs font-bold text-[#f4ead6]"
               >
                 {RACE_ORDER.map((rid) => (
                   <option key={rid} value={rid}>
@@ -202,12 +202,12 @@ export const AdminPanel: React.FC = () => {
                 ))}
               </select>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div className="rounded-[4px] border border-slate-800 bg-slate-950 p-3">
               <label className="block text-[11px] font-bold text-slate-300 mb-1">Đổi Hệ Thống (43 Hệ Thống)</label>
               <select
                 value={sysVal}
                 onChange={(e) => setSysVal(e.target.value as SystemId)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs font-bold text-white"
+                className="w-full rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-2 text-xs font-bold text-[#f4ead6]"
               >
                 {SYSTEMS.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -218,13 +218,13 @@ export const AdminPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+          <div className="rounded-[4px] border border-slate-800 bg-slate-950 p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="font-extrabold text-white">8 Chỉ Số Gốc (Base Stats)</span>
+              <span className="font-extrabold text-[#f4ead6]">8 Chỉ Số Gốc (Base Stats)</span>
               <div className="flex flex-wrap gap-1.5">
                 <button
                   onClick={() => setGoldVal((g) => g + 10000)}
-                  className="rounded-lg border border-yellow-400/50 bg-yellow-500/15 px-2 py-1 text-[11px] font-bold text-yellow-300 cursor-pointer"
+                  className="rounded-[4px] border border-yellow-400/50 bg-yellow-500/15 px-2 py-1 text-[11px] font-bold text-yellow-300 cursor-pointer"
                 >
                   +10,000 LT
                 </button>
@@ -234,7 +234,7 @@ export const AdminPanel: React.FC = () => {
                     onClick={() =>
                       setBaseStatsVal({ atk: v, def: v, int: v, agi: v, vit: v, luk: v, spi: v, cha: v })
                     }
-                    className="rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-2 py-1 text-[11px] font-bold text-cyan-200 cursor-pointer"
+                    className="rounded-[4px] border border-cyan-400/50 bg-cyan-500/15 px-2 py-1 text-[11px] font-bold text-cyan-200 cursor-pointer"
                   >
                     Preset All {v}
                   </button>
@@ -244,7 +244,7 @@ export const AdminPanel: React.FC = () => {
                     setLevelVal(100);
                     setSpVal(30);
                   }}
-                  className="rounded-lg border border-purple-400/50 bg-purple-500/15 px-2 py-1 text-[11px] font-bold text-purple-200 cursor-pointer"
+                  className="rounded-[4px] border border-purple-400/50 bg-purple-500/15 px-2 py-1 text-[11px] font-bold text-purple-200 cursor-pointer"
                 >
                   Preset Lv.100 + 30 SP
                 </button>
@@ -253,7 +253,7 @@ export const AdminPanel: React.FC = () => {
 
             <div className="grid gap-2 sm:grid-cols-4">
               {STAT_KEYS.map((k) => (
-                <div key={k} className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5">
+                <div key={k} className="flex items-center justify-between rounded-[4px] border border-slate-800 bg-slate-900 px-2.5 py-1.5">
                   <span className="font-bold" style={{ color: STAT_META[k].color }}>
                     {STAT_META[k].short}
                   </span>
@@ -265,7 +265,7 @@ export const AdminPanel: React.FC = () => {
                     onChange={(e) =>
                       setBaseStatsVal((prev) => ({ ...prev, [k]: Math.max(1, Number(e.target.value) || 1) }))
                     }
-                    className="w-20 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-right font-extrabold text-white"
+                    className="w-20 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-right font-extrabold text-[#f4ead6]"
                   />
                 </div>
               ))}
@@ -274,9 +274,9 @@ export const AdminPanel: React.FC = () => {
 
           <button
             onClick={applyFormStats}
-            className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-2.5 text-sm font-black text-slate-950 shadow-lg cursor-pointer hover:brightness-110"
+            className="w-full rounded-[4px] bg-gradient-to-r from-amber-400 to-orange-500 py-2.5 text-sm font-black text-slate-950 shadow-lg cursor-pointer hover:brightness-110"
           >
-            ✅ Áp Dụng Toàn Bộ Thông Số Lên Nhân Vật
+            Áp Dụng Toàn Bộ Thông Số Lên Nhân Vật
           </button>
         </div>
       )}
@@ -284,7 +284,7 @@ export const AdminPanel: React.FC = () => {
       {/* TAB 2: TELEPORT */}
       {tab === 'teleport' && (
         <div className="space-y-4 text-xs">
-          <div className="rounded-xl border border-cyan-500/40 bg-cyan-950/25 p-3 space-y-2">
+          <div className="rounded-[4px] border border-cyan-500/40 bg-cyan-950/25 p-3 space-y-2">
             <div className="font-extrabold text-cyan-300 flex items-center gap-1.5">
               <Compass className="h-4 w-4" /> Dịch Chuyển Theo Tọa Độ Chính Xác (Tự Động Bypass Cổng)
             </div>
@@ -292,9 +292,9 @@ export const AdminPanel: React.FC = () => {
               <select
                 value={tpZone}
                 onChange={(e) => setTpZone(e.target.value as ZoneId)}
-                className="sm:col-span-2 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 font-bold text-white"
+                className="sm:col-span-2 rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-2 font-bold text-[#f4ead6]"
               >
-                <option value="hub">🏛️ Thánh Thành Trung Tâm (Hub)</option>
+                <option value="hub">Thánh Thành Trung Tâm (Hub)</option>
                 {OPEN_WORLD_ZONE_IDS.map((zid) => (
                   <option key={zid} value={zid}>
                     {ZONES[zid].icon} {ZONES[zid].name} ({REALMS[getRealmForZone(zid)].name})
@@ -306,26 +306,26 @@ export const AdminPanel: React.FC = () => {
                 value={tpX}
                 onChange={(e) => setTpX(Number(e.target.value) || 0)}
                 placeholder="X"
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 font-bold text-white"
+                className="rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-2 font-bold text-[#f4ead6]"
               />
               <input
                 type="number"
                 value={tpY}
                 onChange={(e) => setTpY(Number(e.target.value) || 0)}
                 placeholder="Y"
-                className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 font-bold text-white"
+                className="rounded-[4px] border border-slate-700 bg-slate-900 px-2.5 py-2 font-bold text-[#f4ead6]"
               />
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => store.adminTeleport(tpZone, tpX, tpY)}
-                className="rounded-xl bg-cyan-400 px-4 py-2 font-black text-slate-950 cursor-pointer"
+                className="rounded-[4px] bg-cyan-400 px-4 py-2 font-black text-slate-950 cursor-pointer"
               >
-                ⚡ Dịch Chuyển Ngay ({tpX}, {tpY})
+                Dịch Chuyển Ngay ({tpX}, {tpY})
               </button>
               <button
                 onClick={() => store.adminTeleport(char.currentZone, 4500, 3500)}
-                className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-bold text-slate-200 cursor-pointer"
+                className="rounded-[4px] border border-slate-700 bg-slate-900 px-3 py-2 font-bold text-slate-200 cursor-pointer"
               >
                 Nhảy Giữa Map Hiện Tại (4500, 3500)
               </button>
@@ -335,9 +335,9 @@ export const AdminPanel: React.FC = () => {
           <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
             <button
               onClick={() => store.adminTeleport('hub')}
-              className="rounded-xl border border-amber-400/50 bg-amber-500/15 p-2.5 text-left font-bold text-amber-200 cursor-pointer hover:bg-amber-500/25"
+              className="rounded-[4px] border border-amber-400/50 bg-amber-500/15 p-2.5 text-left font-bold text-amber-200 cursor-pointer hover:bg-amber-500/25"
             >
-              🏛️ Về Thánh Thành (Hub)
+              Về Thánh Thành (Hub)
             </button>
             {OPEN_WORLD_ZONE_IDS.map((zid) => {
               const z = ZONES[zid];
@@ -346,7 +346,7 @@ export const AdminPanel: React.FC = () => {
                 <button
                   key={zid}
                   onClick={() => store.adminTeleport(zid)}
-                  className="rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-left hover:border-cyan-400 cursor-pointer"
+                  className="rounded-[4px] border border-slate-800 bg-slate-950 p-2.5 text-left hover:border-cyan-400 cursor-pointer"
                 >
                   <div className="font-extrabold truncate" style={{ color: z.accentColor }}>
                     {z.icon} {z.name}
@@ -366,7 +366,7 @@ export const AdminPanel: React.FC = () => {
         <div className="grid gap-3 sm:grid-cols-2 text-xs">
           <button
             onClick={store.adminUnlockAllSkillsAndTree}
-            className="rounded-2xl border border-cyan-400/50 bg-cyan-950/30 p-4 text-left hover:bg-cyan-950/50 cursor-pointer"
+            className="rounded-[6px] border border-cyan-400/50 bg-cyan-950/30 p-4 text-left hover:bg-cyan-950/50 cursor-pointer"
           >
             <div className="flex items-center gap-2 text-sm font-black text-cyan-300">
               <Sparkles className="h-5 w-5" /> Mở Full 58 Kỹ Năng (SSS) + 25 Nút Cây Kỹ Năng
@@ -378,7 +378,7 @@ export const AdminPanel: React.FC = () => {
 
           <button
             onClick={store.adminUnlockAllMaps}
-            className="rounded-2xl border border-emerald-400/50 bg-emerald-950/30 p-4 text-left hover:bg-emerald-950/50 cursor-pointer"
+            className="rounded-[6px] border border-emerald-400/50 bg-emerald-950/30 p-4 text-left hover:bg-emerald-950/50 cursor-pointer"
           >
             <div className="flex items-center gap-2 text-sm font-black text-emerald-300">
               <Unlock className="h-5 w-5" /> Mở Full 15 Bản Đồ Thế Giới
@@ -390,7 +390,7 @@ export const AdminPanel: React.FC = () => {
 
           <button
             onClick={store.adminGiveAllPasses}
-            className="rounded-2xl border border-purple-400/50 bg-purple-950/30 p-4 text-left hover:bg-purple-950/50 cursor-pointer"
+            className="rounded-[6px] border border-purple-400/50 bg-purple-950/30 p-4 text-left hover:bg-purple-950/50 cursor-pointer"
           >
             <div className="flex items-center gap-2 text-sm font-black text-purple-300">
               <KeyRound className="h-5 w-5" /> Tặng Đủ 7 Lệnh Bài Nhập Cảnh Vùng
@@ -402,7 +402,7 @@ export const AdminPanel: React.FC = () => {
 
           <button
             onClick={store.adminSpawnMythicGear}
-            className="rounded-2xl border border-rose-400/50 bg-rose-950/30 p-4 text-left hover:bg-rose-950/50 cursor-pointer"
+            className="rounded-[6px] border border-rose-400/50 bg-rose-950/30 p-4 text-left hover:bg-rose-950/50 cursor-pointer"
           >
             <div className="flex items-center gap-2 text-sm font-black text-rose-300">
               <ShieldAlert className="h-5 w-5" /> Tạo Bộ 6 Thần Trang Cấp SSS
@@ -414,10 +414,10 @@ export const AdminPanel: React.FC = () => {
 
           <button
             onClick={store.adminGiveLifeArtifacts}
-            className="rounded-2xl border border-amber-400/50 bg-amber-950/30 p-4 text-left hover:bg-amber-950/50 cursor-pointer"
+            className="rounded-[6px] border border-amber-400/50 bg-amber-950/30 p-4 text-left hover:bg-amber-950/50 cursor-pointer"
           >
             <div className="flex items-center gap-2 text-sm font-black text-amber-300">
-              🧿 Tặng Đủ 6 Bảo Vật Hộ Mệnh & Hồi Sinh
+              Tặng Đủ 6 Bảo Vật Hộ Mệnh & Hồi Sinh
             </div>
             <p className="mt-1 text-slate-300">
               Thêm Bùa Thế Mạng, Thanh Liên Ngọc, Huyết Ngọc, Con Rối Thế Thân, Phượng Hoàng Vũ & Cửu Chuyển Châu SSS!
@@ -426,10 +426,10 @@ export const AdminPanel: React.FC = () => {
 
           <button
             onClick={() => store.adminAddAdvPoints(500)}
-            className="rounded-2xl border border-emerald-400/50 bg-emerald-950/30 p-4 text-left hover:bg-emerald-950/50 cursor-pointer"
+            className="rounded-[6px] border border-emerald-400/50 bg-emerald-950/30 p-4 text-left hover:bg-emerald-950/50 cursor-pointer"
           >
             <div className="flex items-center gap-2 text-sm font-black text-emerald-300">
-              📜 +500 Điểm Thành Tích Công Hội
+              +500 Điểm Thành Tích Công Hội
             </div>
             <p className="mt-1 text-slate-300">
               Tăng nhanh hạng Mạo Hiểm Giả (F → SSS) và tự động đăng ký Công Hội nếu chưa vào.
@@ -443,7 +443,7 @@ export const AdminPanel: React.FC = () => {
                 store.setWorldEvent(res.event);
                 sfx.playLevelUp();
                 store.pushToast(
-                  '⚡ Đã Kích Hoạt Sự Kiện Toàn Server!',
+                  'Đã Kích Hoạt Sự Kiện Toàn Server!',
                   `[${res.event.relicRank}] ${res.event.relicName} rơi tại ${ZONES[res.event.zone]?.name} (${res.event.x}, ${res.event.y})`,
                   'system'
                 );
@@ -451,10 +451,10 @@ export const AdminPanel: React.FC = () => {
                 store.pushToast('Lỗi Sự Kiện', e instanceof Error ? e.message : 'Thất bại', 'warn');
               }
             }}
-            className="sm:col-span-2 rounded-2xl border border-yellow-400/60 bg-yellow-950/30 p-4 text-left hover:bg-yellow-950/50 cursor-pointer"
+            className="sm:col-span-2 rounded-[6px] border border-yellow-400/60 bg-yellow-950/30 p-4 text-left hover:bg-yellow-950/50 cursor-pointer"
           >
             <div className="flex items-center gap-2 text-sm font-black text-yellow-300">
-              ✨ Kích Hoạt Sự Kiện Bảo Vật Toàn Server Ngay Lập Tức
+              Kích Hoạt Sự Kiện Bảo Vật Toàn Server Ngay Lập Tức
             </div>
             <p className="mt-1 text-slate-300">
               Sinh ngẫu nhiên một Bảo Vật SSS/Hồi Sinh mới trên Thế Giới Mở và phát thông báo toàn server!
@@ -468,7 +468,7 @@ export const AdminPanel: React.FC = () => {
                 store.setWorldBoss(boss);
                 sfx.playLevelUp();
                 store.pushToast(
-                  '🐉 Đã Triệu Hồi World Boss Toàn Server!',
+                  'Đã Triệu Hồi World Boss Toàn Server!',
                   `[${boss.rank}] ${boss.name} (${boss.maxHp.toLocaleString()} HP) tại ${ZONES[boss.zone]?.name} (${boss.x}, ${boss.y})`,
                   'system'
                 );
@@ -476,10 +476,10 @@ export const AdminPanel: React.FC = () => {
                 store.pushToast('Lỗi Triệu Hồi Boss', e instanceof Error ? e.message : 'Thất bại', 'warn');
               }
             }}
-            className="sm:col-span-2 rounded-2xl border border-rose-500/60 bg-rose-950/35 p-4 text-left hover:bg-rose-950/55 cursor-pointer"
+            className="sm:col-span-2 rounded-[6px] border border-rose-500/60 bg-rose-950/35 p-4 text-left hover:bg-rose-950/55 cursor-pointer"
           >
             <div className="flex items-center gap-2 text-sm font-black text-rose-300">
-              🐉 Triệu Hồi World Boss Toàn Server Ngay Lập Tức
+              Triệu Hồi World Boss Toàn Server Ngay Lập Tức
             </div>
             <p className="mt-1 text-slate-300">
               Triệu hồi ngay Boss Thế Giới chung HP cho toàn bộ người chơi cùng đánh và nhận thưởng Top Sát Thương qua Hòm Thư!
@@ -496,12 +496,12 @@ export const AdminPanel: React.FC = () => {
               value={spawnQuery}
               onChange={(e) => setSpawnQuery(e.target.value)}
               placeholder="Tìm tên hoặc templateId vật phẩm..."
-              className="flex-1 min-w-[200px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none focus:border-amber-400"
+              className="flex-1 min-w-[200px] rounded-[4px] border border-slate-700 bg-slate-950 px-3 py-2 text-[#f4ead6] outline-none focus:border-amber-400"
             />
             <select
               value={spawnCat}
               onChange={(e) => setSpawnCat(e.target.value)}
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-bold text-slate-200"
+              className="rounded-[4px] border border-slate-700 bg-slate-950 px-3 py-2 font-bold text-slate-200"
             >
               <option value="all">Tất cả loại</option>
               <option value="artifact">Bảo Vật Hộ Mệnh/Hồi Sinh (artifact)</option>
@@ -523,7 +523,7 @@ export const AdminPanel: React.FC = () => {
                 max={999}
                 value={spawnQty}
                 onChange={(e) => setSpawnQty(Math.max(1, Number(e.target.value) || 1))}
-                className="w-20 rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-center font-extrabold text-amber-300"
+                className="w-20 rounded-[4px] border border-slate-700 bg-slate-950 px-2.5 py-2 text-center font-extrabold text-amber-300"
               />
             </div>
           </div>
@@ -532,10 +532,10 @@ export const AdminPanel: React.FC = () => {
             {staticItemsList.map((it) => (
               <div
                 key={it.templateId}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 p-2.5"
+                className="flex items-center justify-between gap-2 rounded-[4px] border border-slate-800 bg-slate-950 p-2.5"
               >
                 <div className="min-w-0">
-                  <div className="font-bold text-white truncate">
+                  <div className="font-bold text-[#f4ead6] truncate">
                     {it.icon} {it.name}
                   </div>
                   <div className="text-[11px] text-slate-400 truncate">
@@ -544,7 +544,7 @@ export const AdminPanel: React.FC = () => {
                 </div>
                 <button
                   onClick={() => store.adminSpawnItem(it.templateId, spawnQty)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-black text-slate-950 cursor-pointer hover:brightness-110"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-[4px] bg-amber-400 px-2.5 py-1.5 text-[11px] font-black text-slate-950 cursor-pointer hover:brightness-110"
                 >
                   <PackagePlus className="h-3.5 w-3.5" /> +{spawnQty}
                 </button>

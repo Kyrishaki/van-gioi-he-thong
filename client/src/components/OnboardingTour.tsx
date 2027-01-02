@@ -235,12 +235,12 @@ export const OnboardingTour: React.FC<Props> = ({ char, activeModal, inBattle, t
           {block({ top: hole.top, left: 0, width: Math.max(0, hole.left), height: hole.height }, 'l')}
           {block({ top: hole.top, left: hole.left + hole.width, right: 0, height: hole.height }, 'r')}
           <div
-            className={`absolute rounded-[12px] border-2 border-[#d4a853] ${step.next ? 'pointer-events-auto' : ''}`}
+            className={`absolute rounded-[6px] border-2 border-[#e3b04b] ${step.next ? 'pointer-events-auto' : ''}`}
             style={{ ...hole, boxShadow: '0 0 0 9999px rgba(8,8,10,0.74)' }}
           />
         </>
       ) : (
-        !step.target && <div className="pointer-events-auto absolute inset-0 bg-[#08080a]/80" />
+        !step.target && <div className="pointer-events-auto absolute inset-0 bg-[#1b0d0a]/80" />
       )}
 
       <div
@@ -248,10 +248,10 @@ export const OnboardingTour: React.FC<Props> = ({ char, activeModal, inBattle, t
         role="dialog"
         aria-label="Hướng dẫn chơi"
         aria-live="polite"
-        className="pointer-events-auto absolute rounded-[12px] border border-[#d4a853]/50 bg-[#1b1815] p-4"
+        className="pointer-events-auto absolute rounded-[6px] border border-[#e3b04b]/50 bg-[#2b1511] p-4"
         style={{ top: cardTop, left: cardLeft, width: cardW }}
       >
-        <div className="flex items-center justify-between gap-3 text-[11px] text-[#b0a89b]">
+        <div className="flex items-center justify-between gap-3 text-[11px] text-[#cdb99c]">
           <span className="font-mono-num">
             {idx + 1}/{STEPS.length}
           </span>
@@ -259,20 +259,20 @@ export const OnboardingTour: React.FC<Props> = ({ char, activeModal, inBattle, t
             <button
               type="button"
               onClick={() => onFinish(false)}
-              className="-m-2 p-2 underline-offset-2 hover:text-[#f4f2ee] hover:underline cursor-pointer"
+              className="-m-2 p-2 underline-offset-2 hover:text-[#f4ead6] hover:underline cursor-pointer"
             >
               Bỏ qua hướng dẫn
             </button>
           )}
         </div>
-        <h2 className="mt-1 text-base font-semibold text-[#f4f2ee]">{step.title}</h2>
-        <p className="mt-1 text-[13px] leading-relaxed text-[#d6cfc3]">{step.body}</p>
+        <h2 className="mt-1 text-base font-semibold text-[#f4ead6]">{step.title}</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-[#e3d3ba]">{step.body}</p>
         {step.next && (
           <button
             ref={nextRef}
             type="button"
             onClick={() => (idx === STEPS.length - 1 ? onFinish(true) : setIdx(idx + 1))}
-            className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[8px] bg-[#d4a853] px-4 text-sm font-semibold text-[#12100e] hover:brightness-105 cursor-pointer"
+            className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-[4px] bg-[#e3b04b] px-4 text-sm font-semibold text-[#24110e] hover:brightness-105 cursor-pointer"
           >
             <span>{step.next}</span>
             <ArrowRight className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />

@@ -45,40 +45,40 @@ export const DiceRollSpinner: React.FC<Props> = ({ roll, rollKey }) => {
   }, [key, finalVal, hasTarget]);
 
   const toneColor = spinning
-    ? '#d4a853'
+    ? '#e3b04b'
     : roll.success === true
-      ? '#3ea875'
+      ? '#62b894'
       : roll.success === false
-        ? '#dc4c4c'
-        : '#d4a853';
+        ? '#c53a24'
+        : '#e3b04b';
 
   const markerPos = hasTarget ? Math.max(0, Math.min(100, displayVal)) : 0;
 
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <span className="text-[#b5b0a6] truncate">{roll.label}</span>
+        <span className="text-[#cdb99c] truncate">{roll.label}</span>
         <span className="inline-flex items-center gap-1.5 font-mono-num font-semibold" style={{ color: toneColor }}>
           <span
-            className={`inline-flex min-w-[34px] justify-center rounded-[5px] border px-1.5 py-0.5 text-[11px] bg-[#0f0f11] ${
-              spinning ? 'border-[#d4a853]/70' : roll.success === true ? 'border-[#3ea875]/60' : roll.success === false ? 'border-[#dc4c4c]/60' : 'border-[#d4a853]/50'
+            className={`inline-flex min-w-[34px] justify-center rounded-[5px] border px-1.5 py-0.5 text-[11px] bg-[#1b0d0a] ${
+              spinning ? 'border-[#e3b04b]/70' : roll.success === true ? 'border-[#62b894]/60' : roll.success === false ? 'border-[#c53a24]/60' : 'border-[#e3b04b]/50'
             }`}
           >
             {displayVal}
           </span>
-          {hasTarget && <span className="text-[#9c968c] font-normal">≤ {roll.target}%</span>}
+          {hasTarget && <span className="text-[#bda68a] font-normal">≤ {roll.target}%</span>}
           {!spinning && roll.success === true && <span>· Đạt</span>}
           {!spinning && roll.success === false && <span>· Trượt</span>}
         </span>
       </div>
       {hasTarget && (
-        <div className="relative h-2 w-full rounded-[4px] bg-[#0f0f11] border border-[rgba(244,242,238,0.08)]">
+        <div className="relative h-2 w-full rounded-[4px] bg-[#1b0d0a] border border-[rgba(244,234,214,0.08)]">
           <div
-            className="absolute inset-y-0 left-0 rounded-l-[3px] bg-[rgba(212,168,83,0.2)]"
+            className="absolute inset-y-0 left-0 rounded-l-[3px] bg-[rgba(227,176,75,0.2)]"
             style={{ width: `${clampedTarget}%` }}
           />
           <div
-            className="absolute -top-0.5 -bottom-0.5 w-px bg-[#d4a853]"
+            className="absolute -top-0.5 -bottom-0.5 w-px bg-[#e3b04b]"
             style={{ left: `${clampedTarget}%` }}
           />
           <div

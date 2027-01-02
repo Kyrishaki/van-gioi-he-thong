@@ -17,23 +17,23 @@ export const CurrencyBadge: React.FC<Props> = ({ amount, showRate, compact }) =>
       className={`inline-flex flex-wrap items-center gap-1 font-mono-num ${compact ? 'text-[11px]' : 'text-xs'}`}
     >
       {thuong > 0 && (
-        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#d4a853]/45 bg-[#241e12] px-1.5 py-0.5 text-[#f0cb78] font-medium">
+        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#e3b04b]/45 bg-[#311914] px-1.5 py-0.5 text-[#f0cb78] font-medium">
           <span>{thuong.toLocaleString()}</span>
-          <span className="font-sans text-[11px] text-[#d4a853]">Thượng</span>
+          <span className="font-sans text-[11px] text-[#e3b04b]">Thượng</span>
         </span>
       )}
       {trung > 0 && (
-        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#5b9bd5]/40 bg-[#121c26] px-1.5 py-0.5 text-[#93c5fd] font-medium">
+        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#6d9fc4]/40 bg-[#1c2f3b] px-1.5 py-0.5 text-[#a9cbe2] font-medium">
           <span>{trung.toLocaleString()}</span>
-          <span className="font-sans text-[11px] text-[#7dd3fc]">Trung</span>
+          <span className="font-sans text-[11px] text-[#a9cbe2]">Trung</span>
         </span>
       )}
-      <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-1.5 py-0.5 text-[#e5dfd3] font-medium">
+      <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(244,234,214,0.12)] bg-[#311914] px-1.5 py-0.5 text-[#e3d3ba] font-medium">
         <span>{ha.toLocaleString()}</span>
-        <span className="font-sans text-[11px] text-[#9c968c]">{compact ? 'Hạ LT' : 'Hạ'}</span>
+        <span className="font-sans text-[11px] text-[#bda68a]">{compact ? 'Hạ LT' : 'Hạ'}</span>
       </span>
       {showRate && (
-        <span className="font-sans text-[11px] text-[#9c968c] ml-1">
+        <span className="font-sans text-[11px] text-[#bda68a] ml-1">
           (1 Thượng = 100 Trung = 100.000 Hạ)
         </span>
       )}

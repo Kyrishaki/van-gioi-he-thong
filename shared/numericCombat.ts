@@ -17,6 +17,7 @@ import { computeDistanceThreat, ZONES } from './zones';
 import { getEffectiveSkillMpCost } from './alchemy';
 import { SYSTEM_MAP } from './systems';
 import { getPetHungerStatus } from './pets';
+import { BOSS_KITS, getBossKitForZone, getPlaystyle, getSkillTrait, type BossKitId, type PlaystyleDef, type SkillTrait } from './playstyles';
 import { getCitadelForZone, type CitadelMonsterDef } from './citadels';
 
 export interface RngRollRecord {
@@ -64,7 +65,28 @@ export interface NumericEnemy {
   statuses: NumericEnemyStatus[];
   color: string;
   description: string;
+  /** Signature mechanic; bosses only. */
+  bossKit?: BossKitId;
+  /** Enemy turns taken, drives the kit's rhythm. */
+  kitClock?: number;
+  /** Gathering power: break the barrier before the count runs out. */
+  chargeTurns?: number;
+  barrier?: number;
+  barrierMax?: number;
+  armorPlates?: number;
+  /** The player is marked: lightning lands on the next enemy turn. */
+  judgementArmed?: boolean;
+  packCalls?: number;
 }
+
+/** Player-side effects that last beyond one command. */
+export interface BattleFx {
+  ally: { name: string; turns: number; atk: number } | null;
+  reflectPct: number;
+  evade: boolean;
+}
+
+export const EMPTY_BATTLE_FX: BattleFx = { ally: null, reflectPct: 0, evade: false };
 
 export interface GroundLootEntry {
   uid: string;
@@ -330,6 +352,8 @@ export interface PlayerCommandResult {
     stamina: number;
     defendBuff: boolean;
     shieldHp: number;
+    gold: number;
+    fx: Partial<BattleFx>;
   };
   escaped: boolean;
   capturedPet?: PetInstance;
@@ -345,6 +369,9 @@ export interface EnemyTurnResult {
   enemies: NumericEnemy[];
   playerHpLoss: number;
   playerStaminaDelta: number;
+  /** Extra turns added to every skill cooldown. */
+  cooldownPenalty: number;
+  fx: BattleFx;
   woundProcs: {
     bleedDelta: number;
     infectionDelta: number;
@@ -461,6 +488,16 @@ function buildEnemyFromSpecies(
   };
 }
 
+function applyBossKit(enemy: NumericEnemy, zoneId: ZoneId): NumericEnemy {
+  const kit = getBossKitForZone(zoneId);
+  enemy.bossKit = kit;
+  enemy.kitClock = 0;
+  enemy.packCalls = 0;
+  if (kit === 'armor') enemy.armorPlates = 4;
+  enemy.description = `${BOSS_KITS[kit].name}: ${BOSS_KITS[kit].hint}`;
+  return enemy;
+}
+
 function getZoneSpeciesPool(zoneId: ZoneId): MonsterSpecies[] {
   const effectiveZone =
     zoneId === 'hub' || zoneId === 'pvp_arena' || zoneId === 'dungeon' ? 'forest' : zoneId;
@@ -566,7 +603,7 @@ export function spawnZoneBossEncounter(
   const zoneMeta = ZONES[zoneId];
   const threat = Math.max(1.25, (zoneMeta?.baseThreat ?? 1) * 1.45);
   const bossLvl = Math.max(charLevel + 2, zoneMeta?.minLevel ?? 5);
-  return buildEnemyFromSpecies(bossSpecies, bossLvl, threat, { rng });
+  return applyBossKit(buildEnemyFromSpecies(bossSpecies, bossLvl, threat, { rng }), zoneId);
 }
 
 export function spawnPvpEnemyFromSession(pvp: {
@@ -763,7 +800,7 @@ export function rollWildEncounter(
     if (rng() < 0.45) {
       enemies.push(buildEnemyFromCitadelMonster(citadel.citadelBoss, citadel.shortName, bLvl, threatMult * 1.15, rng));
     } else {
-      enemies.push(buildEnemyFromSpecies(bosses[0], bLvl, threatMult * 1.15, { rng }));
+      enemies.push(applyBossKit(buildEnemyFromSpecies(bosses[0], bLvl, threatMult * 1.15, { rng }), zoneId));
     }
   } else {
     for (let i = 0; i < packSize; i++) {
@@ -795,12 +832,14 @@ export const STATUS_VI_LABEL: Record<string, string> = {
 export function getSystemSkillPreview(
   char: CharacterState,
   derived: DerivedStats
-): { mpCost: number; cdTurns: number; healAmt: number } {
+): { mpCost: number; cdTurns: number; healAmt: number; style: PlaystyleDef; goldCost: number } {
   const sysDef = SYSTEM_MAP[char.systemId];
+  const style = getPlaystyle(char.systemId);
   const mpCost = Math.max(15, Math.round((sysDef?.activeMpCost ?? 22) * (derived.mpCostMult ?? 1)));
   const cdTurns = clamp(Math.ceil((sysDef?.activeCooldown ?? 18) / 4), 3, 6);
-  const healAmt = Math.round(derived.maxHp * 0.12);
-  return { mpCost, cdTurns, healAmt };
+  const healAmt = style.id === 'healer' ? Math.round(derived.maxHp * 0.32) : 0;
+  const goldCost = style.id === 'tycoon' ? 20 + char.level * 4 : 0;
+  return { mpCost, cdTurns, healAmt, style, goldCost };
 }
 
 export function getSkillTurnCooldown(skill: SkillDef): number {
@@ -970,14 +1009,15 @@ export function computePlayerAttackPreview(
   let baseAttack = derived.physAtk;
   let scale = 1.0;
   if (skillDef) {
-    scale = Math.max(0.55, skillDef.powerScale);
+    const trait = getSkillTrait(skillDef);
+    scale = Math.max(0.55, skillDef.powerScale) * (trait.dmgMult ?? 1);
     if (skillDef.scalingStat === 'int' || skillDef.scalingStat === 'spi') {
       baseAttack = derived.magAtk;
     } else if (skillDef.scalingStat === 'hybrid') {
       baseAttack = (derived.physAtk + derived.magAtk) * 0.62;
     }
   }
-  const rawMid = Math.max(6, baseAttack * scale * inj.atkMult - enemyDef * 0.55);
+  const rawMid = Math.max(6, baseAttack * scale * inj.atkMult - enemyDef * 0.55 * (1 - (getSkillTrait(skillDef).pierce ?? 0)));
   const minDmg = support ? 0 : Math.max(3, Math.round(rawMid * 0.85));
   const maxDmg = support ? 0 : Math.max(minDmg + 2, Math.round(rawMid * 1.15));
 
@@ -1014,7 +1054,7 @@ export function resolvePlayerCommand(params: {
 
   const baseResult: PlayerCommandResult = {
     enemies,
-    playerDelta: { hp: 0, mp: 0, stamina: 0, defendBuff: false, shieldHp: 0 },
+    playerDelta: { hp: 0, mp: 0, stamina: 0, defendBuff: false, shieldHp: 0, gold: 0, fx: {} },
     escaped: false,
     defeatedEnemies: [],
     rolls,
@@ -1023,10 +1063,14 @@ export function resolvePlayerCommand(params: {
     didCrit: false,
   };
 
+  const style = getPlaystyle(params.char.systemId);
+  const notes: string[] = [];
+
   if (params.command === 'defend') {
     baseResult.playerDelta.stamina = 18;
     baseResult.playerDelta.defendBuff = true;
-    baseResult.playerDelta.shieldHp = Math.max(12, Math.round(params.derived.maxHp * 0.08));
+    baseResult.playerDelta.shieldHp = Math.max(12, Math.round(params.derived.maxHp * (style.id === 'guardian' ? 0.16 : 0.08)));
+    if (style.id === 'healer') baseResult.playerDelta.hp = Math.round(params.derived.maxHp * 0.06);
     rolls.push({
       label: 'Phòng thủ chủ động',
       formula: '+45% DEF, +25% Né',
@@ -1106,60 +1150,161 @@ export function resolvePlayerCommand(params: {
     return baseResult;
   }
 
+  const finish = (summary: string, tone: NumericCombatLogEntry['tone']): PlayerCommandResult => {
+    baseResult.logSummary = [summary, ...notes].join('. ');
+    baseResult.tone = tone;
+    for (const e of living) {
+      if (e.hp <= 0 && !baseResult.defeatedEnemies.includes(e)) baseResult.defeatedEnemies.push(e);
+    }
+    return baseResult;
+  };
+
   if (params.command === 'system_skill') {
     const sysDef = SYSTEM_MAP[params.char.systemId];
     const preview = getSystemSkillPreview(params.char, params.derived);
-    baseResult.playerDelta.mp = -preview.mpCost;
-    baseResult.playerDelta.stamina = -6;
+    const name = sysDef?.activeSkillName ?? 'Tuyệt kỹ hệ thống';
+    const delta = baseResult.playerDelta;
+    delta.mp = -preview.mpCost;
+    delta.stamina = -6;
     baseResult.turnCooldownSet = preview.cdTurns;
 
-    baseResult.playerDelta.hp += preview.healAmt;
-    let totalDmg = 0;
-    const baseOffense = Math.max(params.derived.physAtk, params.derived.magAtk);
-    for (const enemy of living) {
-      const minD = Math.max(10, Math.round(baseOffense * 1.05 - enemy.def * 0.4));
-      const maxD = Math.max(minD + 6, Math.round(baseOffense * 1.25 - enemy.def * 0.35));
-      const dmg = rollInt(minD, maxD, rng);
-      enemy.hp = Math.max(0, enemy.hp - dmg);
-      totalDmg += dmg;
-      if (enemy.hp <= 0) baseResult.defeatedEnemies.push(enemy);
+    const offense = Math.max(params.derived.physAtk, params.derived.magAtk);
+    let total = 0;
+    const hit = (e: NumericEnemy, mult: number, pierce = 0, base = offense): number => {
+      const raw = Math.max(8, (base * mult - e.def * 0.4 * (1 - pierce)) * (0.9 + rng() * 0.2));
+      const dealt = applyHit(e, Math.round(raw), pierce, notes);
+      total += dealt;
+      return dealt;
+    };
+    let detail = '';
+
+    switch (style.id) {
+      case 'berserk': {
+        if (!target) break;
+        const missing = 1 - params.char.hp / Math.max(1, params.derived.maxHp);
+        const cost = Math.min(Math.max(0, params.char.hp - 1), Math.round(params.derived.maxHp * 0.12));
+        const dealt = hit(target, 2 + missing * 1.6, 0.3);
+        delta.hp += Math.round(dealt * 0.3) - cost;
+        inflict(target, 'bleed', 3, dealt * 0.12, notes);
+        detail = `Mất ${cost} HP, hút lại ${Math.round(dealt * 0.3)} HP`;
+        break;
+      }
+      case 'gambler': {
+        const face = rollInt(1, 6, rng);
+        const mult = [0.4, 0.8, 1.1, 1.4, 1.9, 3][face - 1];
+        rolls.push({ label: 'Xúc xắc vận mệnh', formula: `1d6 ra ${face}: x${mult}`, rolled: face, success: face >= 3 });
+        for (const e of living) hit(e, mult);
+        detail = `Ra ${face} điểm, x${mult}`;
+        break;
+      }
+      case 'venom': {
+        for (const e of living) {
+          const old = e.statuses.filter((st) => st.kind === 'poison');
+          const dealt = hit(e, 0.75);
+          if (old.length > 0) {
+            const burst = Math.round(old.reduce((sum, st) => sum + st.potency * st.turns, 0) * 1.5);
+            e.statuses = e.statuses.filter((st) => st.kind !== 'poison');
+            total += applyHit(e, burst, 1, notes);
+            notes.push(`Độc trong ${e.name} phát nổ ${burst}`);
+          }
+          inflict(e, 'poison', 3, dealt * 0.35, notes);
+        }
+        detail = 'Cả bầy trúng độc 3 lượt';
+        break;
+      }
+      case 'guardian': {
+        delta.shieldHp = Math.round(params.derived.maxHp * 0.3);
+        delta.defendBuff = true;
+        delta.fx = { reflectPct: 0.5 };
+        for (const e of living) hit(e, 1.5, 0, Math.max(offense * 0.45, params.derived.defense * 1.3));
+        detail = `+${delta.shieldHp} khiên, phản 50%`;
+        break;
+      }
+      case 'summoner': {
+        if (target) hit(target, 0.8);
+        delta.fx = { ally: { name: sysDef?.shortName ? `Trợ thủ ${sysDef.shortName}` : 'Trợ thủ', turns: 3, atk: Math.round(offense * 0.8) } };
+        detail = 'Trợ thủ ở lại 3 lượt';
+        break;
+      }
+      case 'element': {
+        for (const e of living) {
+          const dealt = hit(e, 1.25);
+          inflict(e, 'burn', 3, dealt * 0.18, notes);
+        }
+        detail = 'Cả bầy bốc cháy 3 lượt';
+        break;
+      }
+      case 'assassin': {
+        if (!target) break;
+        hit(target, 1.35 * Math.max(1.5, params.derived.critMult ?? 1.5), 0.5);
+        baseResult.didCrit = true;
+        if (target.hp <= 0) {
+          baseResult.turnCooldownSet = 1;
+          detail = 'Hạ mục tiêu, chiêu hồi lại ngay';
+        } else detail = 'Chắc chắn bạo kích';
+        break;
+      }
+      case 'control': {
+        for (const e of living) {
+          hit(e, 0.85);
+          interruptCharge(e, notes);
+          inflict(e, 'slow', 2, 1, notes);
+          if (rollD100(rng) <= 60) inflict(e, 'stun', 1, 1, notes);
+        }
+        detail = 'Cả bầy bị chậm';
+        break;
+      }
+      case 'healer': {
+        delta.hp += preview.healAmt;
+        if (target) hit(target, 0.6 + preview.healAmt / Math.max(1, offense * 1.6), 0.3);
+        detail = `Hồi ${preview.healAmt} HP`;
+        break;
+      }
+      case 'tycoon': {
+        const paid = params.char.gold >= preview.goldCost;
+        if (paid) delta.gold = -preview.goldCost;
+        for (const e of living) hit(e, paid ? 1.75 : 1.1);
+        detail = paid ? `Ném ${preview.goldCost} Linh Thạch` : 'Không đủ Linh Thạch để ném';
+        break;
+      }
     }
-    rolls.push({
-      label: sysDef?.activeSkillName ?? 'Tuyệt kỹ hệ thống',
-      formula: `Toàn mục tiêu · -${preview.mpCost} MP · Hồi ${preview.healAmt} HP`,
-      rolled: totalDmg,
-      success: true,
-      detail: `CD ${preview.cdTurns} lượt`,
-    });
-    baseResult.logSummary = `Kích hoạt ${sysDef?.activeSkillName ?? 'Tuyệt kỹ hệ thống'} gây ${totalDmg} sát thương lên ${living.length} mục tiêu, hồi ${preview.healAmt} HP`;
-    baseResult.tone = 'crit';
-    return baseResult;
+    rolls.push({ label: name, formula: `${style.name}. ${detail}`, rolled: total, success: true, detail: `Hồi ${baseResult.turnCooldownSet} lượt` });
+    return finish(`${name} gây ${total} sát thương. ${detail}`, 'crit');
   }
 
   // basic_attack or skill
-  const preview = computePlayerAttackPreview(params.char, params.derived, target, params.command === 'skill' ? params.skillDef : null);
+  const skillDef = params.command === 'skill' ? params.skillDef ?? null : null;
+  const trait: SkillTrait = getSkillTrait(skillDef);
+  const preview = computePlayerAttackPreview(params.char, params.derived, target, skillDef);
   baseResult.playerDelta.stamina = -preview.staminaCost;
   baseResult.playerDelta.mp = -preview.mpCost;
-  if (params.command === 'skill' && params.skillDef) {
+  if (skillDef) {
     baseResult.turnCooldownSet = preview.turnCooldown;
+    if (trait.shieldPct) baseResult.playerDelta.shieldHp = Math.round(params.derived.maxHp * trait.shieldPct);
+    if (trait.healPct) baseResult.playerDelta.hp += Math.round(params.derived.maxHp * trait.healPct);
+    if (trait.reflect) baseResult.playerDelta.fx.reflectPct = trait.reflect;
+    if (trait.evade) baseResult.playerDelta.fx.evade = true;
+    if (trait.allyTurns) {
+      baseResult.playerDelta.fx.ally = {
+        name: skillDef.name,
+        turns: trait.allyTurns,
+        atk: Math.round(Math.max(params.derived.physAtk, params.derived.magAtk) * 0.55),
+      };
+    }
   }
 
-  if (params.command === 'skill' && params.skillDef && preview.isSupport) {
-    const shield = Math.max(20, Math.round(params.derived.maxHp * 0.2));
-    const heal = Math.round(params.derived.maxHp * 0.12);
-    baseResult.playerDelta.shieldHp = shield;
-    baseResult.playerDelta.hp += heal;
+  if (skillDef && preview.isSupport) {
+    const heal = baseResult.playerDelta.hp;
+    const shield = baseResult.playerDelta.shieldHp;
     baseResult.playerDelta.defendBuff = true;
-    rolls.push({
-      label: params.skillDef.name,
-      formula: 'Hỗ trợ / Hộ thể',
-      rolled: shield,
-      success: true,
-      detail: `+${heal} HP, +${shield} Khiên`,
-    });
-    baseResult.logSummary = `Thi triển [${params.skillDef.name}]: hồi ${heal} HP và tạo ${shield} khiên hộ thể.`;
-    baseResult.tone = 'good';
-    return baseResult;
+    const gains = [
+      heal > 0 ? `hồi ${heal} HP` : '',
+      shield > 0 ? `+${shield} khiên` : '',
+      trait.reflect ? `phản ${Math.round(trait.reflect * 100)}%` : '',
+      trait.evade ? 'chắc chắn né đòn kế tiếp' : '',
+    ].filter(Boolean).join(', ');
+    rolls.push({ label: skillDef.name, formula: 'Hỗ trợ', rolled: shield || heal, success: true, detail: gains });
+    return finish(`${skillDef.name}: ${gains}`, 'good');
   }
 
   if (!target) {
@@ -1167,83 +1312,163 @@ export function resolvePlayerCommand(params: {
     return baseResult;
   }
 
+  if (trait.selfHpCostPct) {
+    baseResult.playerDelta.hp -= Math.min(Math.max(0, params.char.hp - 1), Math.round(params.derived.maxHp * trait.selfHpCostPct));
+  }
+
   const targets = preview.isAoE ? living : [target];
+  const hits = trait.hits ?? 1;
   let totalDmg = 0;
   let anyCrit = false;
   let anyHit = false;
-  const label = params.command === 'skill' && params.skillDef ? params.skillDef.name : 'Đánh Thường';
+  let struck = 0;
+  const label = skillDef ? skillDef.name : 'Đánh thường';
+  const lowHp = params.char.hp / Math.max(1, params.derived.maxHp) < 0.5;
 
   for (const t of targets) {
-    const tPrev = computePlayerAttackPreview(params.char, params.derived, t, params.command === 'skill' ? params.skillDef : null);
-    const hitRoll = rollD100(rng);
-    const isHit = hitRoll <= tPrev.hitChancePct;
-    rolls.push({
-      label: `Chính xác (${t.appraised ? t.name : t.obscuredName})`,
-      formula: `1d100 ≤ ${tPrev.hitChancePct}%`,
-      rolled: hitRoll,
-      target: tPrev.hitChancePct,
-      success: isHit,
-    });
-    if (!isHit) continue;
-    anyHit = true;
-
-    const critRoll = rollD100(rng);
-    const isCrit = critRoll <= tPrev.critChancePct;
-    if (isCrit) anyCrit = true;
-
-    const baseRoll = rollInt(tPrev.minDmg, tPrev.maxDmg, rng);
-    const finalDmg = Math.max(1, Math.round(baseRoll * (isCrit ? tPrev.critMult : 1)));
-    t.hp = Math.max(0, t.hp - finalDmg);
-    totalDmg += finalDmg;
-
-    rolls.push({
-      label: isCrit ? `BẠO KÍCH x${tPrev.critMult}` : 'Sát thương',
-      formula: `${tPrev.minDmg}–${tPrev.maxDmg}${isCrit ? ` (1d100=${critRoll} ≤ ${tPrev.critChancePct}%)` : ''}`,
-      rolled: finalDmg,
-      success: isCrit || undefined,
-    });
-
-    if (params.derived.lifesteal > 0) {
-      const leach = Math.round(finalDmg * params.derived.lifesteal);
-      if (leach > 0) baseResult.playerDelta.hp += leach;
-    }
-
-    if (t.hp > 0 && params.command === 'skill' && params.skillDef?.statusEffect) {
-      const effRoll = rollD100(rng);
-      const effChance = params.skillDef.statusEffect === 'stun' ? 35 : 55;
-      const effOk = effRoll <= effChance;
-      const effVi = STATUS_VI_LABEL[params.skillDef.statusEffect] ?? params.skillDef.statusEffect;
+    const tPrev = computePlayerAttackPreview(params.char, params.derived, t, skillDef);
+    for (let h = 0; h < hits && t.hp > 0; h++) {
+      const hitRoll = rollD100(rng);
+      const isHit = hitRoll <= tPrev.hitChancePct;
       rolls.push({
-        label: `Hiệu ứng ${effVi}`,
-        formula: `1d100 ≤ ${effChance}%`,
-        rolled: effRoll,
-        target: effChance,
-        success: effOk,
+        label: `Chính xác (${t.appraised ? t.name : t.obscuredName})`,
+        formula: `1d100 ≤ ${tPrev.hitChancePct}%`,
+        rolled: hitRoll,
+        target: tPrev.hitChancePct,
+        success: isHit,
       });
-      if (effOk) {
-        t.statuses.push({
-          kind: params.skillDef.statusEffect,
-          turns: params.skillDef.statusEffect === 'stun' ? 1 : 3,
-          potency: Math.max(4, Math.round(finalDmg * 0.18)),
-        });
+      if (!isHit) continue;
+      anyHit = true;
+
+      // Combo: a slowed target cannot avoid the next clean blow
+      const slowIdx = t.statuses.findIndex((st) => st.kind === 'slow');
+      const critRoll = rollD100(rng);
+      const isCrit = slowIdx >= 0 || critRoll <= tPrev.critChancePct;
+      if (slowIdx >= 0) {
+        t.statuses.splice(slowIdx, 1);
+        notes.push(`${t.name} đang chậm nên trúng bạo kích`);
+      }
+      if (isCrit) anyCrit = true;
+
+      let mult = 1 + struck * (trait.chain ?? 0);
+      if (style.id === 'berserk' && lowHp) mult *= 1.25;
+      if (style.id === 'assassin' && t.hp >= t.maxHp) mult *= 1.35;
+      if (style.id === 'element' && t.statuses.some((st) => st.kind === 'burn')) mult *= 1.2;
+      if (t.statuses.some((st) => st.kind === 'stun')) mult *= 1.2;
+      if (!skillDef && t.statuses.some((st) => st.kind === 'bleed')) mult *= 1.25;
+      if (!skillDef && style.id === 'gambler' && rollD100(rng) <= 15) {
+        mult *= 2;
+        notes.push('Đỏ vận, sát thương nhân đôi');
+      }
+
+      const baseRoll = rollInt(tPrev.minDmg, tPrev.maxDmg, rng);
+      const finalDmg = applyHit(t, Math.max(1, Math.round(baseRoll * mult * (isCrit ? tPrev.critMult : 1))), trait.pierce ?? 0, notes);
+      totalDmg += finalDmg;
+
+      rolls.push({
+        label: isCrit ? `BẠO KÍCH x${tPrev.critMult}` : 'Sát thương',
+        formula: `${tPrev.minDmg}–${tPrev.maxDmg}${isCrit ? ` (1d100=${critRoll} ≤ ${tPrev.critChancePct}%)` : ''}`,
+        rolled: finalDmg,
+        success: isCrit || undefined,
+      });
+
+      const leachPct = params.derived.lifesteal + (trait.lifesteal ?? 0);
+      if (leachPct > 0) baseResult.playerDelta.hp += Math.max(0, Math.round(finalDmg * leachPct));
+
+      if (trait.splash) {
+        for (const other of living) {
+          if (other === t || other.hp <= 0) continue;
+          totalDmg += applyHit(other, Math.round(finalDmg * trait.splash), 0, notes);
+        }
+      }
+
+      if (t.hp > 0) {
+        const tries: Array<{ kind: NumericEnemyStatus['kind']; chance: number }> = [];
+        if (skillDef?.statusEffect) tries.push({ kind: skillDef.statusEffect, chance: skillDef.statusEffect === 'stun' ? 35 : 55 });
+        if (trait.inflict && trait.inflict.kind !== skillDef?.statusEffect) tries.push(trait.inflict);
+        if (!skillDef && style.id === 'venom') tries.push({ kind: 'poison', chance: 35 });
+        if (!skillDef && style.id === 'control') tries.push({ kind: 'slow', chance: 30 });
+        for (const tr of tries) {
+          const effRoll = rollD100(rng);
+          const effOk = effRoll <= tr.chance;
+          rolls.push({
+            label: `Hiệu ứng ${STATUS_VI_LABEL[tr.kind] ?? tr.kind}`,
+            formula: `1d100 ≤ ${tr.chance}%`,
+            rolled: effRoll,
+            target: tr.chance,
+            success: effOk,
+          });
+          if (effOk && t.hp > 0) {
+            if (tr.kind === 'stun') interruptCharge(t, notes);
+            inflict(t, tr.kind, tr.kind === 'stun' ? 1 : tr.kind === 'slow' ? 2 : 3, finalDmg * 0.18, notes);
+          }
+        }
       }
     }
-
-    if (t.hp <= 0) {
-      baseResult.defeatedEnemies.push(t);
-    }
+    struck++;
   }
 
   baseResult.didCrit = anyCrit;
-  if (!anyHit) {
-    baseResult.logSummary = `${label} trượt mục tiêu`;
-    baseResult.tone = 'warn';
-  } else {
-    baseResult.logSummary = `${label} gây ${totalDmg} sát thương${anyCrit ? ' (Bạo kích)' : ''}${baseResult.defeatedEnemies.length > 0 ? `, hạ ${baseResult.defeatedEnemies.length} mục tiêu` : ''}`;
-    baseResult.tone = anyCrit ? 'crit' : 'good';
-  }
+  if (!anyHit) return finish(`${label} trượt mục tiêu`, 'warn');
+  const downed = living.filter((e) => e.hp <= 0).length;
+  return finish(
+    `${label} gây ${totalDmg} sát thương${anyCrit ? ' (bạo kích)' : ''}${downed > 0 ? `, hạ ${downed} mục tiêu` : ''}`,
+    anyCrit ? 'crit' : 'good'
+  );
+}
 
-  return baseResult;
+/** Apply player-side damage through guard, armour plates and charge barriers. Returns damage dealt. */
+function applyHit(t: NumericEnemy, raw: number, pierce: number, notes: string[]): number {
+  let dmg = raw;
+  const helpless = t.statuses.some((st) => st.kind === 'stun' || st.kind === 'slow');
+  if (t.intent === 'guard' && !t.chargeTurns && pierce < 0.3 && !helpless) {
+    dmg *= 0.55;
+    notes.push(`${t.name} đang thủ, chỉ nhận 55%`);
+  }
+  if ((t.armorPlates ?? 0) > 0) {
+    if (pierce < 1) dmg *= 0.35;
+    t.armorPlates = Math.max(0, t.armorPlates! - (pierce >= 0.3 ? 2 : 1));
+    notes.push(t.armorPlates > 0 ? `Giáp còn ${t.armorPlates} lớp` : 'Giáp đã vỡ hết');
+  }
+  const dealt = Math.max(1, Math.round(dmg));
+  t.hp = Math.max(0, t.hp - dealt);
+  if ((t.barrier ?? 0) > 0) {
+    t.barrier = Math.max(0, t.barrier! - dealt);
+    if (t.barrier === 0) interruptCharge(t, notes);
+  }
+  return dealt;
+}
+
+function interruptCharge(t: NumericEnemy, notes: string[]): void {
+  if (!t.chargeTurns) return;
+  t.chargeTurns = 0;
+  t.barrier = 0;
+  t.barrierMax = 0;
+  t.statuses = t.statuses.filter((st) => st.kind !== 'stun');
+  t.statuses.push({ kind: 'stun', turns: 1, potency: 1 });
+  notes.push(`Ngắt được đòn tụ lực, ${t.name} choáng váng`);
+}
+
+/** Add or refresh a status. Poison meeting fire explodes. */
+function inflict(t: NumericEnemy, kind: NumericEnemyStatus['kind'], turns: number, potency: number, notes: string[]): void {
+  if (t.hp <= 0) return;
+  const power = Math.max(4, Math.round(potency));
+  const partner = kind === 'burn' ? 'poison' : kind === 'poison' ? 'burn' : null;
+  const other = partner ? t.statuses.find((st) => st.kind === partner) : undefined;
+  if (other) {
+    const burst = Math.round((power * turns + other.potency * other.turns) * 1.2);
+    t.statuses = t.statuses.filter((st) => st !== other);
+    t.hp = Math.max(0, t.hp - burst);
+    notes.push(`Độc gặp lửa, ${t.name} nổ tung ${burst} sát thương`);
+    return;
+  }
+  const existing = t.statuses.find((st) => st.kind === kind);
+  if (existing) {
+    existing.turns = Math.max(existing.turns, turns);
+    existing.potency = Math.max(existing.potency, power);
+    return;
+  }
+  t.statuses.push({ kind, turns, potency: power });
 }
 
 export function resolveEnemyAndPetTurn(params: {
@@ -1253,8 +1478,12 @@ export function resolveEnemyAndPetTurn(params: {
   defendBuff: boolean;
   shieldHp: number;
   isNight: boolean;
+  fx?: BattleFx;
   rng?: () => number;
 }): EnemyTurnResult {
+  const fx: BattleFx = { ...(params.fx ?? EMPTY_BATTLE_FX) };
+  const petStyleMult = getPlaystyle(params.char.systemId).id === 'summoner' ? 1.25 : 1;
+  let cooldownPenalty = 0;
   const rng = params.rng ?? Math.random;
   const enemies = params.enemies.map((e) => ({ ...e, statuses: e.statuses.map((s) => ({ ...s })) }));
   const rolls: RngRollRecord[] = [];
@@ -1279,7 +1508,7 @@ export function resolveEnemyAndPetTurn(params: {
     }
     const hitRoll = rollD100(rng);
     const hitOk = hitRoll <= 82;
-    const rawMin = Math.max(4, Math.round(pet.atk * (params.derived.petPowerMult ?? 1) * hStatus.atkMult * 0.85));
+    const rawMin = Math.max(4, Math.round(pet.atk * petStyleMult * (params.derived.petPowerMult ?? 1) * hStatus.atkMult * 0.85));
     const rawMax = Math.max(rawMin + 2, Math.round(rawMin * 1.25));
     const dmg = hitOk ? Math.max(1, rollInt(rawMin, rawMax, rng) - Math.round(target.def * 0.3)) : 0;
     if (hitOk) {
@@ -1295,6 +1524,19 @@ export function resolveEnemyAndPetTurn(params: {
       success: hitOk,
       detail: hitOk ? `${dmg} DMG` : 'Trượt',
     });
+  }
+
+  // 1b. Summoned ally
+  if (fx.ally && fx.ally.turns > 0) {
+    const target = enemies.find((e) => e.hp > 0);
+    if (target) {
+      const dmg = Math.max(3, Math.round(fx.ally.atk * (0.9 + rng() * 0.2) - target.def * 0.3));
+      const notes: string[] = [];
+      const dealt = applyHit(target, dmg, 0, notes);
+      if (target.hp <= 0) defeatedByPet.push(target);
+      summaryLines.push(`${fx.ally.name} đánh ${target.name}: ${dealt} sát thương`, ...notes);
+      rolls.push({ label: `Trợ thủ: ${fx.ally.name}`, formula: `Còn ${fx.ally.turns - 1} lượt`, rolled: dealt, success: true });
+    }
   }
 
   // 2. DoT & enemy actions (with player injury penalties, realm hazards, perfect defend counter & wound procs)
@@ -1319,11 +1561,14 @@ export function resolveEnemyAndPetTurn(params: {
     playerHpLoss += hazDmg;
     summaryLines.push(`${hazard.label}: -${hazDmg} HP`);
   }
+  const called: NumericEnemy[] = [];
   const effectiveDef = Math.round(params.derived.defense * (params.defendBuff ? 1.45 : 1));
 
   for (const enemy of enemies) {
     if (enemy.hp <= 0) continue;
     let stunned = false;
+    const slowed = enemy.statuses.some((st) => st.kind === 'slow');
+    const healBlocked = enemy.statuses.some((st) => st.kind === 'burn' || st.kind === 'poison' || st.kind === 'bleed');
     const nextStatuses: NumericEnemyStatus[] = [];
     for (const st of enemy.statuses) {
       if (st.kind === 'stun') {
@@ -1353,6 +1598,75 @@ export function resolveEnemyAndPetTurn(params: {
       continue;
     }
 
+    // Boss kits run on their own rhythm, before the ordinary move
+    let kitMult = 1;
+    if (enemy.bossKit) {
+      enemy.kitClock = (enemy.kitClock ?? 0) + 1;
+      const clock = enemy.kitClock;
+      if (enemy.bossKit === 'eruption') {
+        if ((enemy.chargeTurns ?? 0) > 0) {
+          enemy.chargeTurns = enemy.chargeTurns! - 1;
+          if (enemy.chargeTurns > 0) {
+            summaryLines.push(`${enemy.name} vẫn đang tụ hỏa, còn ${enemy.chargeTurns} lượt`);
+            continue;
+          }
+          enemy.barrier = 0;
+          enemy.barrierMax = 0;
+          const blast = Math.max(8, Math.round((enemy.atk * 2.4 - effectiveDef * 0.5) * (params.defendBuff ? 0.45 : 1)));
+          const absorbed = Math.min(remainShield, blast);
+          remainShield -= absorbed;
+          playerHpLoss += blast - absorbed;
+          rolls.push({ label: `${enemy.name} phun trào`, formula: params.defendBuff ? 'Thủ giảm 55%' : 'Không né được', rolled: blast - absorbed, success: false });
+          summaryLines.push(`${enemy.name} phun trào gây ${blast - absorbed} HP`);
+          continue;
+        }
+        if (clock % 4 === 3) {
+          enemy.chargeTurns = 2;
+          enemy.barrierMax = Math.round(enemy.maxHp * 0.14);
+          enemy.barrier = enemy.barrierMax;
+          summaryLines.push(`${enemy.name} bắt đầu tụ hỏa. Phá lá chắn ${enemy.barrierMax} để ngắt!`);
+          continue;
+        }
+      } else if (enemy.bossKit === 'frost' && clock % 3 === 0) {
+        cooldownPenalty = 1;
+        summaryLines.push(`${enemy.name} phả hàn khí: mọi chiêu hồi chậm thêm 1 lượt`);
+      } else if (enemy.bossKit === 'judgement') {
+        if (enemy.judgementArmed) {
+          enemy.judgementArmed = false;
+          if (params.defendBuff) {
+            summaryLines.push('Bạn thủ vững, lôi kiếp bị hóa giải');
+          } else {
+            const bolt = Math.max(8, Math.round(enemy.atk * 1.9 - effectiveDef * 0.3));
+            const absorbed = Math.min(remainShield, bolt);
+            remainShield -= absorbed;
+            playerHpLoss += bolt - absorbed;
+            rolls.push({ label: 'Lôi kiếp giáng xuống', formula: 'Không né được', rolled: bolt - absorbed, success: false });
+            summaryLines.push(`Lôi kiếp giáng xuống gây ${bolt - absorbed} HP`);
+          }
+          continue;
+        }
+        if (clock % 4 === 2) {
+          enemy.judgementArmed = true;
+          summaryLines.push(`${enemy.name} đánh dấu bạn. Lượt sau hãy Thủ!`);
+          continue;
+        }
+      } else if (enemy.bossKit === 'pack_call') {
+        const calls = enemy.packCalls ?? 0;
+        const pct = enemy.hp / Math.max(1, enemy.maxHp);
+        if ((calls === 0 && pct <= 0.6) || (calls === 1 && pct <= 0.3)) {
+          enemy.packCalls = calls + 1;
+          const normals = getZoneSpeciesPool(params.char.currentZone).filter((m) => !m.isBoss && !m.isElite);
+          const species = normals[Math.floor(rng() * normals.length)];
+          if (species) {
+            called.push(buildEnemyFromSpecies(species, Math.max(1, enemy.level - 1), 0.55, { rng, rank: 'F' }));
+            summaryLines.push(`${enemy.name} gọi thêm ${species.name}`);
+            continue;
+          }
+        }
+      }
+      if (enemy.hp / Math.max(1, enemy.maxHp) <= 0.25) kitMult = 1.2;
+    }
+
     if (enemy.intent === 'guard') {
       summaryLines.push(`${enemy.appraised ? enemy.name : enemy.obscuredName} thu mình phòng thủ`);
       enemy.intent = rollEnemyIntent({ isBoss: enemy.isBoss, behavior: 'chaser' }, rng);
@@ -1361,7 +1675,7 @@ export function resolveEnemyAndPetTurn(params: {
     }
 
     const dodgeRoll = rollD100(rng);
-    const dodged = dodgeRoll <= dodgeChancePct;
+    const dodged = fx.evade || dodgeRoll <= dodgeChancePct;
     const displayName = enemy.appraised ? enemy.name : enemy.obscuredName;
     if (dodged) {
       dodges++;
@@ -1378,7 +1692,7 @@ export function resolveEnemyAndPetTurn(params: {
       const nightMult = params.isNight && !enemy.isTraining ? 1.12 : 1.0;
       const isTelegraphedHeavy = enemy.intent === 'heavy' || enemy.intent === 'charge';
       const perfectParry = Boolean(params.defendBuff && isTelegraphedHeavy);
-      const raw = enemy.atk * Math.max(0.8, enemy.intentMult) * nightMult;
+      const raw = enemy.atk * Math.max(0.8, enemy.intentMult) * nightMult * kitMult * (slowed ? 0.75 : 1);
       const rolledDmg = rollInt(Math.max(2, Math.round(raw * 0.85)), Math.max(4, Math.round(raw * 1.15)), rng);
       const baseAfterDef = Math.max(1, Math.round(rolledDmg - effectiveDef * 0.55));
       const afterDef = perfectParry ? Math.max(1, Math.round(baseAfterDef * 0.55)) : baseAfterDef;
@@ -1393,6 +1707,26 @@ export function resolveEnemyAndPetTurn(params: {
         success: false,
       });
       summaryLines.push(`${displayName} gây ${netLoss} HP${perfectParry ? ' (đỡ hoàn hảo)' : ''}${absorbed > 0 ? ` (khiên đỡ ${absorbed})` : ''}`);
+
+      if (enemy.bossKit === 'soul_drain' && netLoss > 0) {
+        if (healBlocked) summaryLines.push(`${displayName} không hút hồn được vì đang bị thương`);
+        else {
+          const drained = Math.round(netLoss * 1.2);
+          enemy.hp = Math.min(enemy.maxHp, enemy.hp + drained);
+          summaryLines.push(`${displayName} hút hồn, hồi ${drained} HP`);
+        }
+      }
+
+      if (fx.reflectPct > 0 && afterDef > 0) {
+        const back = Math.max(1, Math.round(afterDef * fx.reflectPct));
+        enemy.hp = Math.max(0, enemy.hp - back);
+        rolls.push({ label: 'Phản đòn', formula: `${Math.round(fx.reflectPct * 100)}% sát thương`, rolled: back, success: true });
+        summaryLines.push(`Phản lại ${displayName} ${back} sát thương`);
+        if (enemy.hp <= 0) {
+          defeatedByDot.push(enemy);
+          continue;
+        }
+      }
 
       if (perfectParry) {
         const counterDmg = Math.max(10, Math.round(params.derived.defense * 1.15 + params.derived.physAtk * 0.45));
@@ -1439,10 +1773,18 @@ export function resolveEnemyAndPetTurn(params: {
     enemy.intentMult = ENEMY_INTENT_META[enemy.intent].mult;
   }
 
+  enemies.push(...called);
+
   return {
     enemies,
     playerHpLoss,
     playerStaminaDelta,
+    cooldownPenalty,
+    fx: {
+      ally: fx.ally && fx.ally.turns > 1 ? { ...fx.ally, turns: fx.ally.turns - 1 } : null,
+      reflectPct: 0,
+      evade: false,
+    },
     woundProcs,
     dodges,
     defeatedByDot,

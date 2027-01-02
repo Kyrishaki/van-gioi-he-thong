@@ -34,7 +34,7 @@ export const BEGINNER_GUIDE_STEPS: GuideStepDef[] = [
     title: 'Khám phá & Quay số 1d100',
     subtitle: 'Mọi biến cố dã ngoại đều được quay số minh bạch',
     summary:
-      'Chọn độ sâu phù hợp lực chiến (Gần thành → Rừng ven → Hoang dã → Tuyệt địa) rồi bấm Dò tìm (1d100) để gặp quái, sự kiện hoặc Cơ Duyên.',
+      'Chọn độ sâu phù hợp lực chiến (Gần thành → Rừng ven → Hoang dã → Tuyệt địa) rồi bấm Dò tìm để gặp quái, sự kiện hoặc Cơ Duyên.',
     bullets: [
       'Vòng quay số 1d100 chạy mượt và dừng trên thanh xác suất, giúp bạn thấy rõ mình vượt hay trượt ngưỡng thành công.',
       'Độ sâu càng cao thì tỉ lệ gặp quái càng dày, hạng quái cao hơn nhưng phần thưởng EXP và Linh Thạch cũng nhân bội.',

@@ -1,7 +1,18 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { WebSocket } from 'ws';
 import type { CharacterState, CombatClassId, ProfessionId, SystemId, WsServerMsg } from '../../../shared/types';
-import { computeDerivedStats } from '../../../shared/stats';
+import {
+  buildDuelFighter,
+  DUEL_MAX_ROUNDS,
+  DUEL_MAX_TIMEOUTS,
+  DUEL_ROUND_MS,
+  getDuelMoveBlock,
+  judgeDuel,
+  resolveDuelRound,
+  type DuelEvent,
+  type DuelFighter,
+  type DuelMove,
+} from '../../../shared/duel';
 
 export interface ActiveClient {
   ws: WebSocket;
@@ -22,19 +33,26 @@ export interface ActiveClient {
 
 interface RoomPlayerState {
   client: ActiveClient;
-  hp: number;
-  maxHp: number;
-  side: 'left' | 'right';
+  move: DuelMove | null;
 }
 
 interface PvpRoom {
   id: string;
   p1: RoomPlayerState;
   p2: RoomPlayerState;
+  fighters: [DuelFighter, DuelFighter];
+  round: number;
+  endsAt: number;
+  timer: NodeJS.Timeout | null;
   ended: boolean;
-  createdAt: number;
 }
 
+/** Extra time after a resolved round so both sides can read what happened. */
+const READ_MS = 1_500;
+
+const MOVES: readonly DuelMove[] = ['quick', 'charge', 'guard', 'skill0', 'skill1', 'skill2', 'skill3', 'ultimate'];
+
+/** Duels are resolved here only: clients send a choice, never damage. */
 export class PvpRoomManager {
   private rooms = new Map<string, PvpRoom>();
 
@@ -44,136 +62,147 @@ export class PvpRoomManager {
   ) {}
 
   createRoom(c1: ActiveClient, c2: ActiveClient): PvpRoom {
-    const roomId = `pvp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const maxHp1 = this.loadMaxHp(c1.charId);
-    const maxHp2 = this.loadMaxHp(c2.charId);
-
-    c1.roomId = roomId;
-    c2.roomId = roomId;
-
+    const id = `pvp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const room: PvpRoom = {
-      id: roomId,
-      p1: { client: c1, hp: maxHp1, maxHp: maxHp1, side: 'left' },
-      p2: { client: c2, hp: maxHp2, maxHp: maxHp2, side: 'right' },
+      id,
+      p1: { client: c1, move: null },
+      p2: { client: c2, move: null },
+      fighters: [this.loadFighter(c1), this.loadFighter(c2)],
+      round: 0,
+      endsAt: 0,
+      timer: null,
       ended: false,
-      createdAt: Date.now(),
     };
-    this.rooms.set(roomId, room);
-
-    this.send(c1.ws, {
-      type: 'pvp:start',
-      roomId,
-      side: 'left',
-      opponent: {
-        charId: c2.charId,
-        name: c2.name,
-        level: c2.level,
-        systemId: c2.systemId,
-        maxHp: maxHp2,
-        powerScore: c2.powerScore,
-        cloakColor: c2.cloakColor,
-      },
-    });
-
-    this.send(c2.ws, {
-      type: 'pvp:start',
-      roomId,
-      side: 'right',
-      opponent: {
-        charId: c1.charId,
-        name: c1.name,
-        level: c1.level,
-        systemId: c1.systemId,
-        maxHp: maxHp1,
-        powerScore: c1.powerScore,
-        cloakColor: c1.cloakColor,
-      },
-    });
-
+    c1.roomId = id;
+    c2.roomId = id;
+    this.rooms.set(id, room);
+    this.sendStart(room, 0);
+    this.sendStart(room, 1);
+    this.openRound(room, []);
     return room;
   }
 
-  private loadMaxHp(charId: string): number {
-    const row = this.db.prepare('SELECT state_json FROM characters WHERE id = ?').get(charId);
-    if (!row) return 300;
-    const state = JSON.parse(String(row.state_json)) as CharacterState;
-    return computeDerivedStats(state).maxHp;
+  private loadFighter(c: ActiveClient): DuelFighter {
+    const row = this.db.prepare('SELECT state_json FROM characters WHERE id = ?').get(c.charId);
+    return buildDuelFighter(c.charId, c.name, JSON.parse(String(row!.state_json)) as CharacterState);
   }
 
-  relayState(
-    roomId: string,
-    senderCharId: string,
-    payload: { x: number; y: number; vx: number; vy: number; aimAngle: number; hp: number; maxHp: number; mp: number }
-  ): void {
-    const room = this.rooms.get(roomId);
-    if (!room || room.ended) return;
-    const other = room.p1.client.charId === senderCharId ? room.p2 : room.p1;
-    this.send(other.client.ws, {
-      type: 'pvp:opponent_state',
-      x: payload.x,
-      y: payload.y,
-      vx: payload.vx,
-      vy: payload.vy,
-      aimAngle: payload.aimAngle,
-      hp: other === room.p1 ? room.p2.hp : room.p1.hp,
-      maxHp: other === room.p1 ? room.p2.maxHp : room.p1.maxHp,
-      mp: payload.mp,
-    });
+  private player(room: PvpRoom, i: 0 | 1): RoomPlayerState {
+    return i === 0 ? room.p1 : room.p2;
   }
 
-  relaySkillFx(
-    roomId: string,
-    senderCharId: string,
-    payload: { skillId: string; x: number; y: number; angle: number; color: string }
-  ): void {
-    const room = this.rooms.get(roomId);
-    if (!room || room.ended) return;
-    const other = room.p1.client.charId === senderCharId ? room.p2 : room.p1;
-    this.send(other.client.ws, {
-      type: 'pvp:opponent_fx',
-      ...payload,
+  private sendStart(room: PvpRoom, i: 0 | 1): void {
+    const foe = this.player(room, (1 - i) as 0 | 1).client;
+    this.send(this.player(room, i).client.ws, {
+      type: 'pvp:start',
+      roomId: room.id,
+      side: i === 0 ? 'left' : 'right',
+      opponent: {
+        charId: foe.charId,
+        name: foe.name,
+        level: foe.level,
+        systemId: foe.systemId,
+        maxHp: room.fighters[1 - i].maxHp,
+        powerScore: foe.powerScore,
+        cloakColor: foe.cloakColor,
+      },
     });
   }
 
-  applyHit(roomId: string, attackerCharId: string, rawDamage: number): void {
+  private sendView(room: PvpRoom, i: 0 | 1, events: DuelEvent[]): void {
+    this.send(this.player(room, i).client.ws, {
+      type: 'pvp:duel',
+      roomId: room.id,
+      you: i,
+      round: room.round,
+      endsInMs: Math.max(0, room.endsAt - Date.now()),
+      fighters: room.fighters,
+      events,
+      youReady: this.player(room, i).move !== null,
+      foeReady: this.player(room, (1 - i) as 0 | 1).move !== null,
+    });
+  }
+
+  private openRound(room: PvpRoom, events: DuelEvent[]): void {
+    if (room.timer) clearTimeout(room.timer);
+    room.p1.move = null;
+    room.p2.move = null;
+    room.round += 1;
+    const wait = DUEL_ROUND_MS + (events.length > 0 ? READ_MS : 0);
+    room.endsAt = Date.now() + wait;
+    room.timer = setTimeout(() => this.resolve(room), wait);
+    room.timer.unref?.();
+    this.sendView(room, 0, events);
+    this.sendView(room, 1, events);
+  }
+
+  submitMove(roomId: string, charId: string, round: number, move: DuelMove): void {
     const room = this.rooms.get(roomId);
-    if (!room || room.ended) return;
+    if (!room || room.ended || round !== room.round || !MOVES.includes(move)) return;
+    const i: 0 | 1 | null = room.p1.client.charId === charId ? 0 : room.p2.client.charId === charId ? 1 : null;
+    if (i === null || this.player(room, i).move !== null) return;
+    if (getDuelMoveBlock(room.fighters[i], move)) return;
+    this.player(room, i).move = move;
+    if (room.p1.move && room.p2.move) {
+      this.resolve(room);
+      return;
+    }
+    this.sendView(room, 0, []);
+    this.sendView(room, 1, []);
+  }
 
-    const isP1Attacker = room.p1.client.charId === attackerCharId;
-    const attacker = isP1Attacker ? room.p1 : room.p2;
-    const defender = isP1Attacker ? room.p2 : room.p1;
+  private resolve(room: PvpRoom): void {
+    if (room.ended) return;
+    for (const i of [0, 1] as const) {
+      room.fighters[i].timeouts = this.player(room, i).move === null ? room.fighters[i].timeouts + 1 : 0;
+    }
+    const idle = room.fighters.map((f) => f.timeouts >= DUEL_MAX_TIMEOUTS);
+    if (idle[0] !== idle[1]) {
+      const loser = idle[0] ? 0 : 1;
+      this.finish(room, (1 - loser) as 0 | 1, `${room.fighters[loser].name} bỏ cuộc vì vắng mặt.`);
+      return;
+    }
+    const res = resolveDuelRound(room.fighters, [room.p1.move ?? 'guard', room.p2.move ?? 'guard']);
+    room.fighters = res.fighters;
+    if (res.winner !== null) {
+      this.sendView(room, 0, res.events);
+      this.sendView(room, 1, res.events);
+      this.finish(room, res.winner, `${room.fighters[res.winner].name} hạ gục đối thủ ở lượt ${room.round}.`);
+      return;
+    }
+    if (room.round >= DUEL_MAX_ROUNDS || (idle[0] && idle[1])) {
+      const w = judgeDuel(room.fighters);
+      this.finish(room, w, `Hết lượt, ${room.fighters[w].name} thắng nhờ còn nhiều máu hơn.`);
+      return;
+    }
+    this.openRound(room, res.events);
+  }
 
-    const dmg = Math.max(1, Math.min(5000, Math.round(rawDamage)));
-    defender.hp = Math.max(0, defender.hp - dmg);
-
-    this.send(attacker.client.ws, {
-      type: 'pvp:hp_sync',
-      yourHp: attacker.hp,
-      opponentHp: defender.hp,
-      lastDmgToOpp: dmg,
-    });
-
-    this.send(defender.client.ws, {
-      type: 'pvp:hp_sync',
-      yourHp: defender.hp,
-      opponentHp: attacker.hp,
-      lastDmgToYou: dmg,
-    });
-
-    if (defender.hp <= 0) {
-      this.finishRoom(room, attacker.client.charId, defender.client.charId, 'Hạ gục đối thủ trong Đấu Trường!');
+  /** A dropped player has until their third missed round to come back. */
+  rejoin(client: ActiveClient): void {
+    for (const room of this.rooms.values()) {
+      const i: 0 | 1 | null =
+        room.p1.client.charId === client.charId ? 0 : room.p2.client.charId === client.charId ? 1 : null;
+      if (room.ended || i === null) continue;
+      this.player(room, i).client = client;
+      client.roomId = room.id;
+      this.sendStart(room, i);
+      this.sendView(room, i, []);
     }
   }
 
-  handleDisconnectOrForfeit(charId: string, reason = 'Đối thủ đã thoát trận!'): void {
+  forfeit(charId: string, reason: string): void {
     for (const room of this.rooms.values()) {
       if (room.ended) continue;
-      if (room.p1.client.charId === charId) {
-        this.finishRoom(room, room.p2.client.charId, room.p1.client.charId, reason);
-      } else if (room.p2.client.charId === charId) {
-        this.finishRoom(room, room.p1.client.charId, room.p2.client.charId, reason);
-      }
+      if (room.p1.client.charId === charId) this.finish(room, 1, reason);
+      else if (room.p2.client.charId === charId) this.finish(room, 0, reason);
     }
+  }
+
+  private finish(room: PvpRoom, winner: 0 | 1, reason: string): void {
+    if (room.timer) clearTimeout(room.timer);
+    room.timer = null;
+    this.finishRoom(room, room.fighters[winner].charId, room.fighters[1 - winner].charId, reason);
   }
 
   private finishRoom(room: PvpRoom, winnerId: string, loserId: string, reason: string): void {

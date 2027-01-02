@@ -13,6 +13,8 @@ import { computeDerivedStats } from '../../../shared/stats';
 import type {
   CharacterState,
   CombatClassId,
+  ExpeditionAction,
+  ExpeditionEnemyIntent,
   ExpeditionMemberSummary,
   ExpeditionRoomSummary,
   ProfessionId,
@@ -25,7 +27,13 @@ interface ExpeditionRoom {
   summary: ExpeditionRoomSummary;
   expDef: ExpeditionDef;
   updatedAt: number;
+  pending: Map<string, ExpeditionAction>;
+  timer: NodeJS.Timeout | null;
 }
+
+const ROUND_MS = 25_000;
+/** Party damage needed in one round to break a gathering enemy. */
+const GATHER_BREAK_PCT = 0.16;
 
 function buildMemberFromChar(
   charId: string,
@@ -91,6 +99,7 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
     const now = Date.now();
     for (const [id, r] of rooms.entries()) {
       if (now - r.updatedAt > 30 * 60_000) {
+        if (r.timer) clearTimeout(r.timer);
         rooms.delete(id);
       }
     }
@@ -100,6 +109,229 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
     room.updatedAt = Date.now();
     const humanIds = room.summary.members.filter((m) => !m.isAi).map((m) => m.charId);
     hub.broadcastExpeditionUpdate(humanIds, room.summary);
+  }
+
+  function livingHumans(room: ExpeditionRoom): ExpeditionMemberSummary[] {
+    return room.summary.members.filter((m) => !m.isAi && m.hp > 0);
+  }
+
+  function pickIntent(room: ExpeditionRoom): ExpeditionEnemyIntent {
+    const r = Math.random();
+    if (room.summary.enemyIsBoss && r < 0.3) return 'gather';
+    if (room.summary.members.length > 1 && r < 0.6) return 'sweep';
+    return 'strike';
+  }
+
+  function openRound(room: ExpeditionRoom, intent?: ExpeditionEnemyIntent): void {
+    if (room.timer) clearTimeout(room.timer);
+    room.pending.clear();
+    room.summary.readyIds = [];
+    room.summary.round += 1;
+    room.summary.enemyIntent = intent ?? pickIntent(room);
+    room.summary.roundEndsAt = Date.now() + ROUND_MS;
+    room.timer = setTimeout(() => resolveRound(room), ROUND_MS);
+    room.timer.unref?.();
+  }
+
+  function closeRounds(room: ExpeditionRoom): void {
+    if (room.timer) clearTimeout(room.timer);
+    room.timer = null;
+    room.pending.clear();
+    room.summary.readyIds = [];
+    room.summary.roundEndsAt = null;
+  }
+
+  function resolveIfReady(room: ExpeditionRoom): boolean {
+    if (room.summary.status !== 'in_progress') return false;
+    if (!livingHumans(room).every((m) => room.pending.has(m.charId))) return false;
+    resolveRound(room);
+    return true;
+  }
+
+  function applyMemberAction(room: ExpeditionRoom, actor: ExpeditionMemberSummary, action: ExpeditionAction): void {
+    const syn = room.summary.synergy;
+    const atkMult = 1 + syn.atkBonusPct / 100;
+    const armorBreakMult = room.summary.armorBreakTurns > 0 ? 1.2 : 1.0;
+    const healMult = 1 + syn.healBonusPct / 100;
+
+    if (action === 'attack') {
+      const dmg = Math.max(12, Math.round(actor.atk * atkMult * armorBreakMult * (0.9 + Math.random() * 0.25)));
+      room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
+      actor.contribution += dmg;
+      pushLog(room, `${actor.name} tấn công gây ${dmg} ST.`);
+    } else if (action === 'role_skill') {
+      const cls = actor.classId ? COMBAT_CLASS_MAP[actor.classId] : null;
+      actor.roleSkillCd = cls?.roleSkillCdTurns ?? 2;
+      if (!cls || cls.id === 'sword_vanguard') {
+        const dmg = Math.max(18, Math.round(actor.atk * 1.65 * atkMult * armorBreakMult));
+        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
+        room.summary.armorBreakTurns = 2;
+        actor.contribution += dmg;
+        pushLog(room, `${actor.name} dùng [Phá Giáp Trảm]: -${dmg} ST & phá giáp 2 lượt.`);
+      } else if (cls.id === 'iron_guardian') {
+        const dmg = Math.max(10, Math.round(actor.atk * 0.9 * atkMult));
+        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
+        room.summary.partyShieldTurns = 2;
+        actor.contribution += dmg + 40;
+        pushLog(room, `${actor.name} mở [Khiên Thành Hộ Đội]: -45% ST đội (2 lượt) & -${dmg} ST.`);
+      } else if (cls.id === 'element_mage') {
+        const dmg = Math.max(20, Math.round(actor.atk * 1.75 * atkMult * armorBreakMult));
+        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
+        actor.contribution += dmg;
+        pushLog(room, `${actor.name} tung [Nguyên Tố Bùng Nổ]: -${dmg} ST phép chuẩn.`);
+      } else if (cls.id === 'shadow_scout') {
+        const dmg = Math.max(22, Math.round(actor.atk * 1.8 * atkMult * armorBreakMult));
+        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
+        room.summary.lootBonusRunPct = Math.min(60, room.summary.lootBonusRunPct + 15);
+        actor.contribution += dmg;
+        pushLog(room, `${actor.name} [Ám Sát Điểm Yếu]: -${dmg} ST & +15% thưởng vật phẩm.`);
+      } else if (cls.id === 'spirit_healer') {
+        let totalHeal = 0;
+        for (const m of room.summary.members) {
+          const heal = Math.round(m.maxHp * 0.35 * healMult);
+          m.hp = Math.min(m.maxHp, m.hp + heal);
+          totalHeal += heal;
+        }
+        actor.contribution += Math.round(totalHeal * 0.5);
+        pushLog(room, `${actor.name} [Linh Dược Hồi Xuân]: hồi toàn đội (+${totalHeal} tổng HP).`);
+      } else if (cls.id === 'beast_summoner') {
+        const dmg = Math.max(16, Math.round(actor.atk * 1.45 * atkMult * armorBreakMult));
+        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
+        room.summary.bossWeakenedTurns = 2;
+        actor.contribution += dmg;
+        pushLog(room, `${actor.name} [Vạn Thú Tề Công]: -${dmg} ST & làm yếu 25% công địch.`);
+      }
+    } else if (action === 'supply_share') {
+      actor.supplyCd = 3;
+      const healPct = actor.professions.includes('alchemist') || actor.professions.includes('botanist') ? 0.25 : 0.16;
+      let totalHeal = 0;
+      for (const m of room.summary.members) {
+        const h = Math.round(m.maxHp * healPct * healMult);
+        m.hp = Math.min(m.maxHp, m.hp + h);
+        totalHeal += h;
+      }
+      if (actor.professions.includes('merchant') || actor.professions.includes('angler')) {
+        room.summary.lootBonusRunPct = Math.min(60, room.summary.lootBonusRunPct + 10);
+      }
+      actor.contribution += Math.round(totalHeal * 0.4) + 15;
+      pushLog(room, `${actor.name} chia sẻ vật tư nghề: hồi +${totalHeal} tổng HP cho đội.`);
+    } else {
+      pushLog(room, `${actor.name} thủ thế.`);
+    }
+  }
+
+  function resolveRound(room: ExpeditionRoom): void {
+    if (room.summary.status !== 'in_progress' || !rooms.has(room.summary.id)) return;
+    const syn = room.summary.synergy;
+    const atkMult = 1 + syn.atkBonusPct / 100;
+    const armorBreakMult = room.summary.armorBreakTurns > 0 ? 1.2 : 1.0;
+    const healMult = 1 + syn.healBonusPct / 100;
+    const intent = room.summary.enemyIntent;
+    const hpBefore = room.summary.enemyHp;
+    const actors = livingHumans(room);
+    // Shields, heals and armour breaks land before plain attacks so teamwork pays off
+    const order: ExpeditionAction[] = ['guard', 'supply_share', 'role_skill', 'attack'];
+    const chosen = actors
+      .map((m) => ({ m, action: room.pending.get(m.charId) ?? ('guard' as ExpeditionAction) }))
+      .sort((a, b) => order.indexOf(a.action) - order.indexOf(b.action));
+    const guarding = new Set(chosen.filter((c) => c.action === 'guard').map((c) => c.m.charId));
+
+    for (const m of room.summary.members) {
+      m.roleSkillCd = Math.max(0, m.roleSkillCd - 1);
+      m.supplyCd = Math.max(0, m.supplyCd - 1);
+    }
+    for (const { m, action } of chosen) {
+      if (room.summary.enemyHp <= 0) break;
+      applyMemberAction(room, m, action);
+    }
+
+    // AI companions perform quick support/attack right after player turn
+    for (const ally of room.summary.members) {
+      if (!ally.isAi || ally.hp <= 0 || room.summary.enemyHp <= 0) continue;
+      if (ally.classId === 'spirit_healer' && room.summary.members.some((m) => m.hp < m.maxHp * 0.68)) {
+        const h = Math.round(ally.maxHp * 0.22 * healMult);
+        for (const m of room.summary.members) {
+          m.hp = Math.min(m.maxHp, m.hp + h);
+        }
+        ally.contribution += h;
+        pushLog(room, `${ally.name} hỗ trợ hồi +${h} HP toàn đội.`);
+      } else {
+        const aiDmg = Math.max(8, Math.round(ally.atk * 0.85 * atkMult * armorBreakMult));
+        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - aiDmg);
+        ally.contribution += aiDmg;
+        if (ally.classId === 'iron_guardian' && room.summary.partyShieldTurns <= 0 && room.summary.enemyIsBoss) {
+          room.summary.partyShieldTurns = 1;
+        }
+      }
+    }
+
+    // Check stage clear
+    if (room.summary.enemyHp <= 0) {
+      if (room.summary.stage < 3) {
+        const nextStage = (room.summary.stage + 1) as 2 | 3;
+        const restPct = room.summary.members.some((m) => m.classId === 'spirit_healer' || m.professions.includes('botanist')) ? 0.35 : 0.22;
+        for (const m of room.summary.members) {
+          m.hp = Math.min(m.maxHp, Math.max(1, m.hp + Math.round(m.maxHp * restPct)));
+        }
+        initStage(room, nextStage);
+        openRound(room);
+        pushLog(room, `Qua ải! Hồi +${Math.round(restPct * 100)}% HP. Tiếp theo: ${room.summary.stageName}.`);
+      } else {
+        room.summary.status = 'completed';
+        closeRounds(room);
+        pushLog(room, `Hoàn tất ${room.expDef.name}! Toàn đội có thể nhận chiến lợi phẩm.`);
+      }
+    } else {
+      const shieldMult = room.summary.partyShieldTurns > 0 ? 0.55 : 1.0;
+      const weakMult = room.summary.bossWeakenedTurns > 0 ? 0.75 : 1.0;
+      const synDefMult = Math.max(0.5, 1 - syn.defReductionPct / 100);
+      const rawEnemy = room.summary.enemyAtk * shieldMult * weakMult * synDefMult;
+      const living = room.summary.members.filter((m) => m.hp > 0);
+      const strike = (target: ExpeditionMemberSummary, mult: number, guardMult: number): number => {
+        const braced = guarding.has(target.charId) ? guardMult : 1;
+        const dmg = Math.max(2, Math.round((rawEnemy * mult - target.def * 0.35) * braced));
+        target.hp = Math.max(0, target.hp - dmg);
+        return dmg;
+      };
+      let nextIntent: ExpeditionEnemyIntent | undefined;
+
+      if (intent === 'gather') {
+        const dealt = hpBefore - room.summary.enemyHp;
+        const need = Math.round(room.summary.enemyMaxHp * GATHER_BREAK_PCT);
+        if (dealt >= need) {
+          room.summary.bossWeakenedTurns = 2;
+          nextIntent = 'strike';
+          pushLog(room, `Cả đội gây ${dealt} sát thương, ngắt được đòn tụ lực!`);
+        } else {
+          nextIntent = 'burst';
+          pushLog(room, `Mới gây ${dealt}/${need}, chưa ngắt được. ${room.summary.enemyName} sắp bùng nổ, hãy thủ!`);
+        }
+      } else if (intent === 'sweep' || intent === 'burst') {
+        const mult = intent === 'burst' ? 1.7 : 0.75;
+        const total = living.reduce((sum, m) => sum + strike(m, mult, 0.35), 0);
+        pushLog(room, `${room.summary.enemyName} ${intent === 'burst' ? 'bùng nổ' : 'quét ngang'} cả đội, tổng ${total} HP.`);
+      } else {
+        // The guardian draws single blows; otherwise whoever braces does
+        const target =
+          living.find((m) => m.classId === 'iron_guardian') ??
+          living.find((m) => guarding.has(m.charId)) ??
+          living[Math.floor(Math.random() * living.length)];
+        if (target) pushLog(room, `${room.summary.enemyName} đánh ${target.name}, mất ${strike(target, 1.15, 0.4)} HP.`);
+      }
+
+      if (room.summary.armorBreakTurns > 0) room.summary.armorBreakTurns -= 1;
+      if (room.summary.partyShieldTurns > 0) room.summary.partyShieldTurns -= 1;
+      if (room.summary.bossWeakenedTurns > 0) room.summary.bossWeakenedTurns -= 1;
+
+      if (livingHumans(room).length === 0) {
+        room.summary.status = 'failed';
+        closeRounds(room);
+        pushLog(room, 'Cả đội đã gục. Hãy hồi phục và thử lại.');
+      } else {
+        openRound(room, nextIntent);
+      }
+    }
+    broadcastRoom(room);
   }
 
   function loadOwnedChar(charId: string, userId: string): {
@@ -176,6 +408,8 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
     const room: ExpeditionRoom = {
       expDef,
       updatedAt: Date.now(),
+      pending: new Map(),
+      timer: null,
       summary: {
         id,
         expeditionId: expDef.id,
@@ -197,6 +431,10 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
         partyShieldTurns: 0,
         bossWeakenedTurns: 0,
         lootBonusRunPct: 0,
+        round: 0,
+        roundEndsAt: null,
+        readyIds: [],
+        enemyIntent: 'strike',
         members: [leader],
         synergy: {
           activeSynergies: [],
@@ -392,6 +630,7 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
     }
     room.summary.status = 'in_progress';
     initStage(room, 1);
+    openRound(room, 'strike');
     pushLog(room, `Xuất phát! ${room.summary.stageName} — gặp ${room.summary.enemyName}.`);
     broadcastRoom(room);
     res.json({ room: room.summary });
@@ -432,145 +671,22 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
       return;
     }
 
-    const syn = room.summary.synergy;
-    const atkMult = 1 + syn.atkBonusPct / 100;
-    const armorBreakMult = room.summary.armorBreakTurns > 0 ? 1.2 : 1.0;
-    const healMult = 1 + syn.healBonusPct / 100;
-
-    if (action === 'attack') {
-      const dmg = Math.max(12, Math.round(actor.atk * atkMult * armorBreakMult * (0.9 + Math.random() * 0.25)));
-      room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
-      actor.contribution += dmg;
-      pushLog(room, `${actor.name} tấn công gây ${dmg} ST.`);
-    } else if (action === 'role_skill') {
-      if (actor.roleSkillCd > 0) {
-        res.status(400).json({ error: `Chiêu Class đang hồi (${actor.roleSkillCd} lượt).` });
-        return;
-      }
-      const cls = actor.classId ? COMBAT_CLASS_MAP[actor.classId] : null;
-      actor.roleSkillCd = cls?.roleSkillCdTurns ?? 2;
-      if (!cls || cls.id === 'sword_vanguard') {
-        const dmg = Math.max(18, Math.round(actor.atk * 1.65 * atkMult * armorBreakMult));
-        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
-        room.summary.armorBreakTurns = 2;
-        actor.contribution += dmg;
-        pushLog(room, `${actor.name} dùng [Phá Giáp Trảm]: -${dmg} ST & phá giáp 2 lượt.`);
-      } else if (cls.id === 'iron_guardian') {
-        const dmg = Math.max(10, Math.round(actor.atk * 0.9 * atkMult));
-        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
-        room.summary.partyShieldTurns = 2;
-        actor.contribution += dmg + 40;
-        pushLog(room, `${actor.name} mở [Khiên Thành Hộ Đội]: -45% ST đội (2 lượt) & -${dmg} ST.`);
-      } else if (cls.id === 'element_mage') {
-        const dmg = Math.max(20, Math.round(actor.atk * 1.75 * atkMult * armorBreakMult));
-        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
-        actor.contribution += dmg;
-        pushLog(room, `${actor.name} tung [Nguyên Tố Bùng Nổ]: -${dmg} ST phép chuẩn.`);
-      } else if (cls.id === 'shadow_scout') {
-        const dmg = Math.max(22, Math.round(actor.atk * 1.8 * atkMult * armorBreakMult));
-        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
-        room.summary.lootBonusRunPct = Math.min(60, room.summary.lootBonusRunPct + 15);
-        actor.contribution += dmg;
-        pushLog(room, `${actor.name} [Ám Sát Điểm Yếu]: -${dmg} ST & +15% thưởng vật phẩm.`);
-      } else if (cls.id === 'spirit_healer') {
-        let totalHeal = 0;
-        for (const m of room.summary.members) {
-          const heal = Math.round(m.maxHp * 0.35 * healMult);
-          m.hp = Math.min(m.maxHp, m.hp + heal);
-          totalHeal += heal;
-        }
-        actor.contribution += Math.round(totalHeal * 0.5);
-        pushLog(room, `${actor.name} [Linh Dược Hồi Xuân]: hồi toàn đội (+${totalHeal} tổng HP).`);
-      } else if (cls.id === 'beast_summoner') {
-        const dmg = Math.max(16, Math.round(actor.atk * 1.45 * atkMult * armorBreakMult));
-        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - dmg);
-        room.summary.bossWeakenedTurns = 2;
-        actor.contribution += dmg;
-        pushLog(room, `${actor.name} [Vạn Thú Tề Công]: -${dmg} ST & làm yếu 25% công địch.`);
-      }
-    } else if (action === 'supply_share') {
-      if (actor.supplyCd > 0) {
-        res.status(400).json({ error: `Tiếp tế nghề đang hồi (${actor.supplyCd} lượt).` });
-        return;
-      }
-      actor.supplyCd = 3;
-      const healPct = actor.professions.includes('alchemist') || actor.professions.includes('botanist') ? 0.25 : 0.16;
-      let totalHeal = 0;
-      for (const m of room.summary.members) {
-        const h = Math.round(m.maxHp * healPct * healMult);
-        m.hp = Math.min(m.maxHp, m.hp + h);
-        totalHeal += h;
-      }
-      if (actor.professions.includes('merchant') || actor.professions.includes('angler')) {
-        room.summary.lootBonusRunPct = Math.min(60, room.summary.lootBonusRunPct + 10);
-      }
-      actor.contribution += Math.round(totalHeal * 0.4) + 15;
-      pushLog(room, `${actor.name} chia sẻ vật tư nghề: hồi +${totalHeal} tổng HP cho đội.`);
+    if (action === 'role_skill' && actor.roleSkillCd > 0) {
+      res.status(400).json({ error: `Chiêu môn phái đang hồi, còn ${actor.roleSkillCd} lượt.` });
+      return;
+    }
+    if (action === 'supply_share' && actor.supplyCd > 0) {
+      res.status(400).json({ error: `Tiếp tế đang hồi, còn ${actor.supplyCd} lượt.` });
+      return;
+    }
+    if (!['attack', 'role_skill', 'supply_share', 'guard'].includes(action)) {
+      res.status(400).json({ error: 'Hành động không hợp lệ.' });
+      return;
     }
 
-    // AI companions perform quick support/attack right after player turn
-    for (const ally of room.summary.members) {
-      if (!ally.isAi || ally.hp <= 0 || room.summary.enemyHp <= 0) continue;
-      if (ally.classId === 'spirit_healer' && room.summary.members.some((m) => m.hp < m.maxHp * 0.68)) {
-        const h = Math.round(actor.maxHp * 0.22 * healMult);
-        for (const m of room.summary.members) {
-          m.hp = Math.min(m.maxHp, m.hp + h);
-        }
-        ally.contribution += h;
-        pushLog(room, `${ally.name} hỗ trợ hồi +${h} HP toàn đội.`);
-      } else {
-        const aiDmg = Math.max(8, Math.round(ally.atk * 0.85 * atkMult * armorBreakMult));
-        room.summary.enemyHp = Math.max(0, room.summary.enemyHp - aiDmg);
-        ally.contribution += aiDmg;
-        if (ally.classId === 'iron_guardian' && room.summary.partyShieldTurns <= 0 && room.summary.enemyIsBoss) {
-          room.summary.partyShieldTurns = 1;
-        }
-      }
-    }
-
-    // Tick cooldowns for actor
-    actor.roleSkillCd = Math.max(0, actor.roleSkillCd - 1);
-    actor.supplyCd = Math.max(0, actor.supplyCd - 1);
-
-    // Check stage clear
-    if (room.summary.enemyHp <= 0) {
-      if (room.summary.stage < 3) {
-        const nextStage = (room.summary.stage + 1) as 2 | 3;
-        const restPct = room.summary.members.some((m) => m.classId === 'spirit_healer' || m.professions.includes('botanist')) ? 0.35 : 0.22;
-        for (const m of room.summary.members) {
-          m.hp = Math.min(m.maxHp, Math.max(1, m.hp + Math.round(m.maxHp * restPct)));
-        }
-        initStage(room, nextStage);
-        pushLog(room, `Qua ải! Hồi +${Math.round(restPct * 100)}% HP. Tiếp theo: ${room.summary.stageName}.`);
-      } else {
-        room.summary.status = 'completed';
-        pushLog(room, `Hoàn tất ${room.expDef.name}! Toàn đội có thể nhận chiến lợi phẩm.`);
-      }
-    } else {
-      // Enemy counter-attack against living members
-      const shieldMult = room.summary.partyShieldTurns > 0 ? 0.55 : 1.0;
-      const weakMult = room.summary.bossWeakenedTurns > 0 ? 0.75 : 1.0;
-      const synDefMult = Math.max(0.5, 1 - syn.defReductionPct / 100);
-      const rawEnemy = room.summary.enemyAtk * shieldMult * weakMult * synDefMult;
-      const living = room.summary.members.filter((m) => m.hp > 0);
-      // Prefer attacking Tank if present
-      const target = living.find((m) => m.classId === 'iron_guardian') ?? living[Math.floor(Math.random() * living.length)];
-      if (target) {
-        const dmgTaken = Math.max(2, Math.round(rawEnemy - target.def * 0.35));
-        target.hp = Math.max(0, target.hp - dmgTaken);
-        pushLog(room, `${room.summary.enemyName} đánh ${target.name} -${dmgTaken} HP.`);
-      }
-      if (room.summary.armorBreakTurns > 0) room.summary.armorBreakTurns -= 1;
-      if (room.summary.partyShieldTurns > 0) room.summary.partyShieldTurns -= 1;
-      if (room.summary.bossWeakenedTurns > 0) room.summary.bossWeakenedTurns -= 1;
-
-      if (room.summary.members.every((m) => m.hp <= 0)) {
-        room.summary.status = 'failed';
-        pushLog(room, 'Toàn đội đã kiệt sức. Hãy hồi phục và thử lại.');
-      }
-    }
-
-    broadcastRoom(room);
+    room.pending.set(actor.charId, action);
+    room.summary.readyIds = [...room.pending.keys()];
+    if (!resolveIfReady(room)) broadcastRoom(room);
     res.json({ room: room.summary });
   });
 
@@ -654,6 +770,7 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
     room.summary.members = room.summary.members.filter((m) => m.charId !== charId);
     const remainingHumans = room.summary.members.filter((m) => !m.isAi);
     if (remainingHumans.length === 0) {
+      closeRounds(room);
       rooms.delete(room.summary.id);
       res.json({ ok: true, disbanded: true });
       return;
@@ -662,7 +779,9 @@ export function createExpeditionsRouter(db: DatabaseSync, hub: HubHandle): Route
       room.summary.leaderCharId = remainingHumans[0].charId;
     }
     recomputeSynergy(room);
-    broadcastRoom(room);
+    room.pending.delete(charId);
+    room.summary.readyIds = [...room.pending.keys()];
+    if (!resolveIfReady(room)) broadcastRoom(room);
     res.json({ ok: true, disbanded: false, room: room.summary });
   });
 

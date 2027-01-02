@@ -49,9 +49,9 @@ export const FarmPanel: React.FC = () => {
 
   return (
     <ModalShell
-      title="Linh Điền"
+      title="Trồng trọt"
       subtitle={`${currentZoneName} · ${unlockedPlots.length}/16 thửa đã mua · Gỗ: ${woodCount}`}
-      accent="#3ea875"
+      accent="#62b894"
     >
       <div className="space-y-3">
         <ActivityIllustration
@@ -62,28 +62,28 @@ export const FarmPanel: React.FC = () => {
         />
 
         {/* Minimal Manual Tools Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#24110e] px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <CloudSun className="h-3.5 w-3.5 text-[#d4a853]" />
+            <CloudSun className="h-3.5 w-3.5 text-[#e3b04b]" />
             {hasHoe ? (
-              <span className="rounded bg-[#122019] border border-[#3ea875]/35 px-1.5 py-0.5 text-[11px] text-[#3ea875]">
+              <span className="rounded bg-[#1f3329] border border-[#62b894]/35 px-1.5 py-0.5 text-[11px] text-[#8fd6b4]">
                 Cuốc OK
               </span>
             ) : (
               <button
                 onClick={buyHoe}
-                className="inline-flex items-center gap-1 rounded bg-[#f4f2ee] px-2.5 py-1 text-[11px] font-semibold text-[#0f0f11] cursor-pointer"
+                className="inline-flex items-center gap-1 rounded bg-[#f4ead6] px-2.5 py-1 text-[11px] font-semibold text-[#1b0d0a] cursor-pointer"
               >
                 <ShoppingBag className="h-3 w-3" />
                 <span>Mua Cuốc (55 LT)</span>
               </button>
             )}
-            <span className="text-[11px] text-[#a39d93]">Làm thủ công từng thửa ruộng</span>
+            <span className="text-[11px] text-[#bda68a]">Làm thủ công từng thửa ruộng</span>
           </div>
 
           <button
             onClick={() => store.setActiveModal('market')}
-            className="inline-flex items-center gap-1 rounded-[7px] border border-[#d4a853]/40 bg-[#201d17] px-2.5 py-1 text-[11px] font-medium text-[#d4a853] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[4px] border border-[#e3b04b]/40 bg-[#311914] px-2.5 py-1 text-[11px] font-medium text-[#e3b04b] cursor-pointer"
           >
             <ShoppingBag className="h-3 w-3" />
             <span>Mua hạt tại Chợ</span>
@@ -92,12 +92,12 @@ export const FarmPanel: React.FC = () => {
 
         {/* Owned-Only Seeds Bar */}
         {ownedSeeds.length === 0 ? (
-          <div className="rounded-[9px] border border-dashed border-[rgba(244,242,238,0.12)] bg-[#111114] px-3 py-2.5 text-center text-xs text-[#a39d93]">
-            Túi đồ chưa có hạt giống — ghé <b className="text-[#d4a853]">Chợ</b> để mua hạt trước khi gieo.
+          <div className="rounded-[4px] border border-dashed border-[rgba(244,234,214,0.12)] bg-[#24110e] px-3 py-2.5 text-center text-xs text-[#bda68a]">
+            Túi đồ chưa có hạt giống — ghé <b className="text-[#e3b04b]">Chợ</b> để mua hạt trước khi gieo.
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2">
-            <span className="text-[11px] text-[#9c968c] px-1">Chọn hạt đang có:</span>
+          <div className="flex flex-wrap items-center gap-1.5 rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#24110e] p-2">
+            <span className="text-[11px] text-[#bda68a] px-1">Chọn hạt đang có:</span>
             {ownedSeeds.map((s) => {
               const count = store.countTemplateInInventory(s.id);
               const active = effectiveSeed === s.id;
@@ -116,15 +116,15 @@ export const FarmPanel: React.FC = () => {
                     },
                     `seed_tip_${s.id}`
                   )}
-                  className={`inline-flex items-center gap-1.5 rounded-[7px] border px-2.5 py-1 text-[11px] cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2.5 py-1 text-[11px] cursor-pointer transition-colors ${
                     active
-                      ? 'border-[#d4a853]/75 bg-[#201d17] text-[#f4f2ee]'
-                      : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] text-[#b5b0a6] hover:border-[rgba(244,242,238,0.2)]'
+                      ? 'border-[#e3b04b]/75 bg-[#311914] text-[#f4ead6]'
+                      : 'border-[rgba(244,234,214,0.08)] bg-[#311914] text-[#cdb99c] hover:border-[rgba(244,234,214,0.2)]'
                   }`}
                 >
-                  <Sprout className="h-3 w-3 text-[#3ea875]" />
+                  <Sprout className="h-3 w-3 text-[#8fd6b4]" />
                   <span className="font-medium">{s.cropName}</span>
-                  <span className="font-mono-num text-[11px] text-[#3ea875]">x{count}</span>
+                  <span className="font-mono-num text-[11px] text-[#8fd6b4]">x{count}</span>
                 </button>
               );
             })}
@@ -161,12 +161,12 @@ export const FarmPanel: React.FC = () => {
             return (
               <div
                 key={plot.index}
-                className={`rounded-[10px] border p-2.5 text-[11px] flex flex-col justify-between space-y-2 ${
-                  isDone ? 'border-[#d4a853]/70 bg-[#201d15]' : 'border-[rgba(244,242,238,0.1)] bg-[#141418]'
+                className={`rounded-[6px] border p-2.5 text-[11px] flex flex-col justify-between space-y-2 ${
+                  isDone ? 'border-[#e3b04b]/70 bg-[#311914]' : 'border-[rgba(244,234,214,0.1)] bg-[#2b1511]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono-num text-[11px] text-[#9c968c]">Thửa #{plot.index + 1}</span>
+                  <span className="font-mono-num text-[11px] text-[#bda68a]">Thửa #{plot.index + 1}</span>
                   <span
                     className="rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium border"
                     style={{
@@ -185,10 +185,10 @@ export const FarmPanel: React.FC = () => {
                       <div
                         className={`rounded-[6px] px-2 py-1 text-[11px] ${
                           suit.tier === 'ideal'
-                            ? 'bg-[#122019] text-[#3ea875]'
+                            ? 'bg-[#1f3329] text-[#8fd6b4]'
                             : suit.tier === 'compatible'
-                              ? 'bg-[#201d14] text-[#d4a853]'
-                              : 'bg-[#201214] text-[#f87171]'
+                              ? 'bg-[#311914] text-[#e3b04b]'
+                              : 'bg-[#4a1a12] text-[#ff8f72]'
                         }`}
                       >
                         {suit.tier === 'ideal' ? 'Hợp đất' : suit.tier === 'compatible' ? 'Trồng tạm' : suit.reason}
@@ -197,7 +197,7 @@ export const FarmPanel: React.FC = () => {
                     <button
                       disabled={!effectiveSeed || !suit.allowed}
                       onClick={() => effectiveSeed && store.plantSeed(plot.index, effectiveSeed)}
-                      className="w-full rounded-[6px] border border-[#3ea875]/45 bg-[#122019] py-1.5 text-[11px] font-medium text-[#3ea875] hover:bg-[#172b20] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed truncate px-1"
+                      className="w-full rounded-[6px] border border-[#62b894]/45 bg-[#1f3329] py-1.5 text-[11px] font-medium text-[#8fd6b4] hover:bg-[#1f3329] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed truncate px-1"
                     >
                       {effectiveSeed && suit.allowed ? `Gieo ${SEED_MAP[effectiveSeed]?.cropName}` : 'Chưa thể gieo'}
                     </button>
@@ -205,23 +205,23 @@ export const FarmPanel: React.FC = () => {
                 ) : (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-semibold text-[#f4f2ee] truncate">{seed.cropName}</span>
-                      {plot.mutated && <span className="text-[11px] text-[#d4a853]">Đột biến</span>}
+                      <span className="font-semibold text-[#f4ead6] truncate">{seed.cropName}</span>
+                      {plot.mutated && <span className="text-[11px] text-[#e3b04b]">Đột biến</span>}
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded bg-[#0c0c0f]">
+                    <div className="h-1.5 w-full overflow-hidden rounded bg-[#1b0d0a]">
                       <div
-                        className={`h-full transition-all ${isDone ? 'bg-[#d4a853]' : 'bg-[#3ea875]'}`}
+                        className={`h-full transition-all ${isDone ? 'bg-[#e3b04b]' : 'bg-[#62b894]'}`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <div className="font-mono-num text-[11px] text-[#9c968c]">
+                    <div className="font-mono-num text-[11px] text-[#bda68a]">
                       {isDone ? 'Đã chín' : !plot.watered ? 'Thiếu nước' : `${leftSec}s`}
                     </div>
                     <div className="flex gap-1">
                       {isDone ? (
                         <button
                           onClick={() => store.harvestPlot(plot.index)}
-                          className="w-full rounded-[7px] bg-[#d4a853] py-1 text-[11px] font-semibold text-[#12100e] cursor-pointer"
+                          className="w-full rounded-[4px] bg-[#e3b04b] py-1 text-[11px] font-semibold text-[#24110e] cursor-pointer"
                         >
                           Thu hoạch
                         </button>
@@ -230,7 +230,7 @@ export const FarmPanel: React.FC = () => {
                           <button
                             disabled={plot.watered}
                             onClick={() => store.waterPlot(plot.index)}
-                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-[6px] border border-[#5b9bd5]/40 bg-[#121c26] py-1 text-[11px] font-medium text-[#7dd3fc] disabled:opacity-35 cursor-pointer"
+                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-[6px] border border-[#6d9fc4]/40 bg-[#1c2f3b] py-1 text-[11px] font-medium text-[#a9cbe2] disabled:opacity-35 cursor-pointer"
                           >
                             <Droplets className="h-3 w-3" />
                             <span>Tưới</span>
@@ -238,7 +238,7 @@ export const FarmPanel: React.FC = () => {
                           <button
                             disabled={plot.fertilized}
                             onClick={() => store.fertilizePlot(plot.index)}
-                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-[6px] border border-[#d4a853]/40 bg-[#201d17] py-1 text-[11px] font-medium text-[#d4a853] disabled:opacity-35 cursor-pointer"
+                            className="flex-1 inline-flex items-center justify-center gap-1 rounded-[6px] border border-[#e3b04b]/40 bg-[#311914] py-1 text-[11px] font-medium text-[#e3b04b] disabled:opacity-35 cursor-pointer"
                           >
                             <Sparkles className="h-3 w-3" />
                             <span>{FERTILIZER_FEE}</span>
@@ -255,17 +255,17 @@ export const FarmPanel: React.FC = () => {
           {nextLockedPlot && (
             <button
               onClick={() => store.unlockFarmPlot(nextLockedPlot.index)}
-              className={`rounded-[10px] border border-dashed border-[#d4a853]/50 bg-[#191611] p-4 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-[#221d15] cursor-pointer ${
+              className={`rounded-[6px] border border-dashed border-[#e3b04b]/50 bg-[#2b1511] p-4 flex flex-col items-center justify-center gap-1.5 text-center hover:bg-[#311914] cursor-pointer ${
                 unlockedPlots.length === 0 ? 'col-span-full py-6' : 'min-h-[116px]'
               }`}
             >
-              <Lock className="h-4 w-4 text-[#d4a853]" />
-              <span className="text-xs font-semibold text-[#f4f2ee]">
+              <Lock className="h-4 w-4 text-[#e3b04b]" />
+              <span className="text-xs font-semibold text-[#f4ead6]">
                 {unlockedPlots.length === 0
                   ? 'Mua thửa ruộng đầu tiên để bắt đầu trồng trọt'
                   : `+ Mua thửa ruộng #${nextLockedPlot.index + 1}`}
               </span>
-              <span className="font-mono-num text-[11px] font-medium text-[#d4a853]">
+              <span className="font-mono-num text-[11px] font-medium text-[#e3b04b]">
                 {getFarmPlotUnlockFee(nextLockedPlot.index)} LT · {SOIL_META[getPlotSoilKind(nextLockedPlot.index)].label}
               </span>
             </button>

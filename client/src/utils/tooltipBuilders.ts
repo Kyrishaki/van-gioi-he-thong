@@ -1,3 +1,4 @@
+import { getPlaystyle } from '../../../shared/playstyles';
 import type {
   CharacterState,
   DerivedStats,
@@ -15,7 +16,6 @@ import type { BackgroundDef } from '../../../shared/bio';
 import {
   getEffectiveSkillCooldown,
   getEffectiveSkillMpCost,
-  getEffectiveSystemActiveCooldown,
 } from '../../../shared/alchemy';
 import { STATIC_ITEMS } from '../../../shared/items';
 import { SKILL_MAP } from '../../../shared/skills';
@@ -105,7 +105,7 @@ export function buildRaceTooltip(race: RaceDef): SystemTooltipData {
 
   return {
     category: 'CHỦNG TỘC',
-    title: `${race.icon} ${race.name}`,
+    title: `${race.name}`,
     subtitle: race.title,
     badge: race.isSupreme ? '👑 CHÍ TÔN SSS' : race.rank === 'F' ? '💀 PHẾ VẬT F' : `Cấp ${race.rank}`,
     badgeColor: rankMeta.color,
@@ -149,10 +149,10 @@ export function buildOriginTooltip(origin: OriginDef): SystemTooltipData {
 
   const starterNames: string[] = [];
   const mainItem = STATIC_ITEMS[origin.starterItemId];
-  if (mainItem) starterNames.push(`${mainItem.icon} ${mainItem.name} x1`);
+  if (mainItem) starterNames.push(`${mainItem.name} x1`);
   for (const ex of origin.extraStarterItems ?? []) {
     const it = STATIC_ITEMS[ex.id];
-    if (it) starterNames.push(`${it.icon} ${it.name} x${ex.count}`);
+    if (it) starterNames.push(`${it.name} x${ex.count}`);
   }
   if (starterNames.length > 0) {
     bullets.push({ label: 'Vật phẩm kèm theo', value: starterNames.join(', '), color: '#c084fc' });
@@ -160,7 +160,7 @@ export function buildOriginTooltip(origin: OriginDef): SystemTooltipData {
 
   return {
     category: 'XUẤT THÂN',
-    title: `${origin.icon} ${origin.name}`,
+    title: `${origin.name}`,
     subtitle: origin.shortTag,
     badge: origin.isSupreme ? '👑 CHÍ TÔN SSS' : origin.rank === 'F' ? '💀 PHẾ VẬT F' : `Cấp ${origin.rank}`,
     badgeColor: rankMeta.color,
@@ -276,11 +276,11 @@ export function buildSystemTooltip(sys: SystemDef): SystemTooltipData {
   const sigSkill = SKILL_MAP[sys.signatureSkillId];
 
   const bullets: SystemTooltipBullet[] = [
-    { label: 'Thể loại', value: `${genreMeta.icon} ${genreMeta.label}`, color: genreMeta.color },
+    { label: 'Thể loại', value: `${genreMeta.label}`, color: genreMeta.color },
     { label: 'Nội tại', value: sys.passiveDesc, color: '#4ade80' },
     {
-      label: `Tuyệt kỹ Hệ Thống [T] (${getEffectiveSystemActiveCooldown(sys.activeCooldown)}s)`,
-      value: `${sys.activeSkillName}: ${sys.activeSkillDesc}`,
+      label: `Lối chơi ${getPlaystyle(sys.id).name}`,
+      value: `${sys.activeSkillName}: ${getPlaystyle(sys.id).ultimate}`,
       color: '#fbbf24',
     },
   ];
@@ -303,7 +303,7 @@ export function buildSystemTooltip(sys: SystemDef): SystemTooltipData {
 
   return {
     category: 'HỆ THỐNG',
-    title: `${sys.icon} ${sys.name}`,
+    title: `${sys.name}`,
     subtitle: sys.tagline,
     badge: `Cấp ${sys.rank}`,
     badgeColor: rankMeta.color,
@@ -424,7 +424,7 @@ export function buildItemTooltip(
 
   return {
     category: 'VẬT PHẨM',
-    title: `${item.icon} ${item.name}`,
+    title: `${item.name}`,
     subtitle: `Loại: ${item.category.toUpperCase()}`,
     badge: RARITY_LABEL[item.rarity] ?? item.rarity,
     badgeColor: col,
@@ -493,7 +493,7 @@ export function buildSkillTreeNodeTooltip(
   }
   return {
     category: 'CÂY KỸ NĂNG',
-    title: `${node.icon} ${node.name}`,
+    title: `${node.name}`,
     subtitle: unlocked ? '✓ ĐÃ LĨNH NGỘ' : canUnlock ? 'Sẵn sàng lĩnh ngộ' : 'Chưa đủ điều kiện',
     badge: `Tầng ${node.tier}`,
     badgeColor: unlocked ? '#4ade80' : '#38bdf8',
@@ -513,7 +513,7 @@ export function buildProfessionTooltip(
     .join(' • ');
   return {
     category: 'NGHỀ NGHIỆP',
-    title: `${prof.icon} ${prof.name}`,
+    title: `${prof.name}`,
     subtitle: unlocked ? '✓ Đã nhậm chức' : missingText ? `Thiếu: ${missingText}` : 'Đủ điều kiện mở khóa',
     badge: unlocked ? 'ĐÃ MỞ' : 'CHƯA MỞ',
     badgeColor: unlocked ? '#4ade80' : missingText ? '#fb7185' : '#facc15',
@@ -564,7 +564,7 @@ export function buildTitleTooltip(
   }
   return {
     category: 'DANH HIỆU',
-    title: `${title.icon} ${title.name}`,
+    title: `${title.name}`,
     subtitle: equipped ? '★ Đang trang bị' : unlocked ? 'Đã mở khóa' : 'Chưa mở khóa',
     badge: RARITY_LABEL[title.rarity],
     badgeColor: col,

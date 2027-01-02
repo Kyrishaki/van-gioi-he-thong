@@ -85,36 +85,36 @@ export const AdventurerGuildPanel: React.FC = () => {
 
   return (
     <ModalShell
-      title="Công Hội Mạo Hiểm Giả & NPC Ủy Thác"
+      title="Nhiệm vụ"
       subtitle={`Thành tích: ${adv.points} điểm • Hạng ${curRank} • Hoàn thành ${adv.completedCount} nhiệm vụ`}
-      accent="#34d399"
+      accent="#62b894"
     >
       {/* Registration / Adventurer Card Banner */}
       {!adv.registered ? (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#d4a853]/40 bg-[#1f1b13] p-3.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#e3b04b]/40 bg-[#2b1511] p-3.5">
           <div className="min-w-0 flex-1 basis-64">
-            <h3 className="text-sm font-semibold text-[#f4f2ee]">Gia nhập Công hội Mạo Hiểm Giả</h3>
-            <p className="mt-0.5 text-xs leading-relaxed text-[#cfc9be]">
+            <h3 className="text-sm font-semibold text-[#f4ead6]">Gia nhập Công hội Mạo Hiểm Giả</h3>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#e3d3ba]">
               Miễn phí. Mở nhiệm vụ ngày, nhiệm vụ tháng và ủy thác săn Boss; điểm thành tích giúp thăng hạng F → SSS.
             </p>
           </div>
           <button
             onClick={store.registerAdventurerGuild}
-            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-[8px] bg-[#d4a853] px-4 text-xs font-semibold text-[#12100e] cursor-pointer hover:brightness-105"
+            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-[4px] bg-[#e3b04b] px-4 text-xs font-semibold text-[#24110e] cursor-pointer hover:brightness-105"
           >
             <ScrollText className="h-4 w-4 stroke-[1.5]" /> Ký khế ước gia nhập
           </button>
         </div>
       ) : (
-        <div className="mb-4 grid gap-3 sm:grid-cols-12 rounded-2xl border border-emerald-500/40 bg-slate-950 p-3.5 text-xs">
+        <div className="mb-4 grid gap-3 sm:grid-cols-12 rounded-[6px] border border-emerald-500/40 bg-slate-950 p-3.5 text-xs">
           <div className="sm:col-span-7 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <RankBadge rank={curRank} size="md" />
-              <span className="text-sm font-black text-white">
+              <span className="text-sm font-black text-[#f4ead6]">
                 Mạo Hiểm Giả {char.name}
               </span>
               <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
-                ✓ Đã Đăng Ký
+                Đã Đăng Ký
               </span>
             </div>
             <div>
@@ -135,11 +135,11 @@ export const AdventurerGuildPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="sm:col-span-5 flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
+          <div className="sm:col-span-5 flex flex-col justify-between rounded-[4px] border border-slate-800 bg-slate-900/70 p-2.5">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-rose-300">💀 Chế Độ 1 Mạng Sống</span>
+              <span className="font-bold text-rose-300">Chế Độ 1 Mạng Sống</span>
               <span className="font-extrabold text-amber-300">
-                🛡️ Bảo Vật Hộ Mệnh: {artifactTotalCount}
+                Bảo Vật Hộ Mệnh: {artifactTotalCount}
               </span>
             </div>
             <p className="mt-1 text-[11px] text-slate-400">
@@ -167,10 +167,10 @@ export const AdventurerGuildPanel: React.FC = () => {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id as GuildTab)}
-              className={`rounded-[8px] border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+              className={`rounded-[4px] border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                 tab === t.id
-                  ? 'border-[#d4a853] bg-[#241f15] text-[#f0cb78]'
-                  : 'border-[rgba(244,242,238,0.1)] bg-[#19191d] text-[#d6cfc3] hover:text-[#f5f2eb]'
+                  ? 'border-[#e3b04b] bg-[#311914] text-[#f0cb78]'
+                  : 'border-[rgba(244,234,214,0.1)] bg-[#311914] text-[#e3d3ba] hover:text-[#f4ead6]'
               }`}
             >
               {t.label}
@@ -184,7 +184,7 @@ export const AdventurerGuildPanel: React.FC = () => {
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
               aria-label="Lọc trạng thái nhiệm vụ"
-              className="lg-input rounded-[8px] px-2.5 py-1.5 text-xs"
+              className="lg-input rounded-[4px] px-2.5 py-1.5 text-xs"
             >
               <option value="all">Mọi trạng thái</option>
               <option value="active">Đang làm</option>
@@ -195,7 +195,7 @@ export const AdventurerGuildPanel: React.FC = () => {
               value={selectedNpcId}
               onChange={(e) => setSelectedNpcId(e.target.value)}
               aria-label="Lọc theo NPC"
-              className="lg-input rounded-[8px] px-2.5 py-1.5 text-xs"
+              className="lg-input rounded-[4px] px-2.5 py-1.5 text-xs"
             >
               <option value="all">Tất cả NPC</option>
               {QUEST_NPCS.map((n) => (
@@ -212,7 +212,7 @@ export const AdventurerGuildPanel: React.FC = () => {
       {(tab === 'daily' || tab === 'monthly' || tab === 'one_time') && (
         <div className="grid gap-2.5 sm:grid-cols-2 max-h-[50vh] overflow-y-auto pr-1 text-xs">
           {filteredQuests.length === 0 ? (
-            <div className="col-span-full rounded-[10px] border border-dashed border-[rgba(244,242,238,0.14)] bg-[#141417] p-6 text-center text-xs text-[#b0a89b]">
+            <div className="col-span-full rounded-[6px] border border-dashed border-[rgba(244,234,214,0.14)] bg-[#2b1511] p-6 text-center text-xs text-[#cdb99c]">
               Không có nhiệm vụ nào khớp bộ lọc hiện tại.
             </div>
           ) : filteredQuests.map((q) => {
@@ -236,20 +236,20 @@ export const AdventurerGuildPanel: React.FC = () => {
                     subtitle: npc ? `Phát bởi: ${npc.icon} ${npc.name}` : undefined,
                     badge: `Hạng ${q.rank}`,
                     badgeColor: RANK_META[q.rank]?.color,
-                    accentColor: npc?.color ?? '#38bdf8',
+                    accentColor: npc?.color ?? '#6d9fc4',
                     description: q.desc,
                     bullets: [
-                      { label: 'Mục tiêu', value: `${active?.progress ?? 0} / ${q.target}`, color: '#fbbf24' },
+                      { label: 'Mục tiêu', value: `${active?.progress ?? 0} / ${q.target}`, color: '#e3b04b' },
                       {
                         label: 'Phần thưởng',
                         value: `+${scaleStrictGoldReward(q.rewardGold, 'quest')} LT • +${q.rewardExp} EXP • +${q.rewardAdvPoints} Thành Tích`,
-                        color: '#4ade80',
+                        color: '#62b894',
                       },
                     ],
                   },
                   `quest_${q.id}`
                 )}
-                className={`flex flex-col justify-between rounded-2xl border p-3 ${
+                className={`flex flex-col justify-between rounded-[6px] border p-3 ${
                   isClaimed
                     ? 'border-slate-800 bg-slate-950/60 opacity-65'
                     : active?.completed
@@ -259,7 +259,7 @@ export const AdventurerGuildPanel: React.FC = () => {
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-extrabold text-sm text-white flex items-center gap-1.5">
+                    <span className="font-extrabold text-sm text-[#f4ead6] flex items-center gap-1.5">
                       <RankBadge rank={q.rank} size="sm" />
                       <span>{q.title}</span>
                     </span>
@@ -286,16 +286,16 @@ export const AdventurerGuildPanel: React.FC = () => {
 
                 <div className="mt-3">
                   {isClaimed ? (
-                    <div className="inline-flex w-full items-center justify-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-1.5 font-extrabold text-emerald-300">
+                    <div className="inline-flex w-full items-center justify-center gap-1 rounded-[4px] border border-emerald-500/30 bg-emerald-500/10 py-1.5 font-extrabold text-emerald-300">
                       <CheckCircle2 className="h-3.5 w-3.5" /> Đã Hoàn Thành & Nhận Thưởng
                     </div>
                   ) : active ? (
                     active.completed ? (
                       <button
                         onClick={() => store.claimGuildQuest(q.id)}
-                        className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 py-1.5 font-black text-slate-950 cursor-pointer"
+                        className="w-full rounded-[4px] bg-gradient-to-r from-amber-400 to-orange-500 py-1.5 font-black text-slate-950 cursor-pointer"
                       >
-                        🎁 Trả Nhiệm Vụ ({active.progress}/{q.target})
+                        Trả Nhiệm Vụ ({active.progress}/{q.target})
                       </button>
                     ) : (
                       <div className="space-y-1">
@@ -317,9 +317,9 @@ export const AdventurerGuildPanel: React.FC = () => {
                     <button
                       disabled={!adv.registered}
                       onClick={() => store.acceptGuildQuest(q.id)}
-                      className="w-full rounded-xl border border-emerald-400/60 bg-emerald-500/15 py-1.5 font-extrabold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
+                      className="w-full rounded-[4px] border border-emerald-400/60 bg-emerald-500/15 py-1.5 font-extrabold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40 cursor-pointer"
                     >
-                      {adv.registered ? '📜 Nhận Nhiệm Vụ' : 'Đăng ký Công Hội trước'}
+                      {adv.registered ? 'Nhận Nhiệm Vụ' : 'Đăng ký Công Hội trước'}
                     </button>
                   )}
                 </div>
@@ -333,10 +333,10 @@ export const AdventurerGuildPanel: React.FC = () => {
       {tab === 'npcs' && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
           {QUEST_NPCS.map((n) => (
-            <div key={n.id} className="rounded-2xl border border-slate-800 bg-slate-950 p-3.5 space-y-2">
+            <div key={n.id} className="rounded-[6px] border border-slate-800 bg-slate-950 p-3.5 space-y-2">
               <div className="flex items-center gap-2.5">
                 <div
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border text-xl"
+                  className="flex h-10 w-10 items-center justify-center rounded-[4px] border text-xl"
                   style={{ borderColor: `${n.color}66`, backgroundColor: `${n.color}18` }}
                 >
                   {n.icon}
@@ -354,7 +354,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                   setSelectedNpcId(n.id);
                   setTab('daily');
                 }}
-                className="w-full rounded-xl border border-slate-700 bg-slate-900 py-1.5 font-bold text-cyan-300 hover:border-cyan-400 cursor-pointer"
+                className="w-full rounded-[4px] border border-slate-700 bg-slate-900 py-1.5 font-bold text-cyan-300 hover:border-cyan-400 cursor-pointer"
               >
                 Xem Ủy Thác Của {n.name}
               </button>
@@ -366,8 +366,8 @@ export const AdventurerGuildPanel: React.FC = () => {
       {/* TAB 5: LIFE-SAVING & REVIVAL ARTIFACTS EXCHANGE */}
       {tab === 'artifacts' && (
         <div className="space-y-3 text-xs">
-          <div className="rounded-xl border border-rose-500/40 bg-rose-950/25 p-3 font-bold text-rose-200">
-            🛡️ Vì mỗi nhân vật chỉ có <span className="text-amber-300">1 MẠNG SỐNG DUY NHẤT</span>, hãy luôn mang theo Bảo Vật Hộ Mệnh (kích hoạt khi HP ≤ 20–25%) hoặc Bảo Vật Hồi Sinh (tự hồi sinh khi HP chạm 0)!
+          <div className="rounded-[4px] border border-rose-500/40 bg-rose-950/25 p-3 font-bold text-rose-200">
+            Vì mỗi nhân vật chỉ có <span className="text-amber-300">1 MẠNG SỐNG DUY NHẤT</span>, hãy luôn mang theo Bảo Vật Hộ Mệnh (kích hoạt khi HP ≤ 20–25%) hoặc Bảo Vật Hồi Sinh (tự hồi sinh khi HP chạm 0)!
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {LIFE_ARTIFACT_IDS.map((id) => {
@@ -377,10 +377,10 @@ export const AdventurerGuildPanel: React.FC = () => {
               const price = Math.max(50, Math.round(def.basePrice * derived.tradeBuyMult));
               const isRevive = Boolean(def.effect?.reviveHpPct);
               return (
-                <div key={id} className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-950 p-3">
+                <div key={id} className="flex flex-col justify-between rounded-[6px] border border-slate-800 bg-slate-950 p-3">
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-extrabold text-white flex items-center gap-1.5">
+                      <span className="font-extrabold text-[#f4ead6] flex items-center gap-1.5">
                         <RankBadge rank={RANK_META[def.rarity === 'mythic' ? 'SSS' : def.rarity === 'legendary' ? 'S' : def.rarity === 'epic' ? 'B' : 'D'].tier} size="sm" />
                         <span>
                           {def.icon} {def.name}
@@ -408,7 +408,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                       sfx.playTrade();
                       store.pushToast('Mua Bảo Vật Thành Công!', `Đã cất [${def.name}] vào túi đồ.`, 'loot');
                     }}
-                    className="mt-3 rounded-xl bg-amber-400 py-1.5 font-black text-slate-950 disabled:opacity-40 cursor-pointer"
+                    className="mt-3 rounded-[4px] bg-amber-400 py-1.5 font-black text-slate-950 disabled:opacity-40 cursor-pointer"
                   >
                     Mua Bảo Vật ({price.toLocaleString()} LT)
                   </button>
@@ -426,7 +426,7 @@ export const AdventurerGuildPanel: React.FC = () => {
         const claimedSet = new Set(tut.claimedIds);
         return (
           <div className="space-y-3 text-xs">
-            <div className="lg-card rounded-2xl p-3.5 text-slate-200">
+            <div className="lg-card rounded-[6px] p-3.5 text-slate-200">
               <b>Lộ Trình Tân Thủ Vạn Giới (8 Bước):</b> Làm lần lượt hoặc tùy ý để làm quen toàn bộ chiến đấu, nghề nghiệp, sinh tồn, chợ và mở khóa danh hiệu khởi đầu.
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -437,13 +437,13 @@ export const AdventurerGuildPanel: React.FC = () => {
                 return (
                   <div
                     key={tq.id}
-                    className={`lg-card rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 ${
+                    className={`lg-card rounded-[6px] p-3.5 flex flex-col justify-between gap-2.5 ${
                       claimed ? 'opacity-65' : done ? '!border-amber-300/60 bg-amber-300/10' : ''
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-white text-sm">
+                        <span className="font-bold text-[#f4ead6] text-sm">
                           Bước {tq.step}: {tq.title}
                         </span>
                         <span
@@ -455,7 +455,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                                 : 'bg-white/10 text-slate-300'
                           }`}
                         >
-                          {claimed ? '✓ Đã Nhận' : done ? 'Sẵn Sàng Nhận!' : 'Đang Thực Hiện'}
+                          {claimed ? 'Đã Nhận' : done ? 'Sẵn Sàng Nhận!' : 'Đang Thực Hiện'}
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] text-slate-300 leading-snug">{tq.desc}</p>
@@ -481,7 +481,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                       {!done && !claimed && tq.quickModal && (
                         <button
                           onClick={() => store.setActiveModal(tq.quickModal!)}
-                          className="lg-btn-ghost flex-1 rounded-xl py-1.5 text-[11px] font-semibold cursor-pointer"
+                          className="lg-btn-ghost flex-1 rounded-[4px] py-1.5 text-[11px] font-semibold cursor-pointer"
                         >
                           Mở ngay
                         </button>
@@ -489,7 +489,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                       {done && !claimed && (
                         <button
                           onClick={() => store.claimTutorialReward(tq.id)}
-                          className="lg-btn-primary flex-1 rounded-xl py-1.5 text-[11px] font-bold cursor-pointer"
+                          className="lg-btn-primary flex-1 rounded-[4px] py-1.5 text-[11px] font-bold cursor-pointer"
                         >
                           Nhận thưởng
                         </button>
@@ -510,8 +510,8 @@ export const AdventurerGuildPanel: React.FC = () => {
         const claimedSet = new Set(hs.claimedIds);
         return (
           <div className="space-y-3 text-xs">
-            <div className="lg-card rounded-2xl p-3.5 text-slate-200">
-              <b>🕵️ Nhiệm Vụ Ẩn Vạn Giới (10 Bí Mật):</b> Khám phá tự nhiên trong quá trình chơi (săn đêm, thoát chết, chợ đen, viếng mộ bia, đại phú hào...). Mỗi nhiệm vụ ẩn mở khóa một <b>Danh Hiệu đặc biệt</b>!
+            <div className="lg-card rounded-[6px] p-3.5 text-slate-200">
+              <b>Nhiệm Vụ Ẩn Vạn Giới (10 Bí Mật):</b> Khám phá tự nhiên trong quá trình chơi (săn đêm, thoát chết, chợ đen, viếng mộ bia, đại phú hào...). Mỗi nhiệm vụ ẩn mở khóa một <b>Danh Hiệu đặc biệt</b>!
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {HIDDEN_QUESTS.map((hq) => {
@@ -521,7 +521,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                 return (
                   <div
                     key={hq.id}
-                    className={`lg-card rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 ${
+                    className={`lg-card rounded-[6px] p-3.5 flex flex-col justify-between gap-2.5 ${
                       claimed
                         ? 'opacity-70'
                         : discovered
@@ -531,12 +531,12 @@ export const AdventurerGuildPanel: React.FC = () => {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-sm text-white flex items-center gap-1.5">
+                        <span className="font-bold text-sm text-[#f4ead6] flex items-center gap-1.5">
                           <RankBadge rank={hq.rank} size="sm" />
                           <span>{discovered ? hq.title : '??? Bí Ẩn Chưa Khai Mở'}</span>
                         </span>
                         <span className="text-[11px] font-bold text-slate-400">
-                          {claimed ? '✓ Đã Nhận' : discovered ? '✨ Đã Khai Mở!' : 'Ẩn'}
+                          {claimed ? 'Đã Nhận' : discovered ? 'Đã Khai Mở!' : 'Ẩn'}
                         </span>
                       </div>
                       <p className="mt-1.5 text-[11px] leading-snug text-slate-300 italic">
@@ -550,7 +550,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                             {...sysTipHandlers(buildTitleTooltip(tDef, claimed, char.activeTitleId === tDef.id), `hq_tl_${hq.id}`)}
                             className="rounded border border-amber-300/35 bg-amber-300/15 px-1.5 py-0.5 text-amber-200 cursor-help"
                           >
-                            🏅 Danh hiệu: {discovered ? tDef.name : '???'}
+                            Danh hiệu: {discovered ? tDef.name : '???'}
                           </span>
                         )}
                       </div>
@@ -558,9 +558,9 @@ export const AdventurerGuildPanel: React.FC = () => {
                     {discovered && !claimed && (
                       <button
                         onClick={() => store.claimHiddenQuestReward(hq.id)}
-                        className="lg-btn-primary w-full rounded-xl py-1.5 text-[11px] font-bold cursor-pointer"
+                        className="lg-btn-primary w-full rounded-[4px] py-1.5 text-[11px] font-bold cursor-pointer"
                       >
-                        🎁 Nhận Thưởng & Mở Danh Hiệu
+                        Nhận Thưởng & Mở Danh Hiệu
                       </button>
                     )}
                   </div>

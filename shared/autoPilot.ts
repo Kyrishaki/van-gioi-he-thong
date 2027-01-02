@@ -113,6 +113,13 @@ export function decideAutoPilotAction(ctx: AutoPilotContext): AutoPilotDecision 
     return { kind: 'idle', reason: 'Xong trận — tự bấm Dò tìm thủ công' };
   }
 
+  const mustGuard = alive.find(
+    (e) => e.judgementArmed || (e.chargeTurns === 1 && (e.barrier ?? 0) > derived.physAtk * 1.5)
+  );
+  if (mustGuard) {
+    return { kind: 'command', command: 'defend', targetUid: mustGuard.uid, reason: 'Thủ trước đòn lớn' };
+  }
+
   const capturable =
     config.autoCapture && !inPvp
       ? alive.find(

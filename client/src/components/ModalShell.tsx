@@ -38,21 +38,21 @@ export const ModalShell: React.FC<Props> = ({ title, subtitle, children }) => {
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] overflow-hidden"
+      className="flex flex-col rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.08)] px-3.5 py-2 sm:px-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,234,214,0.08)] px-3.5 py-2 sm:px-4">
         <div className="min-w-0 flex flex-wrap items-baseline gap-x-2">
-          <h1 id={titleId} className="text-sm font-semibold text-[#f4f2ee] leading-snug">
+          <h1 id={titleId} className="font-display text-2xl text-[#f4ead6]">
             {title}
           </h1>
           {showFull && subtitle && (
-            <p className="text-[11px] text-[#9c968c] leading-snug">{subtitle}</p>
+            <p className="text-[11px] text-[#bda68a] leading-snug">{subtitle}</p>
           )}
         </div>
         <button
           type="button"
           onClick={() => setActiveModal(null)}
-          className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1 text-[11px] font-medium text-[#b5b0a6] hover:text-[#f4f2ee] hover:border-[#d4a853]/50 cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1 rounded-[4px] border border-[rgba(244,234,214,0.12)] bg-[#40231c] min-h-10 px-3 text-xs lg:min-h-8 font-medium text-[#cdb99c] hover:text-[#f4ead6] hover:border-[#e3b04b]/50 cursor-pointer shrink-0"
         >
           <ArrowLeft className="h-3 w-3 stroke-[1.5]" />
           <span>Chiến đấu</span>

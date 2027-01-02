@@ -49,14 +49,14 @@ export const RiftModal: React.FC = () => {
 
   return (
     <ModalShell
-      title="Chạy Map, 7 Giới vực & Phó bản"
+      title="Bản đồ"
       subtitle="Chọn vùng đất, tầng độ sâu, Dungeon F–SSS hoặc Bí cảnh vô tận"
-      accent="#d4a853"
+      accent="#e3b04b"
     >
 
       {/* Top Tabs */}
-      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.08)] pb-2">
-        <div className="flex flex-wrap gap-1 rounded-[8px] bg-[#0f0f11] p-1">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(244,234,214,0.08)] pb-2">
+        <div className="flex flex-wrap gap-1 rounded-[4px] bg-[#1b0d0a] p-1">
           {[
             { id: 'overview' as RiftTab, label: 'Bản đồ tổng thể', icon: <MapIcon className="h-3.5 w-3.5 stroke-[1.5]" /> },
             { id: 'tactical' as RiftTab, label: 'Vùng hiện tại', icon: <Compass className="h-3.5 w-3.5 stroke-[1.5]" /> },
@@ -68,7 +68,7 @@ export const RiftModal: React.FC = () => {
               key={t.id}
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                tab === t.id ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#b5b0a6] hover:text-[#f4f2ee]'
+                tab === t.id ? 'bg-[#4b2b22] text-[#e3b04b]' : 'text-[#cdb99c] hover:text-[#f4ead6]'
               }`}
             >
               {t.icon}
@@ -80,17 +80,17 @@ export const RiftModal: React.FC = () => {
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => store.rerollOpenWorldSpawn()}
-            className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-3 py-1.5 text-xs font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-[4px] border border-[rgba(244,234,214,0.12)] bg-[#40231c] px-3 py-1.5 text-xs font-medium text-[#cdb99c] hover:text-[#f4ead6] cursor-pointer"
           >
             <Dices className="h-3.5 w-3.5 stroke-[1.5]" />
             <span>Seed {store.worldSeed}</span>
           </button>
           <button
             onClick={() => store.recallToHub()}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-medium cursor-pointer ${
               char.currentZone === 'hub'
-                ? 'border-[#d4a853]/50 bg-[#201d17] text-[#d4a853]'
-                : 'border-[rgba(244,242,238,0.12)] bg-[#1e1e22] text-[#f4f2ee]'
+                ? 'border-[#e3b04b]/50 bg-[#311914] text-[#e3b04b]'
+                : 'border-[rgba(244,234,214,0.12)] bg-[#40231c] text-[#f4ead6]'
             }`}
           >
             <Home className="h-3.5 w-3.5 stroke-[1.5]" />
@@ -108,7 +108,7 @@ export const RiftModal: React.FC = () => {
             <div className="flex flex-wrap gap-1.5">
               <button
                 onClick={() => setRealmFilter('all')}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                className={`rounded-[4px] px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
                   realmFilter === 'all'
                     ? 'bg-cyan-400 text-slate-950'
                     : 'border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-600'
@@ -122,7 +122,7 @@ export const RiftModal: React.FC = () => {
                   <button
                     key={rid}
                     onClick={() => setRealmFilter(rid)}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                    className={`rounded-[4px] px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
                       realmFilter === rid
                         ? 'bg-cyan-400 text-slate-950'
                         : 'border border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-600'
@@ -155,7 +155,7 @@ export const RiftModal: React.FC = () => {
                 <div
                   key={zid}
                   id={'atlas-' + zid}
-                  className={`flex flex-col justify-between rounded-2xl border p-3 text-xs transition ${
+                  className={`flex flex-col justify-between rounded-[6px] border p-3 text-xs transition ${
                     isHere ? 'border-emerald-400 bg-emerald-950/30' : access.allowed ? 'border-slate-800 bg-slate-950 hover:border-slate-600' : 'border-rose-500/40 bg-slate-950/80'
                   }`}
                 >
@@ -185,19 +185,19 @@ export const RiftModal: React.FC = () => {
                           hasMap ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
                         }`}
                       >
-                        {hasMap ? '🗺️ Đã Tích Hợp' : '🌫️ Sương Mù'}
+                        {hasMap ? 'Đã Tích Hợp' : 'Sương Mù'}
                       </span>
                       <span
                         className={`rounded px-1.5 py-0.5 ${
                           access.allowed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
                         }`}
                       >
-                        {access.allowed ? '🔓 Thông Hành' : '🔒 Bị Phong Ấn'}
+                        {access.allowed ? 'Thông Hành' : 'Bị Phong Ấn'}
                       </span>
                     </div>
 
                     {!access.allowed && (
-                      <div className="mt-1.5 rounded-lg border border-rose-500/35 bg-rose-950/35 px-2 py-1 text-[11px] text-rose-200">
+                      <div className="mt-1.5 rounded-[4px] border border-rose-500/35 bg-rose-950/35 px-2 py-1 text-[11px] text-rose-200">
                         {access.reason}
                       </div>
                     )}
@@ -205,7 +205,7 @@ export const RiftModal: React.FC = () => {
                     {showFull && (
                       <div className="mt-1.5 space-y-1 text-[11px] text-slate-300">
                         <div>{z.description}</div>
-                        <div className="text-[11px] text-rose-300">⚠️ {r.hazardLabel}</div>
+                        <div className="text-[11px] text-rose-300">{r.hazardLabel}</div>
                         {z.neighbors && z.neighbors.length > 0 && (
                           <div className="text-[11px] text-cyan-300">
                             Cổng thông: {z.neighbors.map((n) => ZONES[n]?.name ?? n).join(', ')}
@@ -223,10 +223,10 @@ export const RiftModal: React.FC = () => {
                           onClick={() => store.travelToZone(zid)}
                           disabled={!isHere && !portalAccess.allowed}
                           title={!portalAccess.allowed ? portalAccess.reason : undefined}
-                          className={`flex-1 rounded-[8px] py-1.5 text-xs font-semibold cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed ${
+                          className={`flex-1 rounded-[4px] py-1.5 text-xs font-semibold cursor-pointer transition disabled:opacity-45 disabled:cursor-not-allowed ${
                             isHere
-                              ? 'border border-[#4cc38a]/55 bg-[#4cc38a]/15 text-[#a7f3d0]'
-                              : 'border border-[rgba(239,233,222,0.16)] bg-[#1c1a18] text-[#efe9de] hover:border-[#d4a853]'
+                              ? 'border border-[#62b894]/55 bg-[#62b894]/15 text-[#8fd6b4]'
+                              : 'border border-[rgba(244,234,214,0.16)] bg-[#311914] text-[#f4ead6] hover:border-[#e3b04b]'
                           }`}
                         >
                           {isHere ? 'Đang Ở Đây' : `Đến Vùng (${tpFee} LT)`}
@@ -237,9 +237,9 @@ export const RiftModal: React.FC = () => {
                       <button
                         onClick={() => store.buyWorldMap(getMapItemIdForZone(zid))}
                         title="Mua & tích hợp Bản Đồ vùng này tại Thương Hội [M]"
-                        className="rounded-[8px] border border-[#38bdf8]/45 bg-[#38bdf8]/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#7dd3fc] hover:bg-[#38bdf8]/25 cursor-pointer"
+                        className="rounded-[4px] border border-[#6d9fc4]/45 bg-[#6d9fc4]/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#a9cbe2] hover:bg-[#6d9fc4]/25 cursor-pointer"
                       >
-                        🗺️ Mua Map
+                        Mua Map
                       </button>
                     )}
                   </div>
@@ -253,39 +253,39 @@ export const RiftModal: React.FC = () => {
       {/* TAB 1B: DIGITIZED ZONE TELEMETRY TABLE */}
       {tab === 'tactical' && (
         <div className="space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#d4a853]/35 bg-[#161412] p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#e3b04b]/35 bg-[#2b1511] p-3.5">
             <div>
-              <div className="text-sm font-bold text-[#f5f2eb]">
+              <div className="text-sm font-bold text-[#f4ead6]">
                 {zoneMeta.icon} {zoneMeta.name}
-                <span className="ml-2 text-xs font-normal text-[#aba294]">
+                <span className="ml-2 text-xs font-normal text-[#cdb99c]">
                   {currentRealm.icon} {currentRealm.name}
                 </span>
               </div>
-              <div className="mt-1 flex flex-wrap gap-3 font-mono-num text-[11px] text-[#d6cfc3]">
-                <span>Cấp khuyến nghị: <b className="text-[#d4a853]">Lv.{zoneMeta.minLevel}+</b></span>
-                <span>Hệ số nguy hiểm: <b className="text-[#e5484d]">x{(zoneMeta.baseThreat ?? 1).toFixed(2)}</b></span>
-                <span>Hiệu ứng vùng: <b className="text-[#fca5a5]">{currentRealm.hazardLabel}</b></span>
+              <div className="mt-1 flex flex-wrap gap-3 font-mono-num text-[11px] text-[#e3d3ba]">
+                <span>Cấp khuyến nghị: <b className="text-[#e3b04b]">Lv.{zoneMeta.minLevel}+</b></span>
+                <span>Hệ số nguy hiểm: <b className="text-[#ff8f72]">x{(zoneMeta.baseThreat ?? 1).toFixed(2)}</b></span>
+                <span>Hiệu ứng vùng: <b className="text-[#ffb7a3]">{currentRealm.hazardLabel}</b></span>
               </div>
             </div>
             {!hasCurrentZoneMap ? (
               <button
                 onClick={() => store.buyWorldMap(getMapItemIdForZone(currentZone))}
-                className="rounded-lg bg-[#d4a853] px-3.5 py-1.5 font-bold text-[#12100e] cursor-pointer"
+                className="rounded-[4px] bg-[#e3b04b] px-3.5 py-1.5 font-bold text-[#24110e] cursor-pointer"
               >
                 Mua dữ liệu bản đồ
               </button>
             ) : (
-              <span className="rounded-lg border border-[#3ea875]/40 bg-[#3ea875]/10 px-3 py-1 font-medium text-[#3ea875]">
+              <span className="rounded-[4px] border border-[#62b894]/40 bg-[#62b894]/10 px-3 py-1 font-medium text-[#8fd6b4]">
                 Đã mở bản đồ
               </span>
             )}
           </div>
 
-          <div className="rounded-xl border border-[rgba(239,233,222,0.1)] bg-[#161412] p-3.5">
-            <h3 className="mb-2.5 text-xs font-bold text-[#d4a853]">Bảng xác suất theo độ sâu</h3>
+          <div className="rounded-[4px] border border-[rgba(244,234,214,0.1)] bg-[#2b1511] p-3.5">
+            <h3 className="mb-2.5 text-xs font-bold text-[#e3b04b]">Bảng xác suất theo độ sâu</h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left font-mono-num text-[11px]">
-                <thead className="border-b border-[rgba(239,233,222,0.1)] text-[#aba294]">
+                <thead className="border-b border-[rgba(244,234,214,0.1)] text-[#cdb99c]">
                   <tr>
                     <th className="py-1.5 pr-3">Tầng Độ Sâu</th>
                     <th className="py-1.5 pr-3">Khoảng Cách</th>
@@ -297,17 +297,17 @@ export const RiftModal: React.FC = () => {
                     <th className="py-1.5">Thưởng</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[rgba(239,233,222,0.06)] text-[#f5f2eb]">
+                <tbody className="divide-y divide-[rgba(244,234,214,0.06)] text-[#f4ead6]">
                   {WILD_DEPTH_TIERS.map((d) => (
                     <tr key={d.id}>
                       <td className="py-2 pr-3 font-sans font-semibold">{d.label}</td>
-                      <td className="py-2 pr-3 text-[#d6cfc3]">{d.meters}m</td>
-                      <td className="py-2 pr-3 text-[#d4a853]">{d.rankRange}</td>
-                      <td className="py-2 pr-3 text-[#fca5a5]">{d.monsterChancePct}%</td>
-                      <td className="py-2 pr-3 text-[#fdba74]">{d.eliteChancePct}%</td>
-                      <td className="py-2 pr-3 text-[#e5484d]">{d.bossChancePct}%</td>
-                      <td className="py-2 pr-3 text-[#7dd3fc]">{d.eventChancePct}%</td>
-                      <td className="py-2 text-[#4cc38a]">x{d.rewardMult.toFixed(2)}</td>
+                      <td className="py-2 pr-3 text-[#e3d3ba]">{d.meters}m</td>
+                      <td className="py-2 pr-3 text-[#e3b04b]">{d.rankRange}</td>
+                      <td className="py-2 pr-3 text-[#ffb7a3]">{d.monsterChancePct}%</td>
+                      <td className="py-2 pr-3 text-[#f0cb78]">{d.eliteChancePct}%</td>
+                      <td className="py-2 pr-3 text-[#ff8f72]">{d.bossChancePct}%</td>
+                      <td className="py-2 pr-3 text-[#a9cbe2]">{d.eventChancePct}%</td>
+                      <td className="py-2 text-[#8fd6b4]">x{d.rewardMult.toFixed(2)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -315,13 +315,13 @@ export const RiftModal: React.FC = () => {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[rgba(239,233,222,0.1)] bg-[#161412] p-3.5">
-            <h3 className="mb-2.5 text-xs font-bold text-[#d4a853]">
+          <div className="rounded-[4px] border border-[rgba(244,234,214,0.1)] bg-[#2b1511] p-3.5">
+            <h3 className="mb-2.5 text-xs font-bold text-[#e3b04b]">
               Quái vật trong vùng ({zoneMonsters.length})
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full text-left font-mono-num text-[11px]">
-                <thead className="border-b border-[rgba(239,233,222,0.1)] text-[#aba294]">
+                <thead className="border-b border-[rgba(244,234,214,0.1)] text-[#cdb99c]">
                   <tr>
                     <th className="py-1.5 pr-3">Sinh Vật</th>
                     <th className="py-1.5 pr-3">Loại</th>
@@ -331,19 +331,19 @@ export const RiftModal: React.FC = () => {
                     <th className="py-1.5">Linh Thạch</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[rgba(239,233,222,0.06)] text-[#f5f2eb]">
+                <tbody className="divide-y divide-[rgba(244,234,214,0.06)] text-[#f4ead6]">
                   {zoneMonsters.map((m) => (
                     <tr key={m.id}>
-                      <td className="py-1.5 pr-3 font-sans font-medium" style={{ color: hasCurrentZoneMap ? m.color : '#aba294' }}>
+                      <td className="py-1.5 pr-3 font-sans font-medium" style={{ color: hasCurrentZoneMap ? m.color : '#cdb99c' }}>
                         {hasCurrentZoneMap ? m.name : 'Sinh vật chưa rõ (Cần Bản Đồ)'}
                       </td>
-                      <td className="py-1.5 pr-3 text-[#d6cfc3]">
+                      <td className="py-1.5 pr-3 text-[#e3d3ba]">
                         {m.isBoss ? 'Boss' : m.isElite ? 'Tinh Anh' : 'Thường'}
                       </td>
                       <td className="py-1.5 pr-3">{hasCurrentZoneMap ? m.maxHp : '???'}</td>
                       <td className="py-1.5 pr-3">{hasCurrentZoneMap ? `${m.atk} / ${m.def}` : '?? / ??'}</td>
-                      <td className="py-1.5 pr-3 text-[#7dd3fc]">{hasCurrentZoneMap ? m.expReward : '???'}</td>
-                      <td className="py-1.5 text-[#d4a853]">
+                      <td className="py-1.5 pr-3 text-[#a9cbe2]">{hasCurrentZoneMap ? m.expReward : '???'}</td>
+                      <td className="py-1.5 text-[#e3b04b]">
                         {hasCurrentZoneMap ? `${m.goldReward[0]}–${m.goldReward[1]}` : '???'}
                       </td>
                     </tr>
@@ -359,8 +359,8 @@ export const RiftModal: React.FC = () => {
       {tab === 'dungeon' && (
         <div>
           <div className="mb-2.5 flex items-center justify-between">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-              ⚔️ 7 Cổng Dungeon (F → SSS)
+            <h3 className="text-xs font-extrabold tracking-wider text-amber-300">
+              7 Cổng Dungeon (F → SSS)
             </h3>
             {showFull && <span className="text-[11px] text-slate-400">Hạ Boss → Mở Rương Kho Báu ngay giữa đấu trường</span>}
           </div>
@@ -373,7 +373,7 @@ export const RiftModal: React.FC = () => {
               return (
                 <div
                   key={d.rank}
-                  className="flex flex-col justify-between rounded-2xl border bg-slate-950 p-3 text-xs"
+                  className="flex flex-col justify-between rounded-[6px] border bg-slate-950 p-3 text-xs"
                   style={{ borderColor: meta.border, background: meta.bg }}
                 >
                   <div>
@@ -381,10 +381,10 @@ export const RiftModal: React.FC = () => {
                       <RankBadge rank={d.rank} size="md" />
                       <span className="text-[11px] font-bold text-slate-300">Lv.{d.minLevel}+</span>
                     </div>
-                    <div className="mt-2 text-sm font-extrabold text-white">{d.name}</div>
+                    <div className="mt-2 text-sm font-extrabold text-[#f4ead6]">{d.name}</div>
                     <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-bold">
                       <span className="rounded bg-slate-950/70 px-1.5 py-0.5 text-amber-300">
-                        🧰 Rương {d.chestRank}
+                        Rương {d.chestRank}
                       </span>
                       <span className="rounded bg-slate-950/70 px-1.5 py-0.5 text-yellow-300">
                         +{scaleStrictGoldReward(d.rewardGold, 'dungeon')} LT
@@ -396,7 +396,7 @@ export const RiftModal: React.FC = () => {
                       )}
                     </div>
                     {clears > 0 && (
-                      <div className="mt-1 text-[11px] text-emerald-300">✓ Đã thắng: {clears} lần</div>
+                      <div className="mt-1 text-[11px] text-emerald-300">Đã thắng: {clears} lần</div>
                     )}
                   </div>
 
@@ -404,7 +404,7 @@ export const RiftModal: React.FC = () => {
                     disabled={locked || !portalAccess.allowed}
                     title={!portalAccess.allowed ? portalAccess.reason : undefined}
                     onClick={() => store.enterDungeon(d.rank)}
-                    className="mt-3 w-full rounded-[8px] bg-[#161513] border border-[rgba(239,233,222,0.16)] py-1.5 font-semibold text-[#efe9de] hover:border-[#d4a853] disabled:opacity-40 cursor-pointer"
+                    className="mt-3 w-full rounded-[4px] bg-[#2b1511] border border-[rgba(244,234,214,0.16)] py-1.5 font-semibold text-[#f4ead6] hover:border-[#e3b04b] disabled:opacity-40 cursor-pointer"
                   >
                     {locked ? `Cần Lv.${d.minLevel}` : `Vào Dungeon (${getDungeonEntryFee(d.rank)} LT)`}
                   </button>
@@ -418,8 +418,8 @@ export const RiftModal: React.FC = () => {
       {/* TAB 3: ENDLESS RIFT */}
       {tab === 'rift' && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl border border-purple-500/50 bg-purple-950/30 p-4 text-xs">
-            <div className="text-base font-extrabold text-purple-300">🌀 Hư Không Bí Cảnh Vô Tận</div>
+          <div className="rounded-[6px] border border-purple-500/50 bg-purple-950/30 p-4 text-xs">
+            <div className="text-base font-extrabold text-purple-300">Hư Không Bí Cảnh Vô Tận</div>
             <div className="mt-1 text-slate-300">
               Tầng hiện tại: <b>Tầng {Math.max(1, char.riftFloor)}</b> • Kỷ lục: <b>Tầng {char.bestRiftFloor}</b>
             </div>
@@ -434,14 +434,14 @@ export const RiftModal: React.FC = () => {
                     <button
                       disabled={!portalAccess.allowed}
                       onClick={() => store.travelToZone('rift', curFloor)}
-                      className="flex-1 rounded-[8px] bg-purple-600 py-2 font-semibold text-white hover:bg-purple-500 disabled:opacity-40 cursor-pointer"
+                      className="flex-1 rounded-[4px] bg-purple-600 py-2 font-semibold text-[#f4ead6] hover:bg-purple-500 disabled:opacity-40 cursor-pointer"
                     >
                       Vào Tầng {curFloor} ({feeCur} LT)
                     </button>
                     <button
                       disabled={!portalAccess.allowed}
                       onClick={() => store.travelToZone('rift', nextFloor)}
-                      className="flex-1 rounded-[8px] border border-purple-400/50 bg-[#161513] py-2 font-semibold text-purple-200 hover:border-purple-300 disabled:opacity-40 cursor-pointer"
+                      className="flex-1 rounded-[4px] border border-purple-400/50 bg-[#2b1511] py-2 font-semibold text-purple-200 hover:border-purple-300 disabled:opacity-40 cursor-pointer"
                     >
                       Lên Tầng {nextFloor} ({feeNext} LT)
                     </button>
@@ -451,8 +451,8 @@ export const RiftModal: React.FC = () => {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-xs">
-            <div className="text-sm font-extrabold text-amber-300">🏛️ Vạn Giới Thành (Khu An Toàn)</div>
+          <div className="rounded-[6px] border border-slate-800 bg-slate-950 p-4 text-xs">
+            <div className="text-sm font-extrabold text-amber-300">Vạn Giới Thành (Khu An Toàn)</div>
             {showFull && (
               <div className="mt-1 text-slate-400">
                 Nơi tập trung Cọc Gỗ Thử Kiếm DPS, Ruộng Linh Điền trực tiếp 2D và người chơi online.
@@ -460,7 +460,7 @@ export const RiftModal: React.FC = () => {
             )}
             <button
               onClick={() => store.recallToHub()}
-              className="mt-3 w-full rounded-[8px] border border-[#d4a853]/50 bg-[#d4a853]/15 py-2 font-semibold text-[#d4a853] hover:bg-[#d4a853]/25 cursor-pointer"
+              className="mt-3 w-full rounded-[4px] border border-[#e3b04b]/50 bg-[#e3b04b]/15 py-2 font-semibold text-[#e3b04b] hover:bg-[#e3b04b]/25 cursor-pointer"
             >
               Về Vạn Giới Thành (30 LT)
             </button>

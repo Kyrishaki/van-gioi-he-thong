@@ -5,6 +5,7 @@ import type {
   CharacterGender,
   CharacterOriginId,
   CharacterState,
+  ItemInstance,
   CharacterStats,
   CharacterSummary,
   CoinStatRoll,
@@ -212,6 +213,18 @@ export function createCharactersRouter(db: DatabaseSync): Router {
       backgroundId: body.backgroundId,
     });
 
+    const heirlooms = db
+      .prepare('SELECT char_id, from_name, item_json FROM heirlooms WHERE user_id = ? AND claimed_by IS NULL')
+      .all(user.id) as Array<{ char_id: string; from_name: string; item_json: string }>;
+    for (const h of heirlooms) {
+      const item = JSON.parse(h.item_json) as ItemInstance;
+      state.inventory.push({
+        ...item,
+        uid: `heir_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        description: `Di vật của ${h.from_name}. ${item.description ?? ''}`.trim(),
+      });
+    }
+
     try {
       db.prepare(
         `INSERT INTO characters (
@@ -233,6 +246,9 @@ export function createCharactersRouter(db: DatabaseSync): Router {
         state.createdAt,
         state.updatedAt
       );
+      if (heirlooms.length > 0) {
+        db.prepare('UPDATE heirlooms SET claimed_by = ? WHERE user_id = ? AND claimed_by IS NULL').run(state.id, user.id);
+      }
       res.status(201).json(state);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Database error';

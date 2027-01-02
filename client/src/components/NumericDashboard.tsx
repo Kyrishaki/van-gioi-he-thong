@@ -10,12 +10,10 @@ import {
   Compass,
   Crown,
   Dices,
-  Droplets,
   Fish,
   Flag,
   Flame,
   FlaskConical,
-  Footprints,
   Hammer,
   Heart,
   LayoutGrid,
@@ -39,7 +37,6 @@ import {
   VolumeX,
   Wrench,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   AUTO_PILOT_DELAY_MS,
@@ -53,10 +50,11 @@ import { getCitadelForZone } from '../../../shared/citadels';
 import type { ItemInstance } from '../../../shared/types';
 import {
   computePlayerAttackPreview,
-  ENEMY_INTENT_META,
+  EMPTY_BATTLE_FX,
   getPlayerInjuryPenalties,
   getSystemSkillPreview,
   getZoneEnvironmentHazard,
+  type BattleFx,
   type NumericCombatLogEntry,
   type NumericEnemy,
   type PlayerCommandKind,
@@ -67,7 +65,6 @@ import {
   rollEnemyLootDrops,
   rollInt,
   rollWildEncounter,
-  spawnPvpEnemyFromSession,
   spawnZoneBossEncounter,
   WILD_DEPTH_TIERS,
   type WildDepthTier,
@@ -77,7 +74,9 @@ import {
   getDailyAutoFishStatus,
   getFishingLocationForZone,
 } from '../../../shared/fishing';
+import { getPlaystyle, getSkillTrait } from '../../../shared/playstyles';
 import { SKILL_MAP } from '../../../shared/skills';
+import { describeKarma, getChoiceBlock, getWildStory, pickWildEvent, resolveWildChoice, type WildChoice, type WildChoiceResult, type WildEventDef } from '../../../shared/wildEvents';
 import {
   getLockedFeatureUnlockGuide,
   getMilestoneStatus,
@@ -94,11 +93,13 @@ import { api } from '../api/http';
 import { wsClient } from '../api/wsClient';
 import { sfx } from '../audio/sfx';
 import { type ModalId, useGameStore } from '../store/useGameStore';
-import { RankBadge } from './RankBadge';
 import { ActionStage, type ActionVisualEvent } from './ActionStage';
 import { BeginnerGuide } from './BeginnerGuide';
 import { OnboardingTour } from './OnboardingTour';
+import { DuelScreen } from './DuelScreen';
+import { EnemyCard, shouldGuardAgainst } from './EnemyCard';
 import { NextStepCard } from './NextStepCard';
+import { WildEventCard } from './WildEventCard';
 import { LockedFeatureCard } from './UiStates';
 import { useLayoutMode } from '../utils/useLayoutMode';
 import { CurrencyBadge } from './CurrencyBadge';
@@ -136,18 +137,6 @@ function countTemplate(inv: ItemInstance[], predicate: (i: ItemInstance) => bool
   return n;
 }
 
-const IntentIcon: React.FC<{ kind: string }> = ({ kind }) => {
-  const cls = 'h-3.5 w-3.5 stroke-[1.5]';
-  switch (kind) {
-    case 'heavy': return <Zap className={cls} />;
-    case 'bleed_claw': return <Droplets className={cls} />;
-    case 'poison_spit': return <FlaskConical className={cls} />;
-    case 'guard': return <Shield className={cls} />;
-    case 'charge': return <Footprints className={cls} />;
-    default: return <Swords className={cls} />;
-  }
-};
-
 interface Props {
   renderPage: (modal: Exclude<ModalId, null>) => React.ReactNode;
 }
@@ -167,6 +156,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const pvpResultBanner = useGameStore((s) => s.pvpResultBanner);
   const globalBanner = useGameStore((s) => s.globalBanner);
   const coopPartner = useGameStore((s) => s.coopPartner);
+  const incomingInvite = useGameStore((s) => s.incomingInvite);
   const incomingExpeditionInvite = useGameStore((s) => s.incomingExpeditionInvite);
   const store = useGameStore();
 
@@ -183,6 +173,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const [systemTurnCd, setSystemTurnCd] = useState(0);
   const [defendBuff, setDefendBuff] = useState(false);
   const [shieldHp, setShieldHp] = useState(0);
+  const [battleFx, setBattleFx] = useState<BattleFx>(EMPTY_BATTLE_FX);
+  const [wildEvent, setWildEvent] = useState<{ event: WildEventDef; result: WildChoiceResult | null } | null>(null);
   const [combatBusy, setCombatBusy] = useState(false);
   const [lastTelemetry, setLastTelemetry] = useState<{
     title: string;
@@ -210,7 +202,6 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     setActionFx({ ...fx, id: fxIdRef.current++ });
   }, []);
   const lastDungeonWaveRef = useRef<string>('');
-  const lastPvpRoomRef = useRef<string>('');
 
   const [logs, setLogs] = useState<NumericCombatLogEntry[]>([]);
   const [sessionStats, setSessionStats] = useState({ rolls: 0, crits: 0, kills: 0 });
@@ -351,7 +342,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         ts: Date.now(),
         gameClock: new Date().toTimeString().slice(0, 5),
         category: 'system',
-        title: `Sẵn sàng · Lực chiến ${(derived?.powerScore ?? 0).toLocaleString()}`,
+        title: `Sẵn sàng, lực chiến ${(derived?.powerScore ?? 0).toLocaleString()}`,
         summary: '',
         rolls: [],
         tone: 'neutral',
@@ -359,6 +350,26 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [char?.id]);
+
+  const beginBattle = useCallback((foes: NumericEnemy[]) => {
+    setEnemies(foes);
+    setSelectedEnemyUid(foes[0]?.uid ?? null);
+    setTurnNumber(1);
+    setDefendBuff(false);
+    setShieldHp(0);
+    setBattleFx(EMPTY_BATTLE_FX);
+    setSkillTurnCds([0, 0, 0, 0]);
+    setSystemTurnCd(0);
+  }, []);
+
+  const endBattle = useCallback(() => {
+    setEnemies([]);
+    setSelectedEnemyUid(null);
+    setDefendBuff(false);
+    setShieldHp(0);
+    setBattleFx(EMPTY_BATTLE_FX);
+    setCombatBusy(false);
+  }, []);
 
   // Dungeon wave spawn
   useEffect(() => {
@@ -383,11 +394,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       atk: Math.round(e.atk * activeDungeon.enemyAtkMult),
       appraised: true,
     }));
-    setEnemies(scaled);
-    setSelectedEnemyUid(scaled[0]?.uid ?? null);
-    setTurnNumber(1);
-    setSkillTurnCds([0, 0, 0, 0]);
-    setSystemTurnCd(0);
+    beginBattle(scaled);
+    setWildEvent(null);
     setLastLootSummary(null);
     setMobileTab('play');
     appendLog({
@@ -397,31 +405,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       rolls: [],
       tone: isBossWave ? 'danger' : 'warn',
     });
-  }, [activeDungeon, char?.currentZone, char?.level, appendLog]);
-
-  // PvP spawn
-  useEffect(() => {
-    if (!activePvp) {
-      lastPvpRoomRef.current = '';
-      return;
-    }
-    const key = activePvp.roomId ?? activePvp.opponentName;
-    if (lastPvpRoomRef.current === key) return;
-    lastPvpRoomRef.current = key;
-    const enemy = spawnPvpEnemyFromSession(activePvp);
-    setEnemies([enemy]);
-    setSelectedEnemyUid(enemy.uid);
-    setTurnNumber(1);
-    setLastLootSummary(null);
-    setMobileTab('play');
-    appendLog({
-      category: 'combat',
-      title: `PvP · ${activePvp.opponentName}`,
-      summary: `Lv.${activePvp.opponentLevel}`,
-      rolls: [],
-      tone: 'warn',
-    });
-  }, [activePvp, appendLog]);
+  }, [activeDungeon, char?.currentZone, char?.level, appendLog, beginBattle]);
 
   const useQuickPotion = useCallback((kind: 'hp' | 'mp') => {
     const s = useGameStore.getState();
@@ -507,6 +491,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         return;
       }
 
+      // Most road events ask for a decision; the rest are small finds
+      if (Math.random() < 0.8) {
+        const ev = pickWildEvent(char);
+        setWildEvent({ event: ev, result: null });
+        triggerFx({ kind: 'explore', label: ev.title, success: true });
+        setLastTelemetry(null);
+        appendLog({ category: 'explore', title: ev.title, summary: '', rolls: res.rolls, tone: 'neutral' });
+        return;
+      }
+
       const ev = res.event;
       if (ev.goldDelta && ev.goldDelta > 0) store.grantGold(ev.goldDelta, ev.title);
       if (ev.items) ev.items.forEach((it) => store.addItemToInventory(it));
@@ -523,33 +517,23 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       return;
     }
     if (res.enemies && res.enemies.length > 0) {
-      setEnemies(res.enemies);
-      setSelectedEnemyUid(res.enemies[0].uid);
-      setTurnNumber(1);
-      setDefendBuff(false);
-      setShieldHp(0);
-      setSkillTurnCds([0, 0, 0, 0]);
-      setSystemTurnCd(0);
+      beginBattle(res.enemies);
       triggerFx({ kind: 'explore', label: `Gặp ${res.enemies.length} quái` });
       setLastTelemetry({ title: DEPTH_SHORT_LABEL[selectedDepth.id], summary: `${res.enemies.length} quái`, rolls: res.rolls, tone: 'warn' });
       setRollSeq((n) => n + 1);
       sfx.playSystemDing?.();
       appendLog({ category: 'combat', title: `Gặp ${res.enemies.length} quái`, summary: '', rolls: res.rolls, tone: 'warn' });
     }
-  }, [char, derived, enemies, selectedDepth, store, triggerFx, appendLog, tourOpen]);
+  }, [char, derived, enemies, selectedDepth, store, triggerFx, appendLog, tourOpen, beginBattle]);
 
   const handleChallengeZoneBoss = useCallback(() => {
     if (!char || enemies.some((e) => e.hp > 0)) return;
     setLastLootSummary(null);
     const boss = spawnZoneBossEncounter(char.currentZone, char.level);
-    setEnemies([boss]);
-    setSelectedEnemyUid(boss.uid);
-    setTurnNumber(1);
-    setDefendBuff(false);
-    setShieldHp(0);
+    beginBattle([boss]);
     setLastTelemetry({ title: 'Boss vùng', summary: boss.name, rolls: [], tone: 'danger' });
-    appendLog({ category: 'combat', title: `Boss · ${boss.name}`, summary: '', rolls: [], tone: 'danger' });
-  }, [char, enemies, appendLog]);
+    appendLog({ category: 'combat', title: `Thủ lĩnh: ${boss.name}`, summary: '', rolls: [], tone: 'danger' });
+  }, [char, enemies, appendLog, beginBattle]);
 
   const handleHitWorldBoss = async () => {
     if (!char || !derived || !worldBoss || worldBoss.hp <= 0) return;
@@ -576,6 +560,70 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     }
   };
 
+  /** Adds EXP and handles level-ups. */
+  const gainExp = useCallback((amount: number) => {
+    const s = useGameStore.getState();
+    const c = s.character;
+    if (!c || amount <= 0) return;
+    const expRes = applyExpGain(c.level, c.exp, c.expToNext || computeNextLevelExp(c.level), amount);
+    s.updateCharacter((prev) => ({
+      ...prev,
+      level: Math.min(MAX_LEVEL, expRes.level),
+      exp: expRes.exp,
+      expToNext: expRes.expToNext,
+      unspentStatPoints: prev.unspentStatPoints + expRes.gainedLevels * 5,
+      skillPoints: (prev.skillPoints ?? 0) + expRes.gainedLevels,
+    }));
+    if (expRes.gainedLevels > 0) {
+      sfx.playLevelUp?.();
+      s.pushToast('Thăng cấp', `Lên cấp ${expRes.level}, nhận ${expRes.gainedLevels * 5} điểm thuộc tính`, 'system');
+    }
+  }, []);
+
+  const handleWildChoice = (choice: WildChoice) => {
+    if (!char || !derived || !wildEvent || wildEvent.result || getChoiceBlock(char, choice)) return;
+    const res = resolveWildChoice(char, wildEvent.event, choice, selectedDepth.rewardMult);
+    if (choice.costItem) store.consumeTemplateFromInventory(choice.costItem[0], choice.costItem[1]);
+    const o = res.outcome;
+    const share = (max: number, pctOfMax?: number) => Math.round((max * (pctOfMax ?? 0)) / 100);
+    store.updateCharacter((prev) => ({
+      ...prev,
+      gold: Math.max(0, prev.gold - (choice.costGold ?? 0) + res.gold),
+      // Road events hurt but never kill
+      hp: Math.max(1, Math.min(derived.maxHp, prev.hp + share(derived.maxHp, o.hpPct))),
+      mp: Math.max(0, Math.min(derived.maxMp, prev.mp + share(derived.maxMp, o.mpPct))),
+      stamina: Math.max(0, Math.min(derived.maxStamina, (prev.stamina ?? 0) + share(derived.maxStamina, o.staminaPct))),
+      unspentStatPoints: prev.unspentStatPoints + (o.statPoints ?? 0),
+      wildStory: res.story,
+    }));
+    res.items.forEach((it) => store.addItemToInventory(it));
+    if (o.expPct) gainExp(Math.round(((char.expToNext || computeNextLevelExp(char.level)) * o.expPct) / 100));
+    setWildEvent({ event: wildEvent.event, result: res });
+    if (res.success) sfx.playSystemDing?.();
+    else sfx.playHit();
+    appendLog({
+      category: 'explore',
+      title: `${wildEvent.event.title}: ${choice.label}`,
+      summary: o.text,
+      rolls: res.chance === null ? [] : [{ label: choice.label, formula: `1d100 ≤ ${res.chance}%`, rolled: res.rolled!, target: res.chance, success: res.success }],
+      tone: res.success ? 'good' : 'danger',
+    });
+  };
+
+  const handleWildContinue = () => {
+    const fight = wildEvent?.result?.outcome.fight;
+    setWildEvent(null);
+    if (!fight || !char) return;
+    for (let i = 0; i < 80; i++) {
+      const foes = rollWildEncounter(char.currentZone, selectedDepth, char.level, false).enemies;
+      if (foes?.length) {
+        beginBattle(foes);
+        appendLog({ category: 'combat', title: `Gặp ${foes.length} quái`, summary: '', rolls: [], tone: 'warn' });
+        return;
+      }
+    }
+  };
+
   const processDefeatedEnemies = useCallback(
     (defeated: NumericEnemy[], remainingAlive: NumericEnemy[]) => {
       const s = useGameStore.getState();
@@ -586,14 +634,15 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const itemNames: string[] = [];
       const lootRolls: RngRollRecord[] = [];
 
+      const legacyMult = 1 + s.legacyBonusPct / 100;
+      const goldMult = legacyMult * (getPlaystyle(c.systemId).id === 'tycoon' ? 1.2 : 1);
       for (const d of defeated) {
-        totalExp += d.expReward;
+        totalExp += Math.round(d.expReward * legacyMult);
         const r = rollEnemyLootDrops(d, selectedDepth.rewardMult, c.baseStats?.luk ?? 10);
         lootRolls.push(...r.rolls);
         for (const entry of r.loot) {
           if (entry.kind === 'gold' && entry.goldAmount) {
-            totalGold += entry.goldAmount;
-            s.grantGold(entry.goldAmount, 'Chiến lợi phẩm');
+            totalGold += s.grantGold(Math.round(entry.goldAmount * goldMult), 'Chiến lợi phẩm');
           } else if (entry.item) {
             s.addItemToInventory(entry.item);
             itemNames.push(entry.item.name);
@@ -601,31 +650,20 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         }
       }
 
-      if (totalExp > 0) {
-        const expRes = applyExpGain(c.level, c.exp, c.expToNext || computeNextLevelExp(c.level), totalExp);
-        const bossDefeatedCount = defeated.filter((d) => d.isBoss).length;
-        s.updateCharacter((prev) => ({
-          ...prev,
-          level: Math.min(MAX_LEVEL, expRes.level),
-          exp: expRes.exp,
-          expToNext: expRes.expToNext,
-          unspentStatPoints: prev.unspentStatPoints + expRes.gainedLevels * 5,
-          skillPoints: (prev.skillPoints ?? 0) + expRes.gainedLevels,
-          kills: prev.kills + defeated.length,
-          bossKills: (prev.bossKills ?? 0) + bossDefeatedCount,
-        }));
-        if (expRes.gainedLevels > 0) {
-          sfx.playLevelUp?.();
-          s.pushToast('Thăng cấp', `Lv.${expRes.level} (+${expRes.gainedLevels * 5} điểm)`, 'system');
-        }
-      }
+      const bossDefeatedCount = defeated.filter((d) => d.isBoss).length;
+      s.updateCharacter((prev) => ({
+        ...prev,
+        kills: prev.kills + defeated.length,
+        bossKills: (prev.bossKills ?? 0) + bossDefeatedCount,
+      }));
+      gainExp(totalExp);
 
       setLastLootSummary({ exp: totalExp, gold: totalGold, items: itemNames });
       setSessionStats((prev) => ({ ...prev, kills: prev.kills + defeated.length }));
 
       appendLog({
         category: 'loot',
-        title: `+${totalExp} EXP · +${totalGold} LT`,
+        title: `Nhận ${totalExp} EXP, ${totalGold} LT`,
         summary: itemNames.join(', '),
         rolls: lootRolls,
         tone: 'good',
@@ -642,10 +680,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       }
 
       if (remainingAlive.length === 0) {
-        if (s.activePvp) {
-          const wonReward = 120 + (s.activePvp.opponentLevel ?? 1) * 15;
-          s.endPvpSession(true, `+${wonReward} LT, +22 Elo`, c.gold + wonReward, c.pvpRating + 22);
-        } else if (s.activeDungeon && !s.activeDungeon.cleared) {
+        if (s.activeDungeon && !s.activeDungeon.cleared) {
           if (s.activeDungeon.wave < s.activeDungeon.totalWaves) {
             s.advanceDungeonWave();
           } else {
@@ -655,7 +690,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         }
       }
     },
-    [selectedDepth.rewardMult, appendLog]
+    [selectedDepth.rewardMult, appendLog, gainExp]
   );
 
   const executeCommand = useCallback(
@@ -706,11 +741,12 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       if (res.didCrit) setSessionStats((p) => ({ ...p, crits: p.crits + 1 }));
       const mpRecover = command === 'defend' ? Math.round(derived.maxMp * 0.14) : 0;
-      if (res.playerDelta.hp !== 0 || res.playerDelta.mp !== 0 || mpRecover > 0 || res.capturedPet) {
+      if (res.playerDelta.hp !== 0 || res.playerDelta.mp !== 0 || res.playerDelta.gold !== 0 || mpRecover > 0 || res.capturedPet) {
         store.updateCharacter((prev) => ({
           ...prev,
           hp: Math.max(1, Math.min(derived.maxHp, prev.hp + res.playerDelta.hp)),
           mp: Math.max(0, Math.min(derived.maxMp, prev.mp + res.playerDelta.mp + mpRecover)),
+          gold: Math.max(0, prev.gold + res.playerDelta.gold),
           pets: res.capturedPet ? [...prev.pets, res.capturedPet] : prev.pets,
         }));
       }
@@ -738,7 +774,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       const dmgRoll = res.rolls.find((r) => r.label.includes('Sát thương') || r.label.includes('BẠO KÍCH'));
       const hitLabel =
         command === 'defend'
-          ? '+DEF · +MP'
+          ? 'Giảm đòn, hồi MP'
           : command === 'capture'
             ? res.capturedPet
               ? 'BẮT ĐƯỢC'
@@ -753,9 +789,9 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       const baseFx: Omit<ActionVisualEvent, 'id'> =
         command === 'skill'
-          ? { kind: 'skill', color: skillDef?.color ?? '#d4a853', isSupport: Boolean(res.playerDelta.shieldHp > 0 && !dmgRoll), isCrit: res.didCrit, label: hitLabel, success: res.tone !== 'warn' }
+          ? { kind: 'skill', color: skillDef?.color ?? '#e3b04b', isSupport: Boolean(res.playerDelta.shieldHp > 0 && !dmgRoll), isCrit: res.didCrit, label: hitLabel, success: res.tone !== 'warn' }
           : command === 'system_skill'
-            ? { kind: 'system', color: '#d4a853', isCrit: true, label: hitLabel }
+            ? { kind: 'system', color: '#e3b04b', isCrit: true, label: hitLabel }
             : command === 'defend'
               ? { kind: 'defend', label: hitLabel }
               : command === 'capture'
@@ -764,14 +800,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       if (res.escaped) {
         triggerFx({ kind: 'dodge', label: 'RÚT LUI' });
-        setEnemies([]);
-        setSelectedEnemyUid(null);
-        setDefendBuff(false);
-        setShieldHp(0);
-        setCombatBusy(false);
-        if (store.activePvp) {
-          store.endPvpSession(false, 'Đã rút lui', char.gold, Math.max(800, char.pvpRating - 10));
-        }
+        endBattle();
         return;
       }
 
@@ -780,11 +809,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       if (aliveAfterPlayer.length === 0) {
         triggerFx(baseFx);
-        setEnemies([]);
-        setSelectedEnemyUid(null);
-        setDefendBuff(false);
-        setShieldHp(0);
-        setCombatBusy(false);
+        endBattle();
         return;
       }
 
@@ -795,6 +820,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         defendBuff: defendBuff || res.playerDelta.defendBuff,
         shieldHp: shieldHp + res.playerDelta.shieldHp,
         isNight: false,
+        fx: { ...battleFx, ...res.playerDelta.fx },
       });
 
       triggerFx({
@@ -809,18 +835,10 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       if (eTurn.playerHpLoss > 0) {
         const curHpAfter = (useGameStore.getState().character?.hp ?? char.hp) - eTurn.playerHpLoss;
         if (curHpAfter <= 0) {
-          if (store.activePvp) {
-            store.endPvpSession(false, `Thua ${store.activePvp.opponentName}`, char.gold, Math.max(800, char.pvpRating - 14));
-            store.updateCharacter((p) => ({ ...p, hp: Math.max(20, Math.round(derived.maxHp * 0.25)) }));
-            setEnemies([]);
-            setCombatBusy(false);
-            return;
-          }
           const ward = store.tryNearDeathOrRevive('revive');
           if (!ward.triggered) {
             store.markCharacterDead('Gục ngã trong giao tranh');
-            setEnemies([]);
-            setCombatBusy(false);
+            endBattle();
             return;
           }
         } else {
@@ -846,13 +864,14 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       setSelectedEnemyUid((prevUid) => (finalAlive.some((e) => e.uid === prevUid) ? prevUid : finalAlive[0]?.uid ?? null));
       setDefendBuff(false);
       setShieldHp(0);
-      setSkillTurnCds((prev) => prev.map((v) => Math.max(0, v - 1)) as [number, number, number, number]);
-      setSystemTurnCd((v) => Math.max(0, v - 1));
+      setBattleFx(eTurn.fx);
+      setSkillTurnCds((prev) => prev.map((v) => Math.max(0, v - 1 + eTurn.cooldownPenalty)) as [number, number, number, number]);
+      setSystemTurnCd((v) => Math.max(0, v - 1 + eTurn.cooldownPenalty));
       setTurnNumber((n) => n + 1);
       store.drainActivePetsHunger(1);
       setCombatBusy(false);
     },
-    [char, derived, combatBusy, enemies, skillTurnCds, systemTurnCd, selectedEnemyUid, appendLog, turnNumber, defendBuff, shieldHp, processDefeatedEnemies, store, triggerFx]
+    [char, derived, combatBusy, enemies, skillTurnCds, systemTurnCd, selectedEnemyUid, appendLog, turnNumber, defendBuff, shieldHp, processDefeatedEnemies, store, triggerFx, battleFx, endBattle]
   );
 
   const isAdminBypass = Boolean(store.adminBypassGates && authUser?.role === 'admin');
@@ -874,7 +893,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       s.pushToast('Auto-Pilot tạm dừng', 'Nhân vật đã gục', 'warn');
       return;
     }
-    if (s.activeModal !== null || combatBusy) return;
+    if (s.activeModal !== null || s.activePvp || combatBusy) return;
 
     const fishLoc = getFishingLocationForZone(curChar.currentZone);
     const autoFishSt = getDailyAutoFishStatus(curChar.fishing);
@@ -912,7 +931,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       systemTurnCd,
       hpPotCount: curHpPots,
       mpPotCount: curMpPots,
-      inPvp: Boolean(s.activePvp),
+      inPvp: false,
       inDungeon: Boolean(s.activeDungeon && !s.activeDungeon.cleared),
       canAutoFish,
       hasFarmWork,
@@ -1077,7 +1096,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       if (k === 'm') return navigate('market');
       if (k === 'v') return navigate('pvp');
       if (k === 'n') return navigate('fishing');
-      if (activeModal !== null) return;
+      if (activeModal !== null || activePvp) return;
       if (k === 'a') executeCommand('basic_attack');
       else if (k === 'q') executeCommand('skill', 0);
       else if (k === 'e') executeCommand('skill', 1);
@@ -1095,7 +1114,12 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModal, authUser?.role, autoPilotUnlocked, char, drawerOpenLg, executeCommand, isAdminBypass, navigate, store, useQuickPotion]);
+  }, [activeModal, activePvp, authUser?.role, autoPilotUnlocked, char, drawerOpenLg, executeCommand, isAdminBypass, navigate, store, useQuickPotion]);
+
+  // A duel takes over the main area, so bring the player to it
+  useEffect(() => {
+    if (activePvp) setMobileTab('play');
+  }, [activePvp]);
 
   const sendChat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1147,6 +1171,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   ).length;
 
   const currentCitadel = getCitadelForZone(char.currentZone);
+  const hazard = getZoneEnvironmentHazard(char.currentZone);
+  const playstyle = getPlaystyle(char.systemId);
   const autoWinEstimate = estimateAutoCombatWinChance({
     char,
     derived: effectiveDerived,
@@ -1157,7 +1183,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const expTarget = char.expToNext || computeNextLevelExp(char.level);
   const headerBtn =
-    'inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-2.5 text-[11px] font-medium text-[#d6cfc3] hover:border-[#d4a853]/50 hover:text-[#f4f2ee] cursor-pointer lg:h-8 lg:min-w-8';
+    'inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-[4px] border border-[rgba(244,234,214,0.12)] bg-[#311914] px-2.5 text-[11px] font-medium text-[#e3d3ba] hover:border-[#e3b04b]/50 hover:text-[#f4ead6] cursor-pointer lg:h-8 lg:min-w-8';
   const ic = 'h-4 w-4 stroke-[1.5]';
   const allNavGroups: Array<{ title: string; items: NavItemDef[] }> = [
     {
@@ -1229,33 +1255,33 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       : char.unspentStatPoints > 0
         ? { label: 'Cộng chỉ số', hint: `Bạn còn ${char.unspentStatPoints} điểm thuộc tính tự do chưa phân bổ.`, modal: 'inventory' }
         : (char.kills ?? 0) === 0
-          ? { label: 'Vào Chiến đấu', hint: 'Bấm Dò tìm (1d100) để gặp trận quái đầu tiên và nhận EXP + Linh Thạch.', modal: null }
+          ? { label: 'Vào Chiến đấu', hint: 'Bấm Dò tìm để gặp trận quái đầu tiên và nhận EXP + Linh Thạch.', modal: null }
           : { label: 'Xem Nhiệm vụ', hint: 'Mở Công hội để nhận nhiệm vụ tân thủ hoặc nhiệm vụ ngày tăng tiến độ.', modal: 'guild' };
 
   const renderBadge = (id: ModalId) => {
     if (id !== null) {
       const reqFeature = modalFeatureMap[id];
       if (reqFeature && !isFeatureUnlocked(char, reqFeature, isAdminBypass)) {
-        return <Lock className="h-3.5 w-3.5 text-[#9c968c]" />;
+        return <Lock className="h-3.5 w-3.5 text-[#bda68a]" />;
       }
     }
     if (id === 'progress') {
       if (readyMilestoneCount > 0) {
-        return <span className="rounded bg-[#d4a853] px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-[#12100e]">+{readyMilestoneCount}</span>;
+        return <span className="rounded bg-[#e3b04b] px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-[#24110e]">+{readyMilestoneCount}</span>;
       }
-      return <span className="font-mono-num text-[11px] text-[#9c968c]">{unlockedFeatureCount}/{PROGRESSION_MILESTONES.length}</span>;
+      return <span className="font-mono-num text-[11px] text-[#bda68a]">{unlockedFeatureCount}/{PROGRESSION_MILESTONES.length}</span>;
     }
     if (id === 'guild' && claimableTutorialCount > 0) {
-      return <span className="rounded bg-[#d4a853] px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-[#12100e]">+{claimableTutorialCount}</span>;
+      return <span className="rounded bg-[#e3b04b] px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-[#24110e]">+{claimableTutorialCount}</span>;
     }
     if (id === 'inventory' && char.unspentStatPoints > 0) {
-      return <span className="font-mono-num text-[11px] text-[#d4a853]">+{char.unspentStatPoints}</span>;
+      return <span className="font-mono-num text-[11px] text-[#e3b04b]">+{char.unspentStatPoints}</span>;
     }
     if (id === 'pets') {
-      return <span className="font-mono-num text-[11px] text-[#9c968c]">{activePetsCount}/{derived.maxActivePets}</span>;
+      return <span className="font-mono-num text-[11px] text-[#bda68a]">{activePetsCount}/{derived.maxActivePets}</span>;
     }
     if (id === null && inBattle) {
-      return <span className="h-1.5 w-1.5 rounded-full bg-[#dc4c4c]" />;
+      return <span className="h-1.5 w-1.5 rounded-full bg-[#c53a24]" />;
     }
     return null;
   };
@@ -1263,13 +1289,13 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const renderBar = (label: string, cur: number, max: number, color: string) => (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-xs">
-        <span className="text-[#b5b0a6]">{label}</span>
-        <span className="font-mono-num text-[#f4f2ee]">
+        <span className="text-[#cdb99c]">{label}</span>
+        <span className="font-mono-num text-[#f4ead6]">
           {Math.round(cur).toLocaleString()}
-          <span className="text-[#9c968c]">/{Math.round(max).toLocaleString()}</span>
+          <span className="text-[#bda68a]">/{Math.round(max).toLocaleString()}</span>
         </span>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-[4px] bg-[#0f0f11]">
+      <div className="h-1.5 w-full overflow-hidden rounded-[4px] bg-[#1b0d0a]">
         <div className="h-full rounded-[4px]" style={{ width: `${pct(cur, max)}%`, backgroundColor: color }} />
       </div>
     </div>
@@ -1285,16 +1311,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         type="button"
         aria-current={active ? 'page' : undefined}
         onClick={() => navigate(item.id)}
-        className={`flex h-10 w-full items-center justify-between rounded-[7px] px-2 text-xs font-medium transition-colors cursor-pointer lg:h-8 ${
+        className={`flex h-10 w-full items-center justify-between rounded-[4px] px-2 text-xs font-medium transition-colors cursor-pointer lg:h-8 ${
           active
-            ? 'bg-[#26221a] text-[#f4f2ee]'
+            ? 'bg-[#40231c] text-[#f4ead6]'
             : locked
-              ? 'text-[#a39d93] hover:bg-[#1a1a1e] hover:text-[#e0dbd2]'
-              : 'text-[#d6cfc3] hover:bg-[#1a1a1e] hover:text-[#f4f2ee]'
+              ? 'text-[#bda68a] hover:bg-[#311914] hover:text-[#e3d3ba]'
+              : 'text-[#e3d3ba] hover:bg-[#311914] hover:text-[#f4ead6]'
         }`}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <span className={`shrink-0 ${active ? 'text-[#d4a853]' : 'text-[#b0a89b]'}`}>{item.icon}</span>
+          <span className={`shrink-0 ${active ? 'text-[#e3b04b]' : 'text-[#cdb99c]'}`}>{item.icon}</span>
           <span className="truncate">{item.label}</span>
         </span>
         <span className="shrink-0">{renderBadge(item.id)}</span>
@@ -1307,7 +1333,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       <nav aria-label="Điều hướng chính" className="space-y-2.5">
         {navGroups.map((group) => (
           <div key={group.title} className="space-y-0.5">
-            <div className="px-2 pb-0.5 text-[11px] font-medium text-[#b0a89b]">{group.title}</div>
+            <div className="px-2 pb-0.5 text-[11px] font-medium text-[#cdb99c]">{group.title}</div>
             {group.items.map((item) => renderNavItem(item))}
           </div>
         ))}
@@ -1317,7 +1343,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
               type="button"
               aria-expanded={showLockedNav}
               onClick={() => setShowLockedNav((v) => !v)}
-              className="flex h-10 w-full items-center justify-between rounded-[7px] px-2 text-xs text-[#a39d93] hover:bg-[#1a1a1e] hover:text-[#e0dbd2] cursor-pointer lg:h-8"
+              className="flex h-10 w-full items-center justify-between rounded-[4px] px-2 text-xs text-[#bda68a] hover:bg-[#311914] hover:text-[#e3d3ba] cursor-pointer lg:h-8"
             >
               <span className="flex items-center gap-2">
                 <Lock className="h-4 w-4 stroke-[1.5]" />
@@ -1331,36 +1357,36 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
       </nav>
 
       {/* Character Stats & Active Injuries Card */}
-      <div className="rounded-[9px] border border-[rgba(244,242,238,0.08)] bg-[#141417] p-2.5 text-[11px] space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] font-medium text-[#9c968c]">
+      <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] p-2.5 text-[11px] space-y-1.5">
+        <div className="flex items-center justify-between text-[11px] font-medium text-[#bda68a]">
           <span>Chỉ số nhân vật</span>
-          <span className="font-mono-num text-[#d4a853]">LC {derived.powerScore.toLocaleString()}</span>
+          <span className="font-mono-num text-[#e3b04b]">LC {derived.powerScore.toLocaleString()}</span>
         </div>
         <div className="space-y-0.5 font-mono-num">
           <div className="flex justify-between">
-            <span className="font-sans text-[#9c968c]">ATK / DEF</span>
-            <span className="text-[#f4f2ee]">
+            <span className="font-sans text-[#bda68a]">ATK / DEF</span>
+            <span className="text-[#f4ead6]">
               {Math.round(effectiveDerived.physAtk * injury.atkMult)} / {Math.round(effectiveDerived.defense)}
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="font-sans text-[#9c968c]">INT / AGI / LUK</span>
-            <span className="text-[#e0dbd2]">
+            <span className="font-sans text-[#bda68a]">INT / AGI / LUK</span>
+            <span className="text-[#e3d3ba]">
               {totalInt} / {totalAgi} / {totalLuk}
             </span>
           </div>
           <div className="flex justify-between items-center gap-1 whitespace-nowrap">
-            <span className="font-sans text-[#9c968c] text-[11px]">Trúng/Bạo/Né</span>
-            <span className="text-[#3ea875] text-[11px]">
+            <span className="font-sans text-[#bda68a] text-[11px]">Trúng/Bạo/Né</span>
+            <span className="text-[#8fd6b4] text-[11px]">
               {basicPreview.hitChancePct}%·{Math.round(derived.critRate * 100)}%·{liveDodgePct}%
             </span>
           </div>
         </div>
 
-        <div className="border-t border-[rgba(244,242,238,0.07)] pt-1.5 space-y-1">
+        <div className="border-t border-[rgba(244,234,214,0.07)] pt-1.5 space-y-1">
           <div className="flex items-center justify-between gap-1">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9c968c]">
-              <Stethoscope className="h-3 w-3 text-[#d4a853]" />
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#bda68a]">
+              <Stethoscope className="h-3 w-3 text-[#e3b04b]" />
               <span>Chấn thương</span>
             </span>
             {injury.activeLabels.length > 0 && (
@@ -1370,14 +1396,14 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   store.treatPlayerInjuries();
                   store.completeTutorialStep('tut_treat_or_rest');
                 }}
-                className="rounded-[5px] border border-[#3ea875]/45 bg-[#121e18] px-1.5 py-0.5 text-[11px] font-medium text-[#3ea875] hover:bg-[#17281f] cursor-pointer whitespace-nowrap"
+                className="rounded-[5px] border border-[#62b894]/45 bg-[#1f3329] px-1.5 py-0.5 text-[11px] font-medium text-[#8fd6b4] hover:bg-[#1f3329] cursor-pointer whitespace-nowrap"
               >
                 {treatLabel}
               </button>
             )}
           </div>
           {injury.activeLabels.length === 0 ? (
-            <div className="rounded-[6px] border border-[#3ea875]/25 bg-[#121c17] px-2 py-1 text-[11px] text-[#3ea875]">
+            <div className="rounded-[6px] border border-[#62b894]/25 bg-[#1f3329] px-2 py-1 text-[11px] text-[#8fd6b4]">
               Thể trạng ổn định
             </div>
           ) : (
@@ -1387,8 +1413,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   key={lbl.id}
                   className={`flex items-start gap-1.5 rounded-[6px] border px-2 py-1 text-[11px] ${
                     lbl.severity === 'danger'
-                      ? 'border-[#dc4c4c]/40 bg-[#201214] text-[#fca5a5]'
-                      : 'border-[#d4a853]/40 bg-[#201c13] text-[#f0cb78]'
+                      ? 'border-[#c53a24]/40 bg-[#4a1a12] text-[#ffb7a3]'
+                      : 'border-[#e3b04b]/40 bg-[#2b1511] text-[#f0cb78]'
                   }`}
                 >
                   <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
@@ -1407,58 +1433,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
   const combatHomeContent = (
     <div className="space-y-2.5">
-      {!inBattle && (
-        <>
-      <section className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#161619] px-3 py-2">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <h1 className="text-sm font-semibold text-[#f4f2ee] shrink-0">
-            {ZONES[char.currentZone]?.name ?? 'Đại Lục Vạn Giới'}
-          </h1>
-          {(() => {
-            const hz = getZoneEnvironmentHazard(char.currentZone);
-            return hz ? (
-              <span
-                title={`${hz.label}: ${hz.summary}. ${hz.counterHint}`}
-                className="inline-flex items-center gap-1 rounded-[6px] border border-[#e5484d]/40 bg-[#231416] px-2 py-0.5 text-[11px] font-medium text-[#f2a3a6] cursor-help"
-              >
-                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>{hz.label} ({hz.summary})</span>
-              </span>
-            ) : null;
-          })()}
-        </div>
-        <div className="flex items-center flex-wrap gap-1.5">
-          {coopPartner && (
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-[6px] border border-[#3ea875]/40 bg-[#121e18] px-2 py-1 text-[11px] font-medium text-[#3ea875]">
-              Đội: {coopPartner.name} (+15%)
-            </span>
-          )}
-          <button
-            onClick={() => navigate('city')}
-            className="inline-flex items-center gap-1 rounded-[7px] border border-[#d4a853]/40 bg-[#201d17] min-h-9 px-2.5 text-[11px] lg:min-h-8 font-medium text-[#d4a853] hover:bg-[#2a251c] cursor-pointer"
-          >
-            <Building2 className="h-3.5 w-3.5 stroke-[1.5]" />
-            <span>{currentCitadel.shortName}</span>
-          </button>
-          <button
-            data-tour="rest"
-            onClick={handleQuickRest}
-            title="Nghỉ tạm dã ngoại chỉ hồi +25% HP/MP/TL (CD 20s). Vào Quán Trọ Thành Trì để hồi đầy 100%."
-            className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] min-h-9 px-2.5 text-[11px] lg:min-h-8 font-medium text-[#f4f2ee] hover:border-[#3ea875]/60 cursor-pointer"
-          >
-            <Heart className="h-3.5 w-3.5 stroke-[1.5] text-[#3ea875]" />
-            <span>Nghỉ +25%</span>
-          </button>
-          <button
-            onClick={() => navigate('rift')}
-            className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] min-h-9 px-2.5 text-[11px] lg:min-h-8 font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
-          >
-            <Compass className="h-3.5 w-3.5 stroke-[1.5]" />
-            <span>Đổi vùng</span>
-          </button>
-        </div>
-      </section>
-
+      {!inBattle && !wildEvent && (
       <NextStepCard
         char={char}
         maxHp={derived.maxHp}
@@ -1471,40 +1446,344 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         onClaimMilestone={store.claimProgressionMilestone}
         onOpenGuide={() => setGuideOpen(true)}
       />
-        </>
       )}
 
-      {autoPilotUnlocked && (
-      <section className={`flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 transition-colors ${
+      <div className="relative">
+      <ActionStage
+        zoneId={char.currentZone}
+        avatar={char.avatar}
+        activePetsCount={activePetsCount}
+        enemies={enemies}
+        selectedEnemyUid={selectedEnemyUid}
+        depthLabel={DEPTH_SHORT_LABEL[selectedDepth.id]}
+        actionFx={actionFx}
+      />
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-3 p-3 sm:p-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl leading-none text-[#f4ead6] [text-shadow:0_2px_8px_#140806] sm:text-3xl">
+            {ZONES[char.currentZone]?.name ?? 'Đại Lục Vạn Giới'}
+          </h1>
+          <p className="mt-1 text-xs text-[#f4ead6] [text-shadow:0_1px_4px_#140806]">
+            {inBattle
+              ? activeDungeon
+                ? `Hầm ngục ${activeDungeon.rank}, đợt ${activeDungeon.wave}/${activeDungeon.totalWaves}, lượt ${turnNumber}`
+                : `Lượt ${turnNumber}`
+              : `Danh tiếng: ${describeKarma(getWildStory(char).karma)}`}
+          </p>
+          {hazard && (
+            <p title={hazard.counterHint} className="pointer-events-auto mt-1 inline-flex items-center gap-1 text-xs text-[#ffb7a3] [text-shadow:0_1px_4px_#140806]">
+              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+              {hazard.label}: {hazard.summary}
+            </p>
+          )}
+        </div>
+        {inBattle && (battleFx.ally || battleFx.reflectPct > 0 || battleFx.evade) && (
+          <div className="shrink-0 space-y-0.5 text-right text-xs font-semibold text-[#8fd6b4] [text-shadow:0_1px_4px_#140806]">
+            {battleFx.ally && <div>{battleFx.ally.name} hỗ trợ {battleFx.ally.turns} lượt</div>}
+            {battleFx.reflectPct > 0 && <div>Phản {Math.round(battleFx.reflectPct)}% sát thương</div>}
+            {battleFx.evade && <div>Ẩn thân, né đòn kế tiếp</div>}
+          </div>
+        )}
+      </div>
+      </div>
+
+      {inBattle ? (
+        <section data-tour="combat" className="rounded-[6px] border border-[rgba(227,176,75,0.28)] bg-[#2b1511] p-3 space-y-2.5">
+          <div data-tour="enemy" className={`grid gap-2 ${enemies.length >= 2 ? 'grid-cols-2' : 'grid-cols-1'} ${enemies.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+            {enemies.map((e) => (
+              <EnemyCard key={e.uid} enemy={e} selected={targetEnemy?.uid === e.uid} onSelect={() => setSelectedEnemyUid(e.uid)} />
+            ))}
+          </div>
+
+          {lastTelemetry && (
+            <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#24110e] px-2.5 py-2">
+              {primaryGaugeRoll ? (
+                <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />
+              ) : (
+                <div className="text-xs text-[#f4ead6]">{lastTelemetry.summary}</div>
+              )}
+              {primaryGaugeRoll && lastTelemetry.summary && <div className="mt-1 text-xs text-[#e3d3ba]">{lastTelemetry.summary}</div>}
+            </div>
+          )}
+
+          <div className="combat-actions sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-3 -mb-3 space-y-1.5 rounded-b-[10px] border-t border-[rgba(244,234,214,0.08)] bg-[#2b1511] p-2 lg:static lg:m-0 lg:border-0 lg:p-0">
+            <div className="grid grid-cols-5 gap-1.5">
+              <button
+                data-tour="attack"
+                onClick={() => executeCommand('basic_attack')}
+                disabled={combatBusy}
+                className="rounded-[6px] border border-[#e3b04b]/55 bg-[#311914] min-h-[52px] min-w-0 p-1.5 sm:p-2 lg:p-2.5 text-left hover:bg-[#40231c] disabled:opacity-45 cursor-pointer space-y-0.5"
+              >
+                <div className="flex items-center justify-between text-xs font-medium text-[#f4ead6]">
+                  <span>Đánh</span>
+                  <span className="sys-keycap">A</span>
+                </div>
+                <div className="font-mono-num text-[11px] text-[#cdb99c]">
+                  <span className="hidden sm:inline">{basicPreview.hitChancePct}%, </span>{basicPreview.minDmg}–{basicPreview.maxDmg}
+                </div>
+              </button>
+
+              {(() => {
+                const canParryHeavy = enemies.some(shouldGuardAgainst);
+                return (
+                  <button
+                    onClick={() => executeCommand('defend')}
+                    disabled={combatBusy}
+                    title={canParryHeavy ? 'Địch sắp tung trọng kích! Bấm Thủ [D] để đỡ hoàn hảo (-45% ST) và phản kích!' : 'Tăng DEF, né đòn và hồi MP'}
+                    className={`rounded-[6px] border min-h-[52px] min-w-0 p-1.5 sm:p-2 lg:p-2.5 text-left hover:bg-[#40231c] disabled:opacity-45 cursor-pointer space-y-0.5 ${
+                      canParryHeavy
+                        ? 'border-[#e3b04b]/70 bg-[#311914]'
+                        : 'border-[rgba(244,234,214,0.12)] bg-[#311914]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-medium text-[#f4ead6]">
+                      <span>Thủ</span>
+                      <span className="sys-keycap">D</span>
+                    </div>
+                    <div className={`font-mono-num text-[11px] ${canParryHeavy ? 'font-semibold text-[#f0cb78]' : 'text-[#8fd6b4]'}`}>
+                      {canParryHeavy ? 'Nên thủ!' : layout === 'mobile' ? '+DEF' : 'Giảm đòn, hồi MP'}
+                    </div>
+                  </button>
+                );
+              })()}
+
+              <button
+                onClick={() => executeCommand('system_skill')}
+                disabled={combatBusy || systemTurnCd > 0 || char.mp < sysSkillPreview.mpCost}
+                title={`${playstyle.name}: ${playstyle.ultimate} Tốn ${sysSkillPreview.mpCost} MP, hồi ${sysSkillPreview.cdTurns} lượt.`}
+                className="rounded-[6px] border border-[rgba(244,234,214,0.12)] bg-[#311914] min-h-[52px] min-w-0 p-1.5 sm:p-2 lg:p-2.5 text-left hover:bg-[#40231c] disabled:opacity-40 cursor-pointer space-y-0.5"
+              >
+                <div className="flex items-center justify-between gap-1 text-xs font-medium text-[#f4ead6]">
+                  <span className="truncate">{layout === 'mobile' ? 'Tuyệt kỹ' : sysDef?.activeSkillName ?? 'Hệ thống'}</span>
+                  <span className="sys-keycap shrink-0">Z</span>
+                </div>
+                <div className="font-mono-num text-[11px] text-[#e3b04b]">
+                  {systemTurnCd > 0
+                    ? `Hồi ${systemTurnCd}L`
+                    : char.mp < sysSkillPreview.mpCost
+                      ? `Cần ${sysSkillPreview.mpCost} MP`
+                      : layout === 'mobile'
+                        ? `${sysSkillPreview.mpCost} MP`
+                        : sysSkillPreview.style.short}
+                </div>
+              </button>
+
+              <button
+                onClick={() => executeCommand('capture')}
+                disabled={combatBusy || !petsUnlocked || !targetEnemy || targetEnemy.isBoss}
+                className="rounded-[6px] border border-[rgba(244,234,214,0.12)] bg-[#311914] min-h-[52px] min-w-0 p-1.5 sm:p-2 lg:p-2.5 text-left hover:border-[#62b894]/60 disabled:opacity-40 cursor-pointer space-y-0.5"
+              >
+                <div className="flex items-center justify-between text-xs font-medium text-[#f4ead6]">
+                  <span>Bắt</span>
+                  <span className="sys-keycap">C</span>
+                </div>
+                <div className={`font-mono-num text-[11px] ${petsUnlocked ? 'text-[#8fd6b4]' : 'text-[#cdb99c]'}`}>
+                  {!petsUnlocked
+                    ? 'Chưa mở'
+                    : targetEnemy?.isBoss
+                      ? 'Không thể'
+                      : targetEnemy
+                        ? `${Math.min(92, Math.max(8, Math.round((targetEnemy.captureBaseRate + (1 - targetEnemy.hp / Math.max(1, targetEnemy.maxHp)) * 0.45 + (derived.captureBonus ?? 0)) * 100)))}%`
+                        : 'Chưa chọn địch'}
+                </div>
+              </button>
+
+              <button
+                onClick={() => executeCommand('flee')}
+                disabled={combatBusy}
+                title={injury.fleePenaltyPct > 0 ? `Bị trừ ${injury.fleePenaltyPct}% do chấn thương` : 'Rút lui khỏi giao tranh'}
+                className={`rounded-[6px] border min-h-[52px] min-w-0 p-1.5 sm:p-2 lg:p-2.5 text-left hover:bg-[#40231c] disabled:opacity-45 cursor-pointer space-y-0.5 ${
+                  injury.fleePenaltyPct > 0
+                    ? 'border-[#c53a24]/45 bg-[#2b1511]'
+                    : 'border-[rgba(244,234,214,0.12)] bg-[#311914]'
+                }`}
+              >
+                <div className="text-xs font-medium text-[#f4ead6]">Chạy</div>
+                <div className={`font-mono-num text-[11px] ${injury.fleePenaltyPct > 0 ? 'text-[#ff8f72]' : 'text-[#bda68a]'}`}>
+                  {liveFleePct}%{injury.fleePenaltyPct > 0 ? ` (-${injury.fleePenaltyPct}%)` : ''}
+                </div>
+              </button>
+            </div>
+
+            <div data-tour="skills" className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+              {(['Q', 'E', 'R', 'T'] as const).map((keyCap, idx) => {
+                const slotIdx = idx as 0 | 1 | 2 | 3;
+                const skId = char.equippedSkills[slotIdx];
+                const sk = skId ? SKILL_MAP[skId] : null;
+                const cd = skillTurnCds[slotIdx];
+                const preview = sk ? computePlayerAttackPreview(char, effectiveDerived, targetEnemy, sk) : null;
+                const lowMp = Boolean(sk && preview && char.mp < preview.mpCost);
+                return (
+                  <button
+                    key={keyCap}
+                    onClick={() => executeCommand('skill', slotIdx)}
+                    disabled={!sk || cd > 0 || lowMp || combatBusy}
+                    className="rounded-[6px] border border-[rgba(244,234,214,0.09)] bg-[#24110e] min-h-[52px] min-w-0 p-2 lg:p-2.5 text-left hover:border-[#e3b04b]/50 disabled:opacity-45 cursor-pointer space-y-0.5"
+                  >
+                    <div className="flex items-start justify-between gap-1 text-xs font-medium text-[#f4ead6]">
+                      <span className="truncate leading-snug">{sk ? sk.name : 'Ô kỹ năng trống'}</span>
+                      <span className="sys-keycap shrink-0">{keyCap}</span>
+                    </div>
+                    {sk && getSkillTrait(sk).label && <div className="truncate text-[11px] text-[#f0cb78]">{getSkillTrait(sk).label}</div>}
+                    {sk && preview ? (
+                      <div className={`font-mono-num text-[11px] ${lowMp ? 'text-[#ffb7a3]' : 'text-[#cdb99c]'}`}>
+                        {cd > 0
+                          ? `Hồi ${cd} lượt`
+                          : lowMp
+                            ? `Thiếu MP (cần ${preview.mpCost})`
+                            : preview.isSupport
+                              ? `Hỗ trợ, ${preview.mpCost} MP`
+                              : `${preview.minDmg}–${preview.maxDmg}, ${preview.mpCost} MP`}
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-[#cdb99c]">Gắn ở mục Nhân vật</div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      ) : wildEvent ? (
+        <WildEventCard char={char} event={wildEvent.event} result={wildEvent.result} onChoose={handleWildChoice} onContinue={handleWildContinue} />
+      ) : (
+        <section className="space-y-3">
+          {lastLootSummary && (
+            <div className="rounded-[4px] border border-[#62b894]/35 bg-[#1f3329] px-3 py-2.5 font-mono-num text-xs text-[#8fd6b4]">
+              <span className="text-sm font-semibold">Thắng trận.</span>{' '}
+              <span>+{lastLootSummary.exp} kinh nghiệm, +{lastLootSummary.gold} Linh Thạch{lastLootSummary.items.length > 0 ? `, ${lastLootSummary.items.join(', ')}` : ''}</span>
+            </div>
+          )}
+
+          {/* Depth is a road that leads away from the city, so it is drawn as one */}
+          <div role="radiogroup" aria-label="Đi sâu đến đâu" className="relative grid grid-cols-4 px-1 pt-1">
+            <div className="absolute left-[12.5%] right-[12.5%] top-[17px] h-0.5 bg-[#8a6350]" aria-hidden="true" />
+            <div
+              className="absolute left-[12.5%] top-[17px] h-0.5 bg-[#e3b04b]"
+              style={{ width: `${WILD_DEPTH_TIERS.findIndex((d) => d.id === selectedDepth.id) * 25}%` }}
+              aria-hidden="true"
+            />
+            {WILD_DEPTH_TIERS.map((d, i) => {
+              const active = selectedDepthId === d.id;
+              const passed = i <= WILD_DEPTH_TIERS.findIndex((x) => x.id === selectedDepth.id);
+              const gate = isDepthTierUnlocked(char, d.id, isAdminBypass);
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={!gate.unlocked}
+                  title={gate.unlocked ? d.desc : gate.reason}
+                  onClick={() => setSelectedDepthId(d.id)}
+                  className="relative flex min-w-0 flex-col items-center px-1 pb-1 text-center disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded-full border-2 ${
+                      active ? 'border-[#f4ead6] bg-[#e3b04b]' : passed ? 'border-[#e3b04b] bg-[#2b1511]' : 'border-[#8a6350] bg-[#2b1511]'
+                    }`}
+                  >
+                    {!gate.unlocked && <Lock className="h-3 w-3 text-[#cdb99c]" aria-hidden="true" />}
+                  </span>
+                  <span className={`mt-1.5 text-xs font-semibold leading-tight ${active ? 'text-[#f0cb78]' : gate.unlocked ? 'text-[#f4ead6]' : 'text-[#cdb99c]'}`}>{DEPTH_SHORT_LABEL[d.id]}</span>
+                  <span className="mt-0.5 text-[11px] leading-tight text-[#cdb99c]">
+                    {gate.unlocked ? `Hạng ${d.rankRange}, thưởng x${d.rewardMult.toFixed(1)}` : gate.reason}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              data-tour="explore"
+              onClick={handleExplore}
+              className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-[4px] bg-[#e3b04b] px-12 font-display text-xl text-[#24110e] cursor-pointer hover:brightness-105 sm:w-auto"
+            >
+              <Dices className="h-4 w-4 stroke-[1.5]" />
+              <span>{lastLootSummary ? 'Dò tìm tiếp' : 'Dò tìm'}</span>
+            </button>
+            <button
+              onClick={handleChallengeZoneBoss}
+              title="Thủ lĩnh mạnh hơn quái thường nhiều. Gục ngã khi không có bùa thế mạng là mất nhân vật."
+              className="inline-flex items-center gap-2 rounded-[4px] border border-[rgba(244,234,214,0.14)] bg-[#40231c] min-h-12 flex-1 justify-center px-4 text-xs sm:flex-none font-medium text-[#f4ead6] cursor-pointer hover:border-[#e3b04b]/60"
+            >
+              <Crown className="h-4 w-4 stroke-[1.5] text-[#e3b04b]" />
+              <span className="text-left leading-tight">
+                Boss vùng
+                <span className="block text-[11px] font-normal text-[#ffb7a3]">Rất nguy hiểm</span>
+              </span>
+            </button>
+            {worldBoss && worldBoss.hp > 0 && (
+              <button
+                onClick={handleHitWorldBoss}
+                className="inline-flex items-center gap-2 rounded-[4px] border border-[#e3b04b]/40 bg-[#e3b04b]/10 min-h-12 flex-1 justify-center px-4 text-xs sm:flex-none font-medium text-[#e3b04b] cursor-pointer"
+              >
+                <Flame className="h-4 w-4 stroke-[1.5]" />
+                <span className="font-mono-num">Boss thế giới: {Math.round(worldBoss.hp).toLocaleString()}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2 border-t border-[rgba(244,234,214,0.1)] pt-3">
+            {([
+              { key: 'city', label: currentCitadel.shortName, Icon: Building2, run: () => navigate('city'), title: 'Vào thành: quán trọ, chợ, nhiệm vụ' },
+              { key: 'rest', label: 'Nghỉ tạm, hồi 25%', Icon: Heart, run: handleQuickRest, title: 'Hồi 25% máu, năng lượng và thể lực. Dùng lại sau 20 giây.' },
+              { key: 'rift', label: 'Đổi vùng', Icon: Compass, run: () => navigate('rift'), title: 'Mở bản đồ' },
+            ] as const).map(({ key, label, Icon, run, title }) => (
+              <button
+                key={key}
+                type="button"
+                data-tour={key === 'rest' ? 'rest' : undefined}
+                onClick={run}
+                title={title}
+                className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] border border-[rgba(244,234,214,0.14)] px-3 text-xs font-medium text-[#f4ead6] hover:border-[#e3b04b]/60 cursor-pointer sm:flex-none"
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0 stroke-[1.6] text-[#e3b04b]" aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {lastTelemetry && !lastLootSummary && (
+            <div className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#24110e] p-3 space-y-2">
+              <div className="text-xs font-medium text-[#f4ead6]">{lastTelemetry.title}</div>
+              {primaryGaugeRoll && <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />}
+            </div>
+          )}
+        </section>
+      )}
+      {autoPilotUnlocked && inBattle && (
+      <section className={`flex flex-wrap items-center justify-between gap-2 rounded-[6px] border px-3 py-1.5 transition-colors ${
         autoPilot.enabled
-          ? 'border-[#3ea875]/45 bg-[#121916]'
-          : 'border-[rgba(244,242,238,0.08)] bg-[#161619]'
+          ? 'border-[#62b894]/45 bg-[#1f3329]'
+          : 'border-[rgba(244,234,214,0.08)] bg-[#2b1511]'
       }`}>
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setAutoPilot((p) => ({ ...p, enabled: !p.enabled }))}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
               autoPilot.enabled
-                ? 'bg-[#3ea875] text-[#0c120f] hover:bg-[#4ec088]'
-                : 'border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] text-[#f4f2ee] hover:border-[#d4a853]/60'
+                ? 'bg-[#62b894] text-[#12241b] hover:bg-[#62b894]'
+                : 'border border-[rgba(244,234,214,0.14)] bg-[#40231c] text-[#f4ead6] hover:border-[#e3b04b]/60'
             }`}
           >
-            {autoPilot.enabled ? <Pause className="h-3.5 w-3.5 stroke-[2]" /> : <Bot className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />}
+            {autoPilot.enabled ? <Pause className="h-3.5 w-3.5 stroke-[2]" /> : <Bot className="h-3.5 w-3.5 stroke-[1.5] text-[#e3b04b]" />}
             <span>{autoPilot.enabled ? 'Auto-Pilot: BẬT' : 'Auto-Pilot: TẮT'}</span>
             <span className={`rounded px-1 py-0.5 text-[11px] font-mono-num ${
-              autoPilot.enabled ? 'bg-black/20 text-[#0c120f]' : 'bg-[#2a2a30] text-[#b5b0a6]'
+              autoPilot.enabled ? 'bg-black/20 text-[#12241b]' : 'bg-[#4b2b22] text-[#cdb99c]'
             }`}>F8</span>
           </button>
 
-          <div className="inline-flex rounded-[7px] bg-[#0f0f11] p-0.5 border border-[rgba(244,242,238,0.08)]">
+          <div className="inline-flex rounded-[4px] bg-[#1b0d0a] p-0.5 border border-[rgba(244,234,214,0.08)]">
             {([1, 2, 3] as AutoPilotSpeed[]).map((spd) => (
               <button
                 key={spd}
                 onClick={() => setAutoPilot((p) => ({ ...p, speed: spd }))}
                 className={`rounded-[5px] px-2 py-1 text-[11px] font-mono-num font-medium cursor-pointer ${
                   autoPilot.speed === spd
-                    ? 'bg-[#26262b] text-[#d4a853]'
-                    : 'text-[#9c968c] hover:text-[#f4f2ee]'
+                    ? 'bg-[#4b2b22] text-[#e3b04b]'
+                    : 'text-[#bda68a] hover:text-[#f4ead6]'
                 }`}
               >
                 {spd}x
@@ -1525,8 +1804,8 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   onClick={() => setAutoPilot((p) => ({ ...p, [opt.key]: !p[opt.key] }))}
                   className={`rounded-[6px] border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
                     active
-                      ? 'border-[#d4a853]/45 bg-[#201d17] text-[#e9cb87]'
-                      : 'border-[rgba(244,242,238,0.08)] bg-[#141417] text-[#9c968c] hover:text-[#f4f2ee]'
+                      ? 'border-[#e3b04b]/45 bg-[#311914] text-[#f0cb78]'
+                      : 'border-[rgba(244,234,214,0.08)] bg-[#2b1511] text-[#bda68a] hover:text-[#f4ead6]'
                   }`}
                 >
                   {opt.label}
@@ -1539,7 +1818,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
           {isRiskyAutoContext && (
             <span
-              className="inline-flex items-center gap-1 rounded-[6px] border border-[#e5484d]/45 bg-[#241417] px-2 py-0.5 text-[11px] font-medium text-[#f2a3a6]"
+              className="inline-flex items-center gap-1 rounded-[6px] border border-[#c53a24]/45 bg-[#4a1a12] px-2 py-0.5 text-[11px] font-medium text-[#ffb7a3]"
               title="Độ khó hoặc tỉ lệ thua cao — cân nhắc đánh tay hoặc hồi phục trước khi bật Auto."
             >
               <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1562,12 +1841,12 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           )}
           {autoPilot.enabled ? (
             <>
-              <span className="h-2 w-2 rounded-full bg-[#3ea875] animate-pulse" />
-              <span className="text-[#3ea875] max-w-[180px] truncate">{autoStatus || 'Đang hỗ trợ'}</span>
-              <span className="text-[#9c968c]">· {autoActionCount} lượt</span>
+              <span className="h-2 w-2 rounded-full bg-[#62b894] animate-pulse" />
+              <span className="text-[#8fd6b4] max-w-[180px] truncate">{autoStatus || 'Đang hỗ trợ'}</span>
+              <span className="text-[#bda68a]">· {autoActionCount} lượt</span>
             </>
           ) : (
-            <span className="inline-flex items-center gap-1 text-[#9c968c]" title="Chống treo máy: Auto chỉ hỗ trợ trong trận đang đánh, không tự tìm quái.">
+            <span className="inline-flex items-center gap-1 text-[#bda68a]" title="Chống treo máy: Auto chỉ hỗ trợ trong trận đang đánh, không tự tìm quái.">
               <Play className="h-3 w-3 stroke-[1.5]" />
               <span>{inBattle ? 'Sẵn sàng hỗ trợ trận' : 'Chỉ hỗ trợ trong trận (chống AFK)'}</span>
             </span>
@@ -1575,303 +1854,12 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         </div>
       </section>
       )}
-
-      <ActionStage
-        zoneId={char.currentZone}
-        avatar={char.avatar}
-        activePetsCount={activePetsCount}
-        enemies={enemies}
-        selectedEnemyUid={selectedEnemyUid}
-        depthLabel={DEPTH_SHORT_LABEL[selectedDepth.id]}
-        actionFx={actionFx}
-      />
-
-      {inBattle ? (
-        <section data-tour="combat" className="rounded-[10px] border border-[rgba(212,168,83,0.28)] bg-[#161619] p-3 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[rgba(244,242,238,0.08)]">
-            <h2 className="text-xs font-semibold text-[#f4f2ee]">
-              {activePvp
-                ? `PvP · Lượt ${turnNumber}`
-                : activeDungeon
-                  ? `Dungeon ${activeDungeon.rank} · Lượt ${turnNumber}`
-                  : `Lượt ${turnNumber}`}
-            </h2>
-            <span className="font-mono-num text-[11px] text-[#9c968c]">{aliveCount} mục tiêu</span>
-          </div>
-
-          <div data-tour="enemy" className={`grid gap-2 ${enemies.length >= 2 ? 'grid-cols-2' : 'grid-cols-1'} ${enemies.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
-            {enemies.map((e) => {
-              const selected = targetEnemy?.uid === e.uid;
-              const intent = ENEMY_INTENT_META[e.intent];
-              return (
-                <button
-                  key={e.uid}
-                  onClick={() => setSelectedEnemyUid(e.uid)}
-                  className={`rounded-[9px] border p-2.5 text-left transition-colors cursor-pointer space-y-1.5 ${
-                    selected ? 'border-[#d4a853]/75 bg-[#201d17]' : 'border-[rgba(244,242,238,0.08)] bg-[#121214] hover:border-[rgba(244,242,238,0.2)]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-xs font-medium text-[#f4f2ee] truncate">{e.name}</span>
-                      {e.isCitadelExclusive && (
-                        <span className="shrink-0 rounded bg-[#241e12] border border-[#d4a853]/40 px-1 py-0.5 text-[11px] text-[#f0cb78]">
-                          Thành Trì
-                        </span>
-                      )}
-                    </div>
-                    <RankBadge rank={e.rank} size="sm" />
-                  </div>
-                  {renderBar(`Lv.${e.level}`, e.hp, e.maxHp, '#dc4c4c')}
-                  <div className="flex flex-wrap items-center justify-between gap-x-2 font-mono-num text-[11px] text-[#b5b0a6]">
-                    <span>ATK {e.atk} · DEF {e.def}</span>
-                    <span className="inline-flex items-center gap-1 text-[#d4a853]">
-                      <IntentIcon kind={e.intent} />
-                      {intent.label}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {lastTelemetry && (
-            <div className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-2.5 py-2">
-              {primaryGaugeRoll ? (
-                <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />
-              ) : (
-                <div className="text-xs text-[#f4f2ee]">{lastTelemetry.summary}</div>
-              )}
-            </div>
-          )}
-
-          <div className="combat-actions sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-3 -mb-3 space-y-1.5 rounded-b-[10px] border-t border-[rgba(244,242,238,0.08)] bg-[#161619] p-2 lg:static lg:m-0 lg:border-0 lg:p-0">
-            <div className="grid grid-cols-5 gap-1.5">
-              <button
-                data-tour="attack"
-                onClick={() => executeCommand('basic_attack')}
-                disabled={combatBusy}
-                className="rounded-[10px] border border-[#d4a853]/55 bg-[#201d17] min-h-[52px] min-w-0 p-2 lg:p-2.5 text-left hover:bg-[#2a251c] disabled:opacity-45 cursor-pointer space-y-0.5"
-              >
-                <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
-                  <span>Đánh</span>
-                  <span className="sys-keycap">A</span>
-                </div>
-                <div className="font-mono-num text-[11px] text-[#b5b0a6]">
-                  <span className="hidden sm:inline">{basicPreview.hitChancePct}% · </span>{basicPreview.minDmg}–{basicPreview.maxDmg}
-                </div>
-              </button>
-
-              {(() => {
-                const canParryHeavy = enemies.some((e) => e.hp > 0 && (e.intent === 'heavy' || e.intent === 'charge'));
-                return (
-                  <button
-                    onClick={() => executeCommand('defend')}
-                    disabled={combatBusy}
-                    title={canParryHeavy ? 'Địch sắp tung trọng kích! Bấm Thủ [D] để đỡ hoàn hảo (-45% ST) và phản kích!' : 'Tăng DEF, né đòn và hồi MP'}
-                    className={`rounded-[10px] border min-h-[52px] min-w-0 p-2 lg:p-2.5 text-left hover:bg-[#232328] disabled:opacity-45 cursor-pointer space-y-0.5 ${
-                      canParryHeavy
-                        ? 'border-[#d4a853]/70 bg-[#231e13]'
-                        : 'border-[rgba(244,242,238,0.12)] bg-[#1b1b1f]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
-                      <span>Thủ</span>
-                      <span className="sys-keycap">D</span>
-                    </div>
-                    <div className={`font-mono-num text-[11px] ${canParryHeavy ? 'font-semibold text-[#f0cb78]' : 'text-[#3ea875]'}`}>
-                      {canParryHeavy ? 'Phản kích!' : layout === 'mobile' ? '+DEF' : '+DEF · +MP'}
-                    </div>
-                  </button>
-                );
-              })()}
-
-              <button
-                onClick={() => executeCommand('system_skill')}
-                disabled={combatBusy || systemTurnCd > 0 || char.mp < sysSkillPreview.mpCost}
-                title={`Tuyệt kỹ hệ thống: ${sysSkillPreview.mpCost} MP · CD ${sysSkillPreview.cdTurns} lượt · +${sysSkillPreview.healAmt} HP`}
-                className="rounded-[10px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] min-h-[52px] min-w-0 p-2 lg:p-2.5 text-left hover:bg-[#232328] disabled:opacity-40 cursor-pointer space-y-0.5"
-              >
-                <div className="flex items-center justify-between gap-1 text-xs font-medium text-[#f4f2ee]">
-                  <span className="truncate">{layout === 'mobile' ? 'Tuyệt kỹ' : sysDef?.activeSkillName ?? 'Hệ thống'}</span>
-                  <span className="sys-keycap shrink-0">Z</span>
-                </div>
-                <div className="font-mono-num text-[11px] text-[#d4a853]">
-                  {systemTurnCd > 0
-                    ? `Hồi ${systemTurnCd}L`
-                    : char.mp < sysSkillPreview.mpCost
-                      ? `Cần ${sysSkillPreview.mpCost} MP`
-                      : `${sysSkillPreview.mpCost} MP`}
-                </div>
-              </button>
-
-              <button
-                onClick={() => executeCommand('capture')}
-                disabled={combatBusy || !petsUnlocked || !targetEnemy || Boolean(targetEnemy.isPvp)}
-                className="rounded-[10px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] min-h-[52px] min-w-0 p-2 lg:p-2.5 text-left hover:border-[#3ea875]/60 disabled:opacity-40 cursor-pointer space-y-0.5"
-              >
-                <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
-                  <span>Bắt</span>
-                  <span className="sys-keycap">C</span>
-                </div>
-                <div className={`font-mono-num text-[11px] ${petsUnlocked ? 'text-[#3ea875]' : 'text-[#b0a89b]'}`}>
-                  {!petsUnlocked
-                    ? 'Chưa mở'
-                    : targetEnemy?.isPvp
-                      ? 'Không bắt PvP'
-                      : targetEnemy
-                        ? `${Math.min(92, Math.max(8, Math.round((targetEnemy.captureBaseRate + (1 - targetEnemy.hp / Math.max(1, targetEnemy.maxHp)) * 0.45 + (derived.captureBonus ?? 0)) * 100)))}%`
-                        : 'Chưa chọn địch'}
-                </div>
-              </button>
-
-              <button
-                onClick={() => executeCommand('flee')}
-                disabled={combatBusy}
-                title={injury.fleePenaltyPct > 0 ? `Bị trừ ${injury.fleePenaltyPct}% do chấn thương` : 'Rút lui khỏi giao tranh'}
-                className={`rounded-[10px] border min-h-[52px] min-w-0 p-2 lg:p-2.5 text-left hover:bg-[#232328] disabled:opacity-45 cursor-pointer space-y-0.5 ${
-                  injury.fleePenaltyPct > 0
-                    ? 'border-[#dc4c4c]/45 bg-[#1e1517]'
-                    : 'border-[rgba(244,242,238,0.12)] bg-[#1b1b1f]'
-                }`}
-              >
-                <div className="text-xs font-medium text-[#f4f2ee]">Chạy</div>
-                <div className={`font-mono-num text-[11px] ${injury.fleePenaltyPct > 0 ? 'text-[#f87171]' : 'text-[#9c968c]'}`}>
-                  {liveFleePct}%{injury.fleePenaltyPct > 0 ? ` (-${injury.fleePenaltyPct}%)` : ''}
-                </div>
-              </button>
-            </div>
-
-            <div data-tour="skills" className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
-              {(['Q', 'E', 'R', 'T'] as const).map((keyCap, idx) => {
-                const slotIdx = idx as 0 | 1 | 2 | 3;
-                const skId = char.equippedSkills[slotIdx];
-                const sk = skId ? SKILL_MAP[skId] : null;
-                const cd = skillTurnCds[slotIdx];
-                const preview = sk ? computePlayerAttackPreview(char, effectiveDerived, targetEnemy, sk) : null;
-                const lowMp = Boolean(sk && preview && char.mp < preview.mpCost);
-                return (
-                  <button
-                    key={keyCap}
-                    onClick={() => executeCommand('skill', slotIdx)}
-                    disabled={!sk || cd > 0 || lowMp || combatBusy}
-                    className="rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#121214] min-h-[52px] min-w-0 p-2 lg:p-2.5 text-left hover:border-[#d4a853]/50 disabled:opacity-45 cursor-pointer space-y-0.5"
-                  >
-                    <div className="flex items-start justify-between gap-1 text-xs font-medium text-[#f4f2ee]">
-                      <span className="truncate leading-snug">{sk ? sk.name : 'Ô kỹ năng trống'}</span>
-                      <span className="sys-keycap shrink-0">{keyCap}</span>
-                    </div>
-                    {sk && preview ? (
-                      <div className={`font-mono-num text-[11px] ${lowMp ? 'text-[#f2a3a6]' : 'text-[#b0a89b]'}`}>
-                        {cd > 0
-                          ? `Hồi ${cd} lượt`
-                          : lowMp
-                            ? `Thiếu MP (cần ${preview.mpCost})`
-                            : preview.isSupport
-                              ? `Hỗ trợ · ${preview.mpCost} MP`
-                              : `${preview.minDmg}–${preview.maxDmg} · ${preview.mpCost} MP`}
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-[#b0a89b]">Gắn ở mục Nhân vật</div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      ) : (
-        <section className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-3 space-y-2.5">
-          {lastLootSummary && (
-            <div className="rounded-[8px] border border-[#3ea875]/35 bg-[#121916] px-3 py-2.5 font-mono-num text-xs text-[#3ea875]">
-              <span className="font-sans font-semibold">Thắng trận</span> · +{lastLootSummary.exp} EXP · +{lastLootSummary.gold} LT
-              {lastLootSummary.items.length > 0 && (
-                <span className="font-sans text-[#b5b0a6]"> · {lastLootSummary.items.join(', ')}</span>
-              )}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-            {WILD_DEPTH_TIERS.map((d) => {
-              const active = selectedDepthId === d.id;
-              const gate = isDepthTierUnlocked(char, d.id, isAdminBypass);
-              return (
-                <button
-                  key={d.id}
-                  disabled={!gate.unlocked}
-                  onClick={() => setSelectedDepthId(d.id)}
-                  className={`rounded-[9px] border p-2.5 text-left transition-colors space-y-0.5 ${
-                    !gate.unlocked
-                      ? 'border-[rgba(244,242,238,0.06)] bg-[#101013] opacity-75 cursor-not-allowed'
-                      : active
-                        ? 'border-[#d4a853]/65 bg-[#201d17] cursor-pointer'
-                        : 'border-[rgba(244,242,238,0.08)] bg-[#121214] hover:border-[rgba(244,242,238,0.2)] cursor-pointer'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[#f4f2ee]">
-                      {!gate.unlocked && <Lock className="h-3 w-3 text-[#9c968c]" />}
-                      <span>{DEPTH_SHORT_LABEL[d.id]}</span>
-                    </span>
-                    <span className="font-mono-num text-[11px] text-[#d4a853]">{d.rankRange}</span>
-                  </div>
-                  <div className="font-mono-num text-[11px] text-[#9c968c]">
-                    {!gate.unlocked ? (
-                      <span className="font-sans text-[#9c968c]">{gate.reason}</span>
-                    ) : (
-                      <>
-                        Quái {d.monsterChancePct}% · <span className="text-[#3ea875]">x{d.rewardMult.toFixed(1)}</span>
-                      </>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              data-tour="explore"
-              onClick={handleExplore}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[9px] bg-[#d4a853] px-8 text-sm font-semibold text-[#12100e] cursor-pointer hover:brightness-105 sm:w-auto"
-            >
-              <Dices className="h-4 w-4 stroke-[1.5]" />
-              <span>{lastLootSummary ? 'Dò tìm tiếp' : 'Dò tìm (1d100)'}</span>
-            </button>
-            <button
-              onClick={handleChallengeZoneBoss}
-              title="Thủ lĩnh mạnh hơn quái thường nhiều. Gục ngã khi không có bùa thế mạng là mất nhân vật."
-              className="inline-flex items-center gap-2 rounded-[8px] border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] min-h-12 flex-1 justify-center px-4 text-xs sm:flex-none font-medium text-[#f4f2ee] cursor-pointer hover:border-[#d4a853]/60"
-            >
-              <Crown className="h-4 w-4 stroke-[1.5] text-[#d4a853]" />
-              <span className="text-left leading-tight">
-                Boss vùng
-                <span className="block text-[11px] font-normal text-[#f2a3a6]">Rất nguy hiểm</span>
-              </span>
-            </button>
-            {worldBoss && worldBoss.hp > 0 && (
-              <button
-                onClick={handleHitWorldBoss}
-                className="inline-flex items-center gap-2 rounded-[8px] border border-[#d4a853]/40 bg-[#d4a853]/10 min-h-12 flex-1 justify-center px-4 text-xs sm:flex-none font-medium text-[#d4a853] cursor-pointer"
-              >
-                <Flame className="h-4 w-4 stroke-[1.5]" />
-                <span className="font-mono-num">World Boss · {Math.round(worldBoss.hp).toLocaleString()}</span>
-              </button>
-            )}
-          </div>
-
-          {lastTelemetry && !lastLootSummary && (
-            <div className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 space-y-2">
-              <div className="text-xs font-medium text-[#f4f2ee]">{lastTelemetry.title}</div>
-              {primaryGaugeRoll && <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />}
-            </div>
-          )}
-        </section>
-      )}
     </div>
   );
 
-  const pageContent = lockedNotice ? (
+  const pageContent = activePvp ? (
+    <DuelScreen />
+  ) : lockedNotice ? (
     <LockedFeatureCard
       featureName={lockedNotice.label}
       requirementText={lockedNotice.guide}
@@ -1891,13 +1879,13 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   );
 
   const rightPanel = (
-    <div className="flex h-full flex-col rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.08)] px-3 py-2 shrink-0">
-        <div className="inline-flex rounded-[8px] bg-[#0f0f11] p-1 gap-1">
+    <div className="flex h-full flex-col rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] overflow-hidden">
+      <div className="flex items-center justify-between gap-2 border-b border-[rgba(244,234,214,0.08)] px-3 py-2 shrink-0">
+        <div className="inline-flex rounded-[4px] bg-[#1b0d0a] p-1 gap-1">
           <button
             onClick={() => setRightTab('log')}
             className={`inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              rightTab === 'log' ? 'bg-[#26262b] text-[#f4f2ee]' : 'text-[#9c968c] hover:text-[#f4f2ee]'
+              rightTab === 'log' ? 'bg-[#4b2b22] text-[#f4ead6]' : 'text-[#bda68a] hover:text-[#f4ead6]'
             }`}
           >
             <Dices className="h-3.5 w-3.5 stroke-[1.5]" />
@@ -1906,20 +1894,20 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           <button
             onClick={() => setRightTab('chat')}
             className={`inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              rightTab === 'chat' ? 'bg-[#26262b] text-[#f4f2ee]' : 'text-[#9c968c] hover:text-[#f4f2ee]'
+              rightTab === 'chat' ? 'bg-[#4b2b22] text-[#f4ead6]' : 'text-[#bda68a] hover:text-[#f4ead6]'
             }`}
           >
             <MessageSquare className="h-3.5 w-3.5 stroke-[1.5]" />
             <span>Chat</span>
-            <span className="inline-flex items-center gap-1 font-mono-num text-[11px] text-[#3ea875]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#3ea875]" />
+            <span className="inline-flex items-center gap-1 font-mono-num text-[11px] text-[#8fd6b4]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#62b894]" />
               {Math.max(1, onlinePlayers.length)}
             </span>
           </button>
         </div>
         <div className="flex items-center gap-2">
           {rightTab === 'log' && (
-            <button onClick={() => setLogs([])} className="text-[11px] font-medium text-[#b0a89b] hover:text-[#f4f2ee] cursor-pointer">
+            <button onClick={() => setLogs([])} className="text-[11px] font-medium text-[#cdb99c] hover:text-[#f4ead6] cursor-pointer">
               Xóa
             </button>
           )}
@@ -1928,7 +1916,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
               type="button"
               onClick={() => setDrawerOpenLg(false)}
               aria-label="Đóng nhật ký"
-              className="hidden lg:inline-flex xl:hidden rounded-[6px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] p-1 text-[#d6cfc3] hover:text-[#f4f2ee] cursor-pointer"
+              className="hidden lg:inline-flex xl:hidden rounded-[6px] border border-[rgba(244,234,214,0.12)] bg-[#40231c] p-1 text-[#e3d3ba] hover:text-[#f4ead6] cursor-pointer"
             >
               <X className="h-3.5 w-3.5 stroke-[1.7]" />
             </button>
@@ -1938,31 +1926,31 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       {rightTab === 'log' ? (
         <>
-          <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.08)] px-3 py-1.5 font-mono-num text-[11px] text-[#b0a89b] shrink-0">
-            <span>Tung <b className="text-[#f4f2ee] font-medium">{sessionStats.rolls}</b></span>
-            <span>Bạo <b className="text-[#d4a853] font-medium">{sessionStats.crits}</b></span>
-            <span>Hạ <b className="text-[#3ea875] font-medium">{sessionStats.kills}</b></span>
+          <div className="flex items-center justify-between border-b border-[rgba(244,234,214,0.08)] px-3 py-1.5 font-mono-num text-[11px] text-[#cdb99c] shrink-0">
+            <span>Tung <b className="text-[#f4ead6] font-medium">{sessionStats.rolls}</b></span>
+            <span>Bạo <b className="text-[#e3b04b] font-medium">{sessionStats.crits}</b></span>
+            <span>Hạ <b className="text-[#8fd6b4] font-medium">{sessionStats.kills}</b></span>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
             {logs.length === 0 ? (
-              <div className="rounded-[8px] border border-dashed border-[rgba(244,242,238,0.12)] p-4 text-center text-xs text-[#b0a89b]">
+              <div className="rounded-[4px] border border-dashed border-[rgba(244,234,214,0.12)] p-4 text-center text-xs text-[#cdb99c]">
                 Chưa có nhật ký. Bấm Dò tìm để bắt đầu.
               </div>
             ) : logs.map((entry) => {
               const dotColor =
-                entry.tone === 'crit' ? '#d4a853' : entry.tone === 'danger' ? '#dc4c4c' : entry.tone === 'good' ? '#3ea875' : '#b0a89b';
+                entry.tone === 'crit' ? '#e3b04b' : entry.tone === 'danger' ? '#c53a24' : entry.tone === 'good' ? '#62b894' : '#cdb99c';
               const isExpanded = Boolean(expandedLogIds[entry.id]);
               return (
-                <div key={entry.id} className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5 text-xs space-y-1">
+                <div key={entry.id} className="rounded-[4px] border border-[rgba(244,234,214,0.08)] bg-[#24110e] p-2.5 text-xs space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-[#f4f2ee] leading-snug">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[#f4ead6] leading-snug">
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: dotColor }} />
                       {entry.title}
                     </span>
-                    <span className="font-mono-num text-[11px] text-[#b0a89b] shrink-0">{entry.gameClock}</span>
+                    <span className="font-mono-num text-[11px] text-[#cdb99c] shrink-0">{entry.gameClock}</span>
                   </div>
-                  {entry.summary && <div className="text-[11px] text-[#d6cfc3]">{entry.summary}</div>}
+                  {entry.summary && <div className="text-[11px] text-[#e3d3ba]">{entry.summary}</div>}
                   {entry.rolls.length > 0 && (
                     <div className="pt-0.5">
                       <button
@@ -1971,17 +1959,17 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                           setExpandedLogIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
                         }
                         aria-expanded={isExpanded}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#e3b04b] hover:underline cursor-pointer"
                       >
                         {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                         <span>{isExpanded ? 'Thu gọn 1d100' : `Chi tiết 1d100 (${entry.rolls.length})`}</span>
                       </button>
                       {isExpanded && (
-                        <div className="mt-1.5 space-y-0.5 pt-1 border-t border-[rgba(244,242,238,0.07)] font-mono-num text-[11px]">
+                        <div className="mt-1.5 space-y-0.5 pt-1 border-t border-[rgba(244,234,214,0.07)] font-mono-num text-[11px]">
                           {entry.rolls.map((r, i) => (
                             <div key={i} className="flex flex-wrap justify-between gap-x-2">
-                              <span className="text-[#b0a89b]">{r.label}</span>
-                              <span className={r.success === true ? 'text-[#7ed9ae]' : r.success === false ? 'text-[#f2a3a6]' : 'text-[#d4a853]'}>
+                              <span className="text-[#cdb99c]">{r.label}</span>
+                              <span className={r.success === true ? 'text-[#8fd6b4]' : r.success === false ? 'text-[#ffb7a3]' : 'text-[#e3b04b]'}>
                                 {r.rolled} ({r.formula})
                               </span>
                             </div>
@@ -1999,25 +1987,25 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         <div className="flex flex-1 flex-col min-h-0">
           <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs min-h-0">
             {worldChat.length === 0 ? (
-              <div className="text-[#9c968c] p-2">Chưa có tin nhắn</div>
+              <div className="text-[#bda68a] p-2">Chưa có tin nhắn</div>
             ) : (
               worldChat.map((m) => (
-                <div key={m.id} className="rounded-[8px] bg-[#121214] px-2.5 py-2 leading-snug">
-                  <span className="font-medium text-[#d4a853]">{m.sender}: </span>
-                  <span className="text-[#f4f2ee]">{m.text}</span>
+                <div key={m.id} className="rounded-[4px] bg-[#24110e] px-2.5 py-2 leading-snug">
+                  <span className="font-medium text-[#e3b04b]">{m.sender}: </span>
+                  <span className="text-[#f4ead6]">{m.text}</span>
                 </div>
               ))
             )}
           </div>
-          <form onSubmit={sendChat} className="flex gap-2 border-t border-[rgba(244,242,238,0.08)] p-3 shrink-0">
+          <form onSubmit={sendChat} className="flex gap-2 border-t border-[rgba(244,234,214,0.08)] p-3 shrink-0">
             <input
               id="world-chat-input"
               value={chatText}
               onChange={(e) => setChatText(e.target.value)}
               placeholder="Nhắn tin..."
-              className="lg-input flex-1 rounded-[8px] px-3 py-2 text-xs"
+              className="lg-input flex-1 rounded-[4px] px-3 py-2 text-xs"
             />
-            <button type="submit" aria-label="Gửi" className="rounded-[8px] bg-[#f4f2ee] px-3 py-2 text-[#0f0f11] cursor-pointer">
+            <button type="submit" aria-label="Gửi" className="rounded-[4px] bg-[#f4ead6] px-3 py-2 text-[#1b0d0a] cursor-pointer">
               <Send className="h-4 w-4 stroke-[1.5]" />
             </button>
           </form>
@@ -2027,55 +2015,55 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   );
 
   return (
-    <div className="min-h-[100dvh] lg:h-[100dvh] w-full bg-[#0f0f11] text-[#f4f2ee] flex flex-col lg:overflow-hidden">
-      <header className="sticky top-0 z-30 shrink-0 border-b border-[rgba(244,242,238,0.08)] bg-[#141417] px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:py-1.5">
+    <div className="min-h-[100dvh] lg:h-[100dvh] w-full bg-[#1b0d0a] text-[#f4ead6] flex flex-col lg:overflow-hidden">
+      <header className="sticky top-0 z-30 shrink-0 border-b border-[rgba(244,234,214,0.08)] bg-[#2b1511] px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:py-1.5">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-4 gap-y-2 lg:flex-nowrap">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="truncate text-sm font-semibold text-[#f4f2ee]">{char.name}</span>
+            <span className="truncate text-sm font-semibold text-[#f4ead6]">{char.name}</span>
             <div className="w-[76px] shrink-0 space-y-1" title={`Kinh nghiệm: ${Math.round(char.exp)}/${Math.round(expTarget)}`}>
-              <div className="flex justify-between font-mono-num text-[11px] leading-none text-[#d4a853]">
+              <div className="flex justify-between font-mono-num text-[11px] leading-none text-[#e3b04b]">
                 <span>Lv.{char.level}</span>
-                <span className="text-[#b0a89b]">{Math.floor(pct(char.exp, expTarget))}%</span>
+                <span className="text-[#cdb99c]">{Math.floor(pct(char.exp, expTarget))}%</span>
               </div>
-              <div className="h-1 overflow-hidden rounded-[4px] bg-[#26262b]">
-                <div className="h-full bg-[#d4a853]" style={{ width: `${pct(char.exp, expTarget)}%` }} />
+              <div className="h-1 overflow-hidden rounded-[4px] bg-[#4b2b22]">
+                <div className="h-full bg-[#e3b04b]" style={{ width: `${pct(char.exp, expTarget)}%` }} />
               </div>
             </div>
             {autoPilot.enabled && (
               <button
                 onClick={() => setAutoPilot((p) => ({ ...p, enabled: false }))}
                 title="Nhấn để tắt Auto-Pilot [F8]"
-                className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-[#3ea875]/45 bg-[#121e18] px-2 py-1 text-[11px] font-medium text-[#3ea875] cursor-pointer hover:bg-[#17281f]"
+                className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-[#62b894]/45 bg-[#1f3329] px-2 py-1 text-[11px] font-medium text-[#8fd6b4] cursor-pointer hover:bg-[#1f3329]"
               >
                 <Bot className="h-3 w-3 stroke-[1.8]" />
                 <span className="font-mono-num">{autoPilot.speed}x</span>
-                {activeModal !== null && <span className="text-[#d4a853]">Tạm dừng</span>}
+                {activeModal !== null && <span className="text-[#e3b04b]">Tạm dừng</span>}
               </button>
             )}
           </div>
 
           <div data-tour="vitals" className="order-3 flex w-full items-center gap-2 font-mono-num lg:order-2 lg:w-auto">
             {([
-              { key: 'HP', name: 'Máu', cur: char.hp, max: derived.maxHp, color: '#dc4c4c', ink: '#f87171' },
-              { key: 'MP', name: 'Năng lượng', cur: char.mp, max: derived.maxMp, color: '#5b9bd5', ink: '#7db4e6' },
-              { key: 'TL', name: 'Thể lực', cur: curStamina, max: maxStamina, color: '#3ea875', ink: '#5cc795' },
+              { key: 'HP', name: 'Máu', cur: char.hp, max: derived.maxHp, color: '#c53a24', ink: '#c53a24' },
+              { key: 'MP', name: 'Năng lượng', cur: char.mp, max: derived.maxMp, color: '#6d9fc4', ink: '#a9cbe2' },
+              { key: 'TL', name: 'Thể lực', cur: curStamina, max: maxStamina, color: '#62b894', ink: '#62b894' },
             ] as const).map((v) => (
               <div key={v.key} className="min-w-0 flex-1 space-y-1 lg:w-[112px] lg:flex-none" title={`${v.name}: ${Math.round(v.cur)}/${Math.round(v.max)}`}>
                 <div className="flex items-center justify-between text-[11px] leading-none">
                   <span className="font-sans font-semibold" style={{ color: v.ink }}>{v.key}</span>
-                  <span className="text-[#f4f2ee]">
+                  <span className="text-[#f4ead6]">
                     {Math.round(v.cur)}
-                    <span className="text-[#b0a89b]">/{Math.round(v.max)}</span>
+                    <span className="text-[#cdb99c]">/{Math.round(v.max)}</span>
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#26262b]">
+                <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#4b2b22]">
                   <div className="h-full transition-all duration-150" style={{ width: `${pct(v.cur, v.max)}%`, backgroundColor: v.color }} />
                 </div>
               </div>
             ))}
             {([
-              { kind: 'hp' as const, label: 'Uống đan HP [1]', count: hpPotCount, color: '#f87171' },
-              { kind: 'mp' as const, label: 'Uống đan MP [2]', count: mpPotCount, color: '#7db4e6' },
+              { kind: 'hp' as const, label: 'Uống đan HP [1]', count: hpPotCount, color: '#c53a24' },
+              { kind: 'mp' as const, label: 'Uống đan MP [2]', count: mpPotCount, color: '#a9cbe2' },
             ]).map((b) => (
               <button
                 key={b.kind}
@@ -2083,7 +2071,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                 onClick={() => useQuickPotion(b.kind)}
                 aria-label={`${b.label}, còn ${b.count}`}
                 title={b.label}
-                className={`inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-2 text-[11px] font-medium text-[#f4f2ee] hover:border-[#d4a853]/50 cursor-pointer lg:h-8 ${b.count === 0 ? 'opacity-50' : ''}`}
+                className={`inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 rounded-[4px] border border-[rgba(244,234,214,0.12)] bg-[#311914] px-2 text-[11px] font-medium text-[#f4ead6] hover:border-[#e3b04b]/50 cursor-pointer lg:h-8 ${b.count === 0 ? 'opacity-50' : ''}`}
               >
                 <FlaskConical className="h-3.5 w-3.5 stroke-[1.6]" style={{ color: b.color }} />
                 {b.count}
@@ -2131,11 +2119,41 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         </div>
       </header>
 
+      {incomingInvite && !activePvp && (
+        <div role="alert" className="shrink-0 bg-[#c53a24] px-4 py-2 text-[#f4ead6]">
+          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 text-sm">
+            <span><b>{incomingInvite.fromName}</b> thách đấu bạn (lực chiến {incomingInvite.powerScore.toLocaleString()})</span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  wsClient.send({ type: 'pvp:accept', fromCharId: incomingInvite.fromCharId });
+                  store.setIncomingInvite(null);
+                }}
+                className="min-h-10 rounded-[4px] bg-[#f4ead6] px-4 text-xs font-semibold text-[#4a1a12] cursor-pointer"
+              >
+                Chấp nhận
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  wsClient.send({ type: 'pvp:decline', fromCharId: incomingInvite.fromCharId });
+                  store.setIncomingInvite(null);
+                }}
+                className="min-h-10 rounded-[4px] border border-[#f4ead6]/60 px-4 text-xs font-semibold cursor-pointer"
+              >
+                Từ chối
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Incoming Co-op Expedition Invite Banner */}
       {incomingExpeditionInvite && (
-        <div className="shrink-0 border-b border-[#3ea875]/35 bg-[#121e18] px-4 py-1.5">
+        <div className="shrink-0 border-b border-[#62b894]/35 bg-[#1f3329] px-4 py-1.5">
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#7ed9ae]">
+            <span className="text-[#8fd6b4]">
               <b>{incomingExpeditionInvite.fromName}</b> mời bạn tham gia <b>{incomingExpeditionInvite.expeditionName}</b> ({incomingExpeditionInvite.zoneName})
             </span>
             <div className="flex items-center gap-2">
@@ -2146,14 +2164,14 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   store.setIncomingExpeditionInvite(null);
                   navigate('expedition');
                 }}
-                className="rounded-[6px] bg-[#3ea875] px-2.5 py-1 text-[11px] font-semibold text-[#0b120e] cursor-pointer"
+                className="rounded-[6px] bg-[#62b894] px-2.5 py-1 text-[11px] font-semibold text-[#12241b] cursor-pointer"
               >
                 Tham gia ngay
               </button>
               <button
                 type="button"
                 onClick={() => store.setIncomingExpeditionInvite(null)}
-                className="rounded-[6px] border border-[rgba(244,242,238,0.16)] px-2 py-1 text-[11px] text-[#d6cfc3] cursor-pointer"
+                className="rounded-[6px] border border-[rgba(244,234,214,0.16)] px-2 py-1 text-[11px] text-[#e3d3ba] cursor-pointer"
               >
                 Từ chối
               </button>
@@ -2164,16 +2182,16 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       {/* Only show banner for active event alert or PvP result */}
       {((globalBanner && globalBanner.expiresAt > Date.now()) || pvpResultBanner) && (
-        <div className="shrink-0 border-b border-[rgba(244,242,238,0.06)] bg-[#141417] px-4 py-1.5">
+        <div className="shrink-0 border-b border-[rgba(244,234,214,0.06)] bg-[#2b1511] px-4 py-1.5">
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 text-xs">
             {globalBanner && globalBanner.expiresAt > Date.now() ? (
               <>
-                <span className="text-[#d4a853] truncate">{stripEmoji(globalBanner.title)}: {stripEmoji(globalBanner.message)}</span>
+                <span className="text-[#e3b04b] truncate">{stripEmoji(globalBanner.title)}: {stripEmoji(globalBanner.message)}</span>
                 <button onClick={() => store.clearGlobalBanner()} className="cursor-pointer"><X className="h-3.5 w-3.5" /></button>
               </>
             ) : pvpResultBanner ? (
               <>
-                <span className={pvpResultBanner.won ? 'text-[#3ea875]' : 'text-[#dc4c4c]'}>{pvpResultBanner.text}</span>
+                <span className={pvpResultBanner.won ? 'text-[#8fd6b4]' : 'text-[#ff8f72]'}>{pvpResultBanner.text}</span>
                 <button onClick={() => store.clearPvpResultBanner()} className="cursor-pointer"><X className="h-3.5 w-3.5" /></button>
               </>
             ) : null}
@@ -2187,7 +2205,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           <div>
             {mobileTab === 'play' && pageContent}
             {mobileTab === 'menu' && (
-              <div className="space-y-3 rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-3">
+              <div className="space-y-3 rounded-[6px] border border-[rgba(244,234,214,0.08)] bg-[#2b1511] p-3">
                 <div className="grid grid-cols-3 gap-2">
                   <button type="button" onClick={() => setGuideOpen(true)} className={headerBtn}>
                     <BookOpen className="h-3.5 w-3.5 stroke-[1.5]" />
@@ -2231,7 +2249,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       <nav
         aria-label="Điều hướng nhanh"
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-[rgba(244,242,238,0.1)] bg-[#141417] pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-[rgba(244,234,214,0.1)] bg-[#2b1511] pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {([
           { key: 'home', modal: null, label: 'Chiến đấu', icon: <Swords className="h-5 w-5 stroke-[1.5]" />, dot: inBattle },
@@ -2253,28 +2271,28 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
               aria-current={active ? 'page' : undefined}
               onClick={() => (t.modal === undefined ? setMobileTab('menu') : navigate(t.modal))}
               className={`relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium cursor-pointer ${
-                active ? 'text-[#d4a853]' : 'text-[#a39d93]'
+                active ? 'text-[#e3b04b]' : 'text-[#bda68a]'
               }`}
             >
               {t.icon}
               <span>{t.label}</span>
-              {t.dot && <span className="absolute right-[calc(50%-16px)] top-2 h-2 w-2 rounded-full bg-[#d4a853]" />}
+              {t.dot && <span className="absolute right-[calc(50%-16px)] top-2 h-2 w-2 rounded-full bg-[#e3b04b]" />}
             </button>
           );
         })}
       </nav>
 
       <div aria-live="polite" className="pointer-events-none fixed inset-x-3 top-[104px] z-40 flex flex-col gap-2 sm:left-auto sm:w-80 lg:bottom-3 lg:left-3 lg:right-auto lg:top-auto lg:w-[212px] xl:left-auto xl:right-4 xl:w-80">
-        {!tourOpen && toasts.slice(layout === 'mobile' ? -1 : -3).map((t) => (
+        {!tourOpen && !(layout === 'mobile' && incomingInvite) && toasts.slice(layout === 'mobile' ? -1 : -3).map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto flex items-start justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.14)] bg-[#1b1b1f] px-3 py-2 text-xs shadow-lg"
+            className="pointer-events-auto flex items-start justify-between gap-2 rounded-[6px] border border-[rgba(244,234,214,0.14)] bg-[#311914] px-3 py-2 text-xs shadow-lg"
           >
             <div className="min-w-0">
-              <div className="font-medium text-[#f4f2ee]">{stripEmoji(t.title)}</div>
-              {t.body && <div className="text-[11px] text-[#b5b0a6]">{stripEmoji(t.body)}</div>}
+              <div className="font-medium text-[#f4ead6]">{stripEmoji(t.title)}</div>
+              {t.body && <div className="text-[11px] text-[#cdb99c]">{stripEmoji(t.body)}</div>}
             </div>
-            <button onClick={() => store.dismissToast(t.id)} aria-label="Đóng" className="text-[#9c968c] hover:text-[#f4f2ee] shrink-0 cursor-pointer">
+            <button onClick={() => store.dismissToast(t.id)} aria-label="Đóng" className="text-[#bda68a] hover:text-[#f4ead6] shrink-0 cursor-pointer">
               <X className="h-3.5 w-3.5 stroke-[1.5]" />
             </button>
           </div>

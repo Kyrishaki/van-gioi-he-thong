@@ -1,3 +1,4 @@
+import type { DuelEvent, DuelFighter, DuelMove } from './duel';
 import type { RankTier } from './ranks';
 
 export type { RankTier };
@@ -144,6 +145,9 @@ export interface ExpeditionSynergySummary {
   hazardMitigationPct: number;
 }
 
+export type ExpeditionEnemyIntent = 'strike' | 'sweep' | 'gather' | 'burst';
+export type ExpeditionAction = 'attack' | 'role_skill' | 'supply_share' | 'guard';
+
 export interface ExpeditionRoomSummary {
   id: string;
   expeditionId: string;
@@ -165,6 +169,11 @@ export interface ExpeditionRoomSummary {
   partyShieldTurns: number;
   bossWeakenedTurns: number;
   lootBonusRunPct: number;
+  /** Everyone picks at once; the round resolves when all are ready or time runs out. */
+  round: number;
+  roundEndsAt: number | null;
+  readyIds: string[];
+  enemyIntent: ExpeditionEnemyIntent;
   members: ExpeditionMemberSummary[];
   synergy: ExpeditionSynergySummary;
   log: string[];
@@ -960,6 +969,8 @@ export interface CharacterState {
   adventurer?: AdventurerState;
   guildId?: string | null;
   classId?: CombatClassId | null;
+  /** Karma, promises and grudges from choices made on the road. */
+  wildStory?: { karma: number; flags: string[]; recent: string[]; choices: number };
   homeCooldowns?: {
     nextTeaAt?: number;
     nextRestAt?: number;
@@ -1256,8 +1267,10 @@ export interface PvpOpponentPreview {
   state: CharacterState;
 }
 
+export type { DuelEvent, DuelFighter, DuelMove };
+
 export type WsClientMsg =
-  | { type: 'auth'; charId: string }
+  | { type: 'auth'; charId: string; token?: string | null }
   | { type: 'hub:move'; zone: ZoneId; x: number; y: number; professions?: ProfessionId[]; classId?: CombatClassId | null }
   | { type: 'chat:send'; text: string }
   | { type: 'pvp:queue' }
@@ -1287,6 +1300,7 @@ export type WsClientMsg =
       color: string;
     }
   | { type: 'pvp:hit'; roomId: string; damage: number; isCrit?: boolean }
+  | { type: 'pvp:move'; roomId: string; round: number; move: DuelMove }
   | { type: 'pvp:forfeit'; roomId: string };
 
 export type WsServerMsg =
@@ -1299,6 +1313,19 @@ export type WsServerMsg =
   | { type: 'pvp:queue_cancelled' }
   | { type: 'pvp:invited'; fromCharId: string; fromName: string; powerScore: number }
   | { type: 'pvp:declined'; byName: string }
+  | {
+      type: 'pvp:duel';
+      roomId: string;
+      /** Which of the two fighters is you. */
+      you: 0 | 1;
+      round: number;
+      endsInMs: number;
+      fighters: [DuelFighter, DuelFighter];
+      /** What happened in the round that just resolved. */
+      events: DuelEvent[];
+      youReady: boolean;
+      foeReady: boolean;
+    }
   | {
       type: 'pvp:start';
       roomId: string;

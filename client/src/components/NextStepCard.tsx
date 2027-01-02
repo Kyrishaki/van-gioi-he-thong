@@ -123,26 +123,26 @@ export const NextStepCard: React.FC<Props> = (props) => {
   const Icon = step.tone === 'reward' ? Gift : step.tone === 'danger' ? Heart : Flag;
   const frame =
     step.tone === 'danger'
-      ? 'border-[#e5484d]/45 bg-[#211416]'
+      ? 'border-[#c53a24]/45 bg-[#4a1a12]'
       : step.tone === 'reward'
-        ? 'border-[#d4a853]/60 bg-[#231e13]'
-        : 'border-[#d4a853]/30 bg-[#1a1814]';
-  const ink = step.tone === 'danger' ? 'text-[#f2a3a6]' : 'text-[#d4a853]';
+        ? 'border-[#e3b04b]/60 bg-[#311914]'
+        : 'border-[#e3b04b]/30 bg-[#2b1511]';
+  const ink = step.tone === 'danger' ? 'text-[#ffb7a3]' : 'text-[#e3b04b]';
   const isNew = (props.char.tutorial?.claimedIds.length ?? 0) === 0;
 
   return (
-    <section data-tour="next-step" aria-label="Việc tiếp theo" className={`flex items-center gap-3 rounded-[10px] border px-3 py-2.5 ${frame}`}>
+    <section data-tour="next-step" aria-label="Việc tiếp theo" className={`flex items-center gap-3 rounded-[6px] border px-3 py-2.5 ${frame}`}>
       <Icon className={`hidden h-5 w-5 shrink-0 stroke-[1.5] sm:block ${ink}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className={`text-[11px] font-medium ${ink}`}>{step.label}</div>
-        <div className="text-[13px] font-semibold leading-snug text-[#f4f2ee]">{step.title}</div>
-        <div className="text-[11px] leading-snug text-[#cfc9be]">
+        <div className="text-[13px] font-semibold leading-snug text-[#f4ead6]">{step.title}</div>
+        <div className="text-[11px] leading-snug text-[#e3d3ba]">
           {step.hint}
           {isNew && step.tone === 'task' && (
             <button
               type="button"
               onClick={props.onOpenGuide}
-              className="ml-1.5 text-[#d4a853] underline-offset-2 hover:underline cursor-pointer"
+              className="ml-1.5 text-[#e3b04b] underline-offset-2 hover:underline cursor-pointer"
             >
               Xem hướng dẫn
             </button>
@@ -150,13 +150,13 @@ export const NextStepCard: React.FC<Props> = (props) => {
         </div>
         {step.progress && (
           <div className="mt-1.5 flex items-center gap-2">
-            <div className="h-1.5 max-w-[280px] flex-1 overflow-hidden rounded-[4px] bg-[#0f0f11]">
+            <div className="h-1.5 max-w-[280px] flex-1 overflow-hidden rounded-[4px] bg-[#1b0d0a]">
               <div
-                className="h-full bg-[#d4a853]"
+                className="h-full bg-[#e3b04b]"
                 style={{ width: `${Math.min(100, (step.progress.current / Math.max(1, step.progress.target)) * 100)}%` }}
               />
             </div>
-            <span className="font-mono-num text-[11px] text-[#cfc9be]">
+            <span className="font-mono-num text-[11px] text-[#e3d3ba]">
               {step.progress.current}/{step.progress.target}
             </span>
           </div>
@@ -166,10 +166,10 @@ export const NextStepCard: React.FC<Props> = (props) => {
         <button
           type="button"
           onClick={step.action.run}
-          className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-[8px] px-3.5 text-xs font-semibold cursor-pointer ${
+          className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-[4px] px-3.5 text-xs font-semibold cursor-pointer ${
             step.tone === 'task'
-              ? 'border border-[#d4a853]/45 bg-[#26211a] text-[#f0cb78] hover:bg-[#2f291f]'
-              : 'bg-[#d4a853] text-[#12100e] hover:brightness-105'
+              ? 'border border-[#e3b04b]/45 bg-[#40231c] text-[#f0cb78] hover:bg-[#40231c]'
+              : 'bg-[#e3b04b] text-[#24110e] hover:brightness-105'
           }`}
         >
           <span>{step.action.label}</span>

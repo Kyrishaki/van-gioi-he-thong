@@ -4,22 +4,25 @@
 
 ---
 
-## 1. Hệ Thống Design Tokens — Warm Obsidian (Chống AI Slob)
+## 1. Hệ Thống Design Tokens — Kim Bích Sơn Thủy
 
-Thay thế hoàn toàn các gradient tím neon sáo rỗng bằng hệ thống màu đá đen ấm (**Warm Obsidian**) kết hợp vàng đồng (**Gilded Gold**), tối ưu đọc chữ Tiếng Việt dài ngày không mỏi mắt (`client/src/index.css`):
+Giao diện lấy từ tranh sơn thủy màu khoáng: nền sáng xanh ngọc, núi lam lục viền vàng, mặt trời son. Token khai báo trong `@theme` của `client/src/index.css`:
 
-| Token CSS / Vai Trò | Giá Trị | Công Dụng Chính |
+| Token | Giá trị | Công dụng |
 | :--- | :--- | :--- |
-| `--bg-deep` | `#12110f` | Nền sâu nhất / khung bao ngoài / thanh thanh tiêu hao nền |
-| `--bg-page` | `#161513` | Nền modal & cửa sổ chính |
-| `--bg-card` | `#1c1a18` | Thẻ thông tin, nút bấm phụ, card thành phần |
-| `--bg-raised` | `#262421` | Hover state, keycap phím tắt, vùng nổi bật |
-| `--border-hairline` / `--border-strong` | `rgba(239,233,222,0.11)` / `0.20` | Viền mảnh thanh lịch tách lớp UI khỏi nền 3D |
-| `--text-primary` / `--text-secondary` / `--text-muted` | `#efe9de` / `#c4bdb2` / `#9c958a` | Phân cấp chữ dễ đọc trên mọi loại nền tối |
-| `--accent` (Vàng Đồng Chí Tôn) | `#d4a853` | Tiêu đề hệ thống, Linh Thạch, viền La Bàn, điểm nhấn chính |
-| `--sem-pos` / `--sem-neg` / `--sem-mana` | `#4cc38a` / `#e5484d` / `#5b9bd5` | HP/An toàn/Mở khóa · Sát thương/Nguy hiểm · Mana/Khát |
-| **Typography Tiếng Việt** | `'Be Vietnam Pro'` + `'JetBrains Mono'` | Chuẩn hóa dấu tiếng Việt đầy đủ (`font-feature-settings`), `tabular-nums` cho mọi chỉ số/cooldown/tiền tệ không bị giật số khi đếm lùi. |
-| **Spacing Grid & Bo Góc** | Bội số `4px` (`gap-1.5`..`gap-4`), Radius `6/8/10/12/16px` | Đảm bảo nhất quán trên toàn bộ 20+ panel/modal. |
+| `page` / `panel` / `well` / `raise` | `#d3e6df` / `#fbfdf9` / `#edf5f0` / `#dcebe4` | Nền trang, mặt bảng, ô lõm, ô nổi |
+| `line` / `line-2` | `#cfe0d8` / `#a3c2b9` | Viền mảnh, viền nút |
+| `ink` / `ink-2` / `ink-3` | `#12303a` / `#35535c` / `#4f6b73` | Ba bậc chữ |
+| `azure` / `azure-deep` | `#17608f` / `#0d3f5f` | Nút chính trong bảng, tab đang chọn, thanh đầu trang |
+| `cinnabar` | `#c9362b` | Chỉ dùng cho hành động chính của màn và cảnh báo nguy hiểm |
+| `gold` | `#f0b429` | Thưởng, nâng cấp, điểm chưa dùng (chữ trên nền vàng dùng `ink`) |
+| `jade` / `plum` | `#1a7d5c` / `#7a3e8e` | An toàn, thành công / hạng hiếm, hệ thống |
+| `*-ink`, `*-wash` | | Bản chữ đậm và bản nền nhạt của từng màu |
+| Chữ | Phudu Variable, Signika Variable | Phudu cho tên màn và tên vùng, Signika cho mọi chữ và số còn lại. Cả hai tự lưu trữ, đủ dấu tiếng Việt |
+
+Màu lấy từ dữ liệu game (hạng, tộc, hệ) được chọn cho nền tối cũ, nên khi dùng làm màu chữ phải đi qua `inkOf()` trong `client/src/utils/tone.ts`.
+
+Điều hướng gồm 6 nhóm (Chiến đấu, Nhân vật, Thế giới, Nghề nghiệp, Giao thương, Xã hội): tab trên đầu ở máy tính, thanh dưới ở điện thoại, mỗi nhóm có dải mục con. Tranh nền vẽ bằng SVG trong `Landscape.tsx`.
 
 ---
 
@@ -83,5 +86,5 @@ Thay thế hoàn toàn các gradient tím neon sáo rỗng bằng hệ thống m
 ### 4.2. Quy Chuẩn Mobile Browser & Accessibility (WCAG AA)
 - **Responsive Breakpoints:** `< 768px` (Phone compact: la bàn `r=50px`, tự động bật `MobileControls`, thu gọn text phụ trên Top-Right Dock), `768–1024px` (Tablet), `> 1024px` (Desktop full HUD).
 - **Tap Target & Safe Area:** Mọi nút bấm trên mobile tối thiểu **`44×44px`**, tôn trọng `env(safe-area-inset-*)` tránh tai thỏ/thanh điều hướng iOS/Android, đặt `touch-action: none` và `overscroll-behavior: none` chống kéo reload nhầm trang.
-- **Trợ Năng (A11y — M6 Target):** Độ tương phản văn bản chính `#efe9de` trên `#1c1a18` đạt **`> 12:1`** (vượt chuẩn WCAG AA `4.5:1`); mọi trạng thái màu sắc (Nguy hiểm, Tier, Bệnh trạng) luôn đi kèm **ký tự/icon/hình dạng riêng** hỗ trợ người mù màu; bổ sung tùy chọn **`Giảm Chuyển Động (Reduced Motion)`** tắt camera shake & nhấp nháy cảnh báo cho người nhạy cảm.
+- **Trợ Năng (A11y — M6 Target):** Độ tương phản văn bản chính `#12303a` trên `#fbfdf9` đạt **`> 12:1`** (vượt chuẩn WCAG AA `4.5:1`); mọi trạng thái màu sắc (Nguy hiểm, Tier, Bệnh trạng) luôn đi kèm **ký tự/icon/hình dạng riêng** hỗ trợ người mù màu; bổ sung tùy chọn **`Giảm Chuyển Động (Reduced Motion)`** tắt camera shake & nhấp nháy cảnh báo cho người nhạy cảm.
 - **Empty / Loading / Error States:** Mỗi modal đều phải có trạng thái rỗng có nút hướng dẫn (ví dụ: *"Túi đồ trống — Hãy ra hoang dã săn quái hoặc tới Thương Hội [M]"*), thông báo lỗi mạng thân thiện kèm nút thử lại.

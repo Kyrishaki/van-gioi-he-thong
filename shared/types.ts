@@ -1184,6 +1184,7 @@ export interface CaravanMissionState {
 export interface CharacterSummary {
   id: string;
   name: string;
+  avatar?: CharacterAvatar;
   gender?: CharacterGender;
   age?: number;
   backgroundTitle?: string;

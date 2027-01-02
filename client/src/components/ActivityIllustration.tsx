@@ -1,4 +1,5 @@
 import React from 'react';
+import { LandscapeScene, Pavilion, Pine, type LandscapeMode } from './Landscape';
 
 interface ActivityIllustrationProps {
   kind: 'farming' | 'crafting' | 'fishing' | 'citadel' | 'pets';
@@ -19,143 +20,123 @@ export const ActivityIllustration: React.FC<ActivityIllustrationProps> = ({
   onlineCount = 1,
   label,
 }) => {
+  const uid = React.useId().replace(/:/g, '');
+  const mode: LandscapeMode = kind === 'fishing' ? 'ocean' : kind === 'pets' ? 'sky' : 'mountain';
+
   return (
-    <div className="relative h-20 w-full overflow-hidden rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#101114]">
-      {kind === 'farming' && (
-        <svg viewBox="0 0 600 96" className="h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <defs>
-            <linearGradient id="farmSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#121c18" />
-              <stop offset="100%" stopColor="#0f1512" />
-            </linearGradient>
-          </defs>
-          <rect width="600" height="96" fill="url(#farmSky)" />
-          <circle cx="520" cy="24" r="14" fill="#d4a853" opacity="0.22" />
-          <circle cx="520" cy="24" r="7" fill="#d4a853" opacity="0.55" />
-          <path d="M0 58 Q150 42 300 54 T600 48 L600 96 L0 96 Z" fill="#18221c" />
-          <path d="M0 68 Q180 58 360 66 T600 62 L600 96 L0 96 Z" fill="#1e2920" />
-          {/* Terraced soil rows reflecting owned plots */}
-          {[0, 1, 2, 3, 4, 5].map((i) => {
+    <div className="relative h-32 w-full sm:h-44 overflow-hidden rounded-md bg-azure-wash">
+      <svg viewBox="0 0 600 120" className="h-full w-full" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        {kind === 'crafting' ? (
+          <g>
+            {/* Xưởng rèn: tường gỗ, lò lửa, đe và đỉnh luyện đan */}
+            <rect x="-300" width="1200" height="92" fill="#f3dca9" />
+            <path d="M-300 22H900M-300 52H900" stroke="#dcb874" strokeWidth="2" />
+            <rect x="-300" y="88" width="1200" height="60" fill="#b98551" />
+            <path d="M36 92V44c0-22 16-32 38-32s38 10 38 32v48Z" fill="#8a4a35" />
+            <path d="M50 92V54c0-14 10-22 24-22s24 8 24 22v38Z" fill="#3a1f1a" />
+            <path d="M74 90c-20 0-22-20-10-32 2 8 7 8 7 0 0-8 4-12 8-16 0 12 17 18 15 34-1 9-8 14-20 14Z" fill={active ? '#f0662f' : '#d8452f'} />
+            <path d="M75 90c-10 0-11-10-4-17 2 5 6 2 6-4 7 6 9 21-2 21Z" fill="#ffd45e" />
+            <g transform="translate(196 50)">
+              <path d="M8 20h86l12-11H68L58 0H26L15 10H0Z" fill="#35535c" />
+              <path d="M30 20h32v14H30zM18 34h56v10H18z" fill="#12303a" />
+              <path d="M70 2 116-20" stroke="#8a5a33" strokeWidth="5" strokeLinecap="round" />
+              <rect x="58" y="-10" width="24" height="13" rx="2" fill="#4f6b73" transform="rotate(-26 70 -4)" />
+            </g>
+            <g transform="translate(400 30)">
+              <path d="M6 20C2 46 16 58 40 58s38-12 34-38Z" fill="#1a7d5c" />
+              <ellipse cx="40" cy="20" rx="36" ry="8" fill="#11694b" />
+              <ellipse cx="40" cy="20" rx="27" ry="5" fill="#8fe0b4" />
+              <path d="M14 52 8 68M40 58v10M66 52l6 16" stroke="#11694b" strokeWidth="6" strokeLinecap="round" />
+              <path d="M8 30h64" stroke="#f0b429" strokeWidth="3" />
+              <path d="M28 8q6-8 0-16M42 6q6-9 0-18M56 8q5-7 0-14" stroke="#fffdf4" strokeWidth="3" fill="none" strokeLinecap="round" />
+            </g>
+            <g fill="#c9362b"><rect x="512" y="66" width="22" height="24" rx="4" /><rect x="542" y="58" width="18" height="32" rx="4" fill="#17608f" /></g>
+            <rect x="502" y="88" width="72" height="5" fill="#7d522f" />
+          </g>
+        ) : (
+          <g transform="translate(0 -70) scale(0.6)">
+            <LandscapeScene mode={mode} uid={uid} figures={false} />
+          </g>
+        )}
+
+        {kind === 'farming' &&
+          [0, 1, 2, 3, 4, 5].map((i) => {
             const owned = i < ownedCount;
             const ready = i < readyCount;
-            const x = 44 + i * 86;
             return (
-              <g key={i} transform={`translate(${x}, 54)`}>
-                <rect
-                  x="0"
-                  y="14"
-                  width="68"
-                  height="16"
-                  rx="4"
-                  fill={owned ? '#362a1d' : '#1b1d20'}
-                  stroke={owned ? '#7a5a35' : 'rgba(244,242,238,0.1)'}
-                  strokeWidth="1"
-                  strokeDasharray={owned ? undefined : '4 3'}
-                />
+              <g key={i} transform={`translate(${74 + i * 80} 84)`}>
+                <path d="M8 0h56l8 22H0Z" fill={owned ? '#8a5a33' : '#b7d6a8'} stroke={owned ? '#5d3a1f' : '#6fa578'} strokeWidth="1.4" strokeDasharray={owned ? undefined : '5 4'} />
                 {owned && (
-                  <>
-                    <path d="M18 14 Q18 2 10 0 M18 14 Q18 2 26 0" stroke={ready ? '#d4a853' : '#3ea875'} strokeWidth="2" fill="none" strokeLinecap="round" />
-                    <path d="M46 14 Q46 0 38 -2 M46 14 Q46 0 54 -2" stroke={ready ? '#f0cb78' : '#4ade80'} strokeWidth="2" fill="none" strokeLinecap="round" />
-                    {ready && <circle cx="18" cy="-1" r="3" fill="#f0cb78" />}
-                    {ready && <circle cx="46" cy="-3" r="3" fill="#f0cb78" />}
-                  </>
+                  <g stroke={ready ? '#d79a12' : '#11694b'} strokeWidth="2.6" fill="none" strokeLinecap="round">
+                    <path d="M20 12q0-12-8-15M20 12q0-12 8-15M50 12q0-12-8-15M50 12q0-12 8-15" />
+                    {ready && <path d="M12-4h.1M28-4h.1M42-4h.1M58-4h.1" strokeWidth="7" stroke="#f0b429" />}
+                  </g>
                 )}
               </g>
             );
           })}
-        </svg>
-      )}
 
-      {kind === 'crafting' && (
-        <svg viewBox="0 0 600 96" className="h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect width="600" height="96" fill="#14110f" />
-          <ellipse cx="195" cy="78" rx="110" ry="18" fill="#d97736" opacity={active ? '0.26' : '0.12'} />
-          <ellipse cx="420" cy="78" rx="95" ry="18" fill="#3ea875" opacity={active ? '0.26' : '0.12'} />
-          {/* Anvil */}
-          <g transform="translate(150, 42)">
-            <path d="M8 22 H86 L96 14 H62 L52 4 H24 L14 14 H0 Z" fill="#2c2d33" stroke="#d4a853" strokeWidth="1.2" />
-            <rect x="28" y="22" width="32" height="14" rx="2" fill="#222328" />
-            <rect x="18" y="34" width="52" height="6" rx="2" fill="#191a1e" />
-            <circle cx="44" cy="2" r="2.5" fill="#f59e0b" opacity="0.85" className={active ? 'animate-ping' : ''} />
-            <circle cx="60" cy="-4" r="1.8" fill="#fde047" opacity="0.7" />
-          </g>
-          {/* Cauldron */}
-          <g transform="translate(382, 34)">
-            <path d="M10 18 C8 40 20 48 38 48 C56 48 68 40 66 18 Z" fill="#1e2420" stroke="#3ea875" strokeWidth="1.3" />
-            <ellipse cx="38" cy="18" rx="28" ry="6" fill="#12211a" stroke="#3ea875" strokeWidth="1.2" />
-            <ellipse cx="38" cy="18" rx="20" ry="3.5" fill="#3ea875" opacity="0.55" />
-            <path d="M28 8 Q32 0 28 -4 M40 6 Q44 -2 40 -6 M50 10 Q53 2 50 -2" stroke="#7dd3fc" strokeWidth="1.4" fill="none" opacity="0.55" />
-          </g>
-        </svg>
-      )}
-
-      {kind === 'fishing' && (
-        <svg viewBox="0 0 600 96" className="h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <defs>
-            <linearGradient id="fishSky" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0f1722" />
-              <stop offset="100%" stopColor="#0c131c" />
-            </linearGradient>
-            <linearGradient id="fishWater" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#122b3e" />
-              <stop offset="100%" stopColor="#0a1622" />
-            </linearGradient>
-          </defs>
-          <rect width="600" height="50" fill="url(#fishSky)" />
-          <rect y="50" width="600" height="46" fill="url(#fishWater)" />
-          <circle cx="485" cy="24" r="14" fill="#7dd3fc" opacity="0.2" />
-          <circle cx="485" cy="24" r="7" fill="#bae6fd" opacity="0.55" />
-          {/* Fishing pier & rod */}
-          <rect x="0" y="42" width="110" height="8" rx="2" fill="#4a3726" />
-          <rect x="24" y="50" width="8" height="24" fill="#362719" />
-          <rect x="86" y="50" width="8" height="26" fill="#362719" />
-          <path d="M98 42 Q185 6 290 22" stroke="#d4a853" strokeWidth="2.4" fill="none" strokeLinecap="round" />
-          <line x1="290" y1="22" x2="310" y2={phase === 'reeling' ? '48' : '58'} stroke="#cbd5e1" strokeWidth="1" opacity="0.7" />
-          {/* Bobber & ripples */}
-          <ellipse cx="310" cy="60" rx={phase === 'reeling' ? 28 : 18} ry="4" fill="none" stroke="#38bdf8" strokeWidth="1.2" opacity="0.6" className={phase !== 'idle' ? 'animate-pulse' : ''} />
-          <ellipse cx="310" cy="60" rx={phase === 'reeling' ? 44 : 28} ry="6" fill="none" stroke="#38bdf8" strokeWidth="0.8" opacity="0.32" />
-          <circle cx="310" cy={phase === 'reeling' ? '56' : '59'} r="4.5" fill={phase === 'reeling' ? '#f87171' : '#d4a853'} />
-          <path d="M360 76 Q372 70 384 76 M384 76 L392 71 V81 Z" fill="#38bdf8" opacity="0.4" />
-        </svg>
-      )}
-
-      {kind === 'citadel' && (
-        <svg viewBox="0 0 600 96" className="h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect width="600" height="96" fill="#121114" />
-          <ellipse cx="300" cy="64" rx="190" ry="34" fill="#d4a853" opacity="0.1" />
-          {/* Fortified walls & towers */}
-          <path d="M0 96 V58 H115 V40 H155 V58 H225 V32 H255 V20 H345 V32 H375 V58 H445 V40 H485 V58 H600 V96 Z" fill="#1c1d22" stroke="rgba(212,168,83,0.28)" strokeWidth="1.2" />
-          <path d="M276 96 V64 A24 24 0 0 1 324 64 V96 Z" fill="#0e0e11" stroke="#d4a853" strokeWidth="1.2" />
-          {/* Warm lanterns */}
-          {[140, 240, 360, 460].map((lx) => (
-            <g key={lx}>
-              <circle cx={lx} cy="56" r="6" fill="#d4a853" opacity="0.24" />
-              <circle cx={lx} cy="56" r="2.2" fill="#f0cb78" />
+        {kind === 'fishing' && (
+          <g>
+            <path d="M-300 76H150v8H-300Z" fill="#a9733f" />
+            <path d="M40 84v40M118 84v40" stroke="#7d522f" strokeWidth="7" />
+            <path d="M128 76 262 22" stroke="#5d3a1f" strokeWidth="3.4" strokeLinecap="round" />
+            <path d={`M262 22 Q292 50 300 ${phase === 'reeling' ? 84 : 90}`} stroke="#fffdf4" strokeWidth="1.4" fill="none" />
+            <g fill="none" stroke="#fffdf4" strokeWidth="2">
+              <ellipse cx="300" cy="94" rx={phase === 'reeling' ? 26 : 16} ry="4" />
+              <ellipse cx="300" cy="94" rx={phase === 'reeling' ? 42 : 27} ry="7" strokeOpacity="0.55" />
             </g>
-          ))}
-          {/* Live player silhouettes in plaza */}
-          {Array.from({ length: Math.min(7, Math.max(1, onlineCount)) }).map((_, idx) => {
-            const px = 210 + idx * 30;
-            return (
-              <g key={idx} transform={`translate(${px}, 76)`}>
-                <circle cx="0" cy="-10" r="3.5" fill={idx === 0 ? '#d4a853' : '#3ea875'} />
-                <path d="M-5 8 V-4 A5 5 0 0 1 5 -4 V8 Z" fill={idx === 0 ? '#d4a853' : '#3ea875'} opacity="0.8" />
-              </g>
-            );
-          })}
-        </svg>
-      )}
+            <circle cx="300" cy={phase === 'reeling' ? 88 : 91} r="5.5" fill="#c9362b" />
+            <path d="M294 91h12" stroke="#fffdf4" strokeWidth="2" />
+            <path d="M388 106q14-9 28 0-14 9-28 0Zm28 0 10-6v12Z" fill="#0f5d78" fillOpacity="0.6" />
+          </g>
+        )}
 
-      {kind === 'pets' && (
-        <svg viewBox="0 0 600 96" className="h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect width="600" height="96" fill="#11141a" />
-          <ellipse cx="300" cy="70" rx="180" ry="26" fill="#38bdf8" opacity="0.1" />
-          <path d="M0 72 Q200 58 400 70 T600 66 V96 H0 Z" fill="#182028" />
-        </svg>
-      )}
+        {kind === 'citadel' && (
+          <g>
+            <Pavilion x={300} y={62} s={0.72} />
+            <Pavilion x={196} y={74} s={0.42} />
+            <Pavilion x={404} y={74} s={0.42} />
+            <path d="M96 112V76h10v-7h12v7h12v-7h12v7h12v-7h12v7h92v-9h12v-7h12v7h12v-7h12v7h12v-7h12v7h12v9h92v-7h12v7h12v-7h12v7h12v-7h12v7h10v36Z" fill="#f4e6c1" stroke="#c6a870" strokeWidth="1.4" />
+            <path d="M278 112V92a22 22 0 0 1 44 0v20Z" fill="#a92a20" />
+            <path d="M300 71v41M288 92h.1M312 92h.1" stroke="#f0b429" strokeWidth="2.4" strokeLinecap="round" />
+            {[150, 232, 368, 450].map((x) => (
+              <g key={x}><path d={`M${x} 82v6`} stroke="#7d522f" strokeWidth="1.6" /><ellipse cx={x} cy="93" rx="5" ry="6" fill="#d8452f" /></g>
+            ))}
+            {Array.from({ length: Math.min(7, Math.max(1, onlineCount)) }).map((_, i) => (
+              <g key={i} transform={`translate(${222 + i * 26} 112)`}>
+                <circle cy="-13" r="3.6" fill="#f6dfc6" />
+                <path d="M-5 3V-5a5 5 0 0 1 10 0v8Z" fill={i === 0 ? '#c9362b' : '#17608f'} />
+              </g>
+            ))}
+            <Pine x={66} y={112} s={0.7} leaf="#1c6b58" />
+            <Pine x={520} y={112} s={0.8} leaf="#1c6b58" />
+          </g>
+        )}
+
+        {kind === 'pets' && (
+          <g>
+            {/* Hồ ly nằm canh và linh tước */}
+            <g transform="translate(286 74)">
+              <path d="M44 24C78 26 84 2 66-10c2 14-10 16-24 18Z" fill="#e2703a" />
+              <path d="M66-10c8 6 10 16 4 24 0-10-2-16-4-24Z" fill="#fffdf4" />
+              <path d="M-4 30C-4 8 14 0 32 6c14 4 20 14 18 24Z" fill="#e2703a" />
+              <path d="M-16-10-14-26-4-16h10l10-10 2 16c2 12-8 20-17 20s-18-8-17-20Z" fill="#e2703a" />
+              <path d="M-12-2c4 0 8 2 11 6 3-4 7-6 11-6-2 8-6 12-11 12S-11 6-12-2Z" fill="#fffdf4" />
+              <path d="M-9-6h.1M7-6h.1" stroke="#12303a" strokeWidth="4" strokeLinecap="round" />
+              <circle cx="-1" cy="5" r="2" fill="#12303a" />
+            </g>
+            <g transform="translate(408 52)">
+              <path d="M0 0C10-16 30-14 34 0c8 2 12 0 18-6-2 14-14 20-28 18C12 14 2 10 0 0Z" fill="#17608f" />
+              <path d="M10 0c8-4 16 0 20 8-10 4-18 0-20-8Z" fill="#57b3e6" />
+              <path d="M0 0-9 3l10 3Z" fill="#f0b429" /><circle cx="7" cy="-3" r="1.8" fill="#fffdf4" />
+            </g>
+          </g>
+        )}
+      </svg>
 
       {label && (
-        <div className="pointer-events-none absolute left-3 top-2.5 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#0f0f11]/80 px-2 py-0.5 text-[10px] font-medium text-[#e0dbd2] backdrop-blur-sm">
+        <div className="pointer-events-none absolute left-3 top-3 max-w-[calc(100%-1.5rem)] truncate rounded-sm bg-panel px-2.5 py-1 text-xs font-semibold text-ink">
           {label}
         </div>
       )}

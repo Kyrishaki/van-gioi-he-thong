@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { inkOf } from '../utils/tone';
 import {
   AlertCircle,
   Globe,
@@ -626,29 +627,29 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           }),
           `mkt_${opts.keyId}`
         )}
-        className="lg-card flex flex-col gap-2 rounded-[10px] p-3 text-xs"
+        className="lg-card flex flex-col gap-2 rounded-md p-3 text-xs"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 font-medium text-[#efe9de]">
+            <div className="flex items-center gap-1.5 font-medium text-ink">
               <ItemCategoryIcon category={opts.category} className="h-3.5 w-3.5 shrink-0" />
               <RankBadge rank={opts.rank ?? opts.rarity} />
               <span className="truncate">{opts.name}</span>
               {opts.badgeNote}
             </div>
             {(showFull || opts.stallKind !== 'general') && (
-              <div className="mt-0.5 text-[11px] text-[#8a847a]">{opts.description}</div>
+              <div className="mt-0.5 text-2xs text-ink-3">{opts.description}</div>
             )}
-            <div className="mt-1 flex flex-wrap items-center gap-2 font-mono-num text-[11px] text-[#aaa398]">
-              <span>Đơn giá: <strong className="text-[#d4a853]">{opts.unitPrice.toLocaleString()} LT</strong></span>
+            <div className="mt-1 flex flex-wrap items-center gap-2 font-mono-num text-2xs text-ink-3">
+              <span>Đơn giá: <strong className="text-gold-ink">{opts.unitPrice.toLocaleString()} LT</strong></span>
               {stockInfo && (
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${
+                  className={`rounded px-1.5 py-0.5 text-2xs ${
                     stockInfo.remaining <= 0
-                      ? 'bg-[#e5484d]/15 text-[#f2a3a6]'
+                      ? 'bg-cinnabar-wash text-cinnabar-ink'
                       : stockInfo.remaining <= 3
-                        ? 'bg-[#d4a853]/15 text-[#f0cb78]'
-                        : 'bg-[#3ea875]/12 text-[#3ea875]'
+                        ? 'bg-gold-wash text-gold-ink'
+                        : 'bg-jade-wash text-jade-ink'
                   }`}
                 >
                   {stockInfo.remaining <= 0
@@ -661,12 +662,12 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           </div>
 
           {!opts.disableQuantity && (
-            <div className="flex shrink-0 items-center gap-1 rounded-[8px] border border-[rgba(239,233,222,0.1)] bg-[#12110f] px-1 py-0.5">
+            <div className="flex shrink-0 items-center gap-1 rounded-md border border-line bg-well px-1 py-0.5">
               <button
                 type="button"
                 disabled={busy || isSoldOut || qty <= 1}
                 onClick={() => setQty(opts.keyId, qty - 1)}
-                className="rounded p-1 text-[#aaa398] hover:text-[#efe9de] disabled:opacity-35 cursor-pointer"
+                className="rounded p-1 text-ink-3 hover:text-ink disabled:opacity-35 cursor-pointer"
                 aria-label="Giảm số lượng"
               >
                 <Minus className="h-3 w-3" />
@@ -678,13 +679,13 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                 value={qty}
                 disabled={busy || isSoldOut}
                 onChange={(e) => setQty(opts.keyId, Math.min(maxQty, Number(e.target.value)))}
-                className="font-mono-num w-10 bg-transparent text-center text-xs font-semibold text-[#efe9de] outline-none"
+                className="font-mono-num w-10 bg-transparent text-center text-xs font-semibold text-ink outline-none"
               />
               <button
                 type="button"
                 disabled={busy || isSoldOut || qty >= maxQty}
                 onClick={() => setQty(opts.keyId, Math.min(maxQty, qty + 1))}
-                className="rounded p-1 text-[#aaa398] hover:text-[#efe9de] disabled:opacity-35 cursor-pointer"
+                className="rounded p-1 text-ink-3 hover:text-ink disabled:opacity-35 cursor-pointer"
                 aria-label="Tăng số lượng"
               >
                 <Plus className="h-3 w-3" />
@@ -693,19 +694,19 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[rgba(239,233,222,0.06)] pt-2">
-          <div className="font-mono-num text-[11px] leading-relaxed">
-            <span className="text-[#aaa398]">SL: <strong className="text-[#efe9de]">x{qty}</strong></span>
-            <span className="mx-1.5 text-[#5c574f]">·</span>
-            <span className="text-[#aaa398]">Tổng: <strong className="text-[#d4a853]">{totalPrice.toLocaleString()} LT</strong></span>
-            <span className="mx-1.5 text-[#5c574f]">·</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+          <div className="font-mono-num text-2xs leading-relaxed">
+            <span className="text-ink-3">SL: <strong className="text-ink">x{qty}</strong></span>
+            <span className="mx-1.5 text-ink-3">·</span>
+            <span className="text-ink-3">Tổng: <strong className="text-gold-ink">{totalPrice.toLocaleString()} LT</strong></span>
+            <span className="mx-1.5 text-ink-3">·</span>
             {canAfford ? (
-              <span className="text-[#4cc38a]">Còn lại: <strong>{remainingGold.toLocaleString()} LT</strong></span>
+              <span className="text-jade-ink">Còn lại: <strong>{remainingGold.toLocaleString()} LT</strong></span>
             ) : (
-              <span className="text-[#f2a3a6]">Thiếu {(totalPrice - char.gold).toLocaleString()} LT</span>
+              <span className="text-cinnabar-ink">Thiếu {(totalPrice - char.gold).toLocaleString()} LT</span>
             )}
             {!bagCheck.ok && (
-              <span className="ml-2 inline-flex items-center gap-1 rounded bg-[#e5484d]/15 px-1.5 py-0.5 text-[10px] text-[#f2a3a6]">
+              <span className="ml-2 inline-flex items-center gap-1 rounded bg-cinnabar-wash px-1.5 py-0.5 text-2xs text-cinnabar-ink">
                 <AlertCircle className="h-3 w-3" />
                 Túi đầy ({slotsUsed}/{maxInventorySlots})
               </span>
@@ -728,7 +729,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                 mode: opts.mode,
               })
             }
-            className="lg-btn-primary font-mono-num shrink-0 rounded-[7px] px-3 py-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+            className="lg-btn-primary font-mono-num shrink-0 rounded-sm px-3 py-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer"
           >
             {isThisPending
               ? 'Đang xử lý...'
@@ -768,30 +769,30 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
       accent={activeStallMeta.color}
     >
       {/* Currency Breakdown & Collapsible Ledger */}
-      <div className="mb-3 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-3.5 py-2.5 text-xs space-y-2">
+      <div className="mb-3 rounded-md border border-line bg-well px-3.5 py-2.5 text-xs space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CurrencyBadge amount={char.gold} showRate />
           <button
             type="button"
             onClick={() => setShowLedger((v) => !v)}
-            className="rounded-[6px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-2.5 py-1 text-[11px] font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
+            className="rounded-sm border border-line bg-panel px-2.5 py-1 text-2xs font-medium text-ink-3 hover:text-ink cursor-pointer"
           >
             {showLedger ? 'Ẩn sổ thu chi' : `Sổ thu chi (${currencyLedger.length})`}
           </button>
         </div>
         {showLedger && (
-          <div className="border-t border-[rgba(244,242,238,0.07)] pt-2 max-h-40 overflow-y-auto space-y-1 font-mono-num text-[11px]">
+          <div className="border-t border-line pt-2 max-h-40 overflow-y-auto space-y-1 font-mono-num text-2xs">
             {currencyLedger.length === 0 ? (
-              <div className="font-sans text-[#7c776e]">Chưa có giao dịch trong phiên này.</div>
+              <div className="font-sans text-ink-3">Chưa có giao dịch trong phiên này.</div>
             ) : (
               currencyLedger.map((entry) => (
                 <div key={entry.id} className="flex items-center justify-between gap-2">
-                  <span className="font-sans text-[#b5b0a6] truncate">{entry.reason}</span>
+                  <span className="font-sans text-ink-3 truncate">{entry.reason}</span>
                   <span className="shrink-0 flex items-center gap-2">
-                    <span className={entry.delta >= 0 ? 'text-[#3ea875]' : 'text-[#f87171]'}>
+                    <span className={entry.delta >= 0 ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                       {entry.delta >= 0 ? `+${entry.delta.toLocaleString()}` : entry.delta.toLocaleString()} LT
                     </span>
-                    <span className="text-[#7c776e]">(còn {entry.balanceAfter.toLocaleString()})</span>
+                    <span className="text-ink-3">(còn {entry.balanceAfter.toLocaleString()})</span>
                   </span>
                 </div>
               ))
@@ -801,7 +802,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
       </div>
 
       {/* Stall Selector Strip (keeps 4 stalls distinct while preserving full General Market) */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(239,233,222,0.08)] bg-[#12110f] p-1.5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-well p-1.5">
         <div className="flex flex-wrap gap-1.5">
           {STREET_STALL_KINDS.map((kind) => {
             const meta = MARKET_STALL_METAS[kind];
@@ -814,10 +815,10 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                   setActiveStallKind(kind);
                   setTab('shop');
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
                   active
-                    ? 'border-[#d4a853]/70 bg-[#262421] text-[#efe9de]'
-                    : 'border-[rgba(239,233,222,0.06)] bg-[#191715] text-[#aaa398] hover:text-[#efe9de]'
+                    ? 'border-azure bg-azure text-white'
+                    : 'border-line bg-well text-ink-3 hover:text-ink'
                 }`}
               >
                 <span>{meta.label}</span>
@@ -827,19 +828,19 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           <button
             type="button"
             onClick={() => setActiveStallKind('general')}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors ${
               activeStallKind === 'general'
-                ? 'border-[#facc15]/70 bg-[#262421] text-[#fef08a]'
-                : 'border-[rgba(239,233,222,0.06)] bg-[#191715] text-[#aaa398] hover:text-[#efe9de]'
+                ? 'border-azure bg-azure text-white'
+                : 'border-line bg-well text-ink-3 hover:text-ink'
             }`}
           >
-            <Store className="h-3.5 w-3.5 stroke-[1.5]" />
+            <Store className="h-3.5 w-3.5 stroke-2" />
             <span>Chợ Tổng Hợp</span>
           </button>
         </div>
 
-        <div className="font-mono-num px-2 text-[11px] text-[#aaa398]">
-          Sức chứa túi: <strong className={slotsUsed >= maxInventorySlots ? 'text-[#f2a3a6]' : 'text-[#4cc38a]'}>{slotsUsed}/{maxInventorySlots} ô</strong>
+        <div className="font-mono-num px-2 text-2xs text-ink-3">
+          Sức chứa túi: <strong className={slotsUsed >= maxInventorySlots ? 'text-cinnabar-ink' : 'text-jade-ink'}>{slotsUsed}/{maxInventorySlots} ô</strong>
         </div>
       </div>
 
@@ -847,20 +848,20 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
       {isSpecialtyStall && (
         <div className="space-y-4">
           <div
-            className="lg-card flex flex-wrap items-center justify-between gap-2 rounded-[12px] p-3.5 text-xs"
+            className="lg-card flex flex-wrap items-center justify-between gap-2 rounded-lg p-3.5 text-xs"
             style={{ borderColor: `${activeStallMeta.color}55` }}
           >
             <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#efe9de]">
-                <Store className="h-4 w-4 text-[#d4a853]" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <Store className="h-4 w-4 text-gold-ink" />
                 <span>{activeStallMeta.label}</span>
               </div>
-              <p className="mt-0.5 text-[11px] text-[#aaa398]">{activeStallMeta.subtitle}</p>
+              <p className="mt-0.5 text-2xs text-ink-3">{activeStallMeta.subtitle}</p>
             </div>
             <button
               type="button"
               onClick={() => setActiveStallKind('general')}
-              className="lg-btn-ghost rounded-[8px] px-3 py-1.5 text-xs font-medium text-[#efe9de] cursor-pointer"
+              className="lg-btn-ghost rounded-md px-3 py-1.5 text-xs font-medium text-ink cursor-pointer"
             >
               Mở Chợ Tổng Hợp đầy đủ →
             </button>
@@ -868,12 +869,12 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
 
           <div className="grid gap-4 md:grid-cols-12">
             <div className="md:col-span-7 space-y-2">
-              <h3 className="text-xs font-medium text-[#d4a853]">
+              <h3 className="text-xs font-medium text-gold-ink">
                 Mặt hàng bày bán tại {activeStallMeta.label} ({activeStallItems.length} món)
               </h3>
               <div className="space-y-2 max-h-[52vh] overflow-y-auto pr-1">
                 {activeStallItems.length === 0 && (
-                  <div className="lg-card rounded-[10px] p-4 text-xs text-[#8a847a]">
+                  <div className="lg-card rounded-md p-4 text-xs text-ink-3">
                     Đang tải danh mục mặt hàng của {activeStallMeta.label}...
                   </div>
                 )}
@@ -903,18 +904,18 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
 
             <div className="md:col-span-5 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-medium text-[#aaa398]">Thu mua nhanh</h3>
+                <h3 className="text-xs font-medium text-ink-3">Thu mua nhanh</h3>
                 <button
                   type="button"
                   onClick={() => setShowAllBagInStall((v) => !v)}
-                  className="text-[11px] text-[#d4a853] hover:underline cursor-pointer"
+                  className="text-2xs text-gold-ink hover:underline cursor-pointer"
                 >
                   {showAllBagInStall ? 'Lọc theo sạp' : 'Hiện cả túi'}
                 </button>
               </div>
               <div className="space-y-2 max-h-[52vh] overflow-y-auto pr-1">
                 {stallSellMatches.length === 0 && (
-                  <div className="lg-card rounded-[10px] p-4 text-xs text-[#8a847a]">
+                  <div className="lg-card rounded-md p-4 text-xs text-ink-3">
                     Không có vật phẩm phù hợp để bán tại {activeStallMeta.label}.
                   </div>
                 )}
@@ -925,23 +926,23 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                     <div
                       key={it.uid}
                       {...sysTipHandlers(buildItemTooltip(it), `stall_sell_${it.uid}`)}
-                      className="lg-card flex items-center justify-between gap-2 rounded-[10px] p-2.5 text-xs"
+                      className="lg-card flex items-center justify-between gap-2 rounded-md p-2.5 text-xs"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 font-medium text-[#efe9de] truncate">
+                        <div className="flex items-center gap-1.5 font-medium text-ink truncate">
                           <ItemCategoryIcon category={it.category} className="h-3.5 w-3.5 shrink-0" />
                           <RankBadge rank={it.rank ?? it.rarity} />
                           <span className="truncate font-mono-num">
                             {it.name} x{it.quantity}
                           </span>
                         </div>
-                        <div className="font-mono-num text-[11px] text-[#4cc38a] whitespace-nowrap">
-                          {isProtected ? <span className="text-[#9c968c]">Đồ quan trọng</span> : `Thu mua: +${unit} LT/cái`}
+                        <div className="font-mono-num text-2xs text-jade-ink whitespace-nowrap">
+                          {isProtected ? <span className="text-ink-3">Đồ quan trọng</span> : `Thu mua: +${unit} LT/cái`}
                         </div>
                       </div>
                       <div className="flex shrink-0 gap-1">
                         {isProtected ? (
-                          <span className="rounded-[5px] border border-[rgba(244,242,238,0.1)] px-2 py-1 text-[10px] text-[#7c776e]">
+                          <span className="rounded-sm border border-line px-2 py-1 text-2xs text-ink-3">
                             Khóa bán
                           </span>
                         ) : (
@@ -949,7 +950,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                             <button
                               type="button"
                               onClick={() => store.sellToSystemFixed(it.uid, 1)}
-                              className="lg-btn-ghost rounded-[6px] px-2 py-1 text-xs font-medium cursor-pointer"
+                              className="lg-btn-ghost rounded-sm px-2 py-1 text-xs font-medium cursor-pointer"
                             >
                               Bán 1
                             </button>
@@ -957,7 +958,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                               <button
                                 type="button"
                                 onClick={() => store.sellToSystemFixed(it.uid, it.quantity)}
-                                className="lg-btn-primary font-mono-num rounded-[6px] px-2 py-1 text-xs font-medium cursor-pointer"
+                                className="lg-btn-primary font-mono-num rounded-sm px-2 py-1 text-xs font-medium cursor-pointer"
                               >
                                 Hết
                               </button>
@@ -979,23 +980,23 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
         <>
           <div className="mb-3 flex flex-wrap gap-1.5">
             {[
-              { id: 'shop', label: 'Cửa hàng hệ thống', icon: <Store className="h-4 w-4 stroke-[1.5]" /> },
-              { id: 'black_market', label: 'Chợ đen (Chỉ bán · 0% thuế)', icon: <Tag className="h-4 w-4 stroke-[1.5]" /> },
-              { id: 'auction', label: `Chợ online (${listings.length})`, icon: <Globe className="h-4 w-4 stroke-[1.5]" /> },
-              { id: 'mail', label: `Hòm thư (${mailbox.length})`, icon: <Mail className="h-4 w-4 stroke-[1.5]" /> },
+              { id: 'shop', label: 'Cửa hàng hệ thống', icon: <Store className="h-4 w-4 stroke-2" /> },
+              { id: 'black_market', label: 'Chợ đen (Chỉ bán · 0% thuế)', icon: <Tag className="h-4 w-4 stroke-2" /> },
+              { id: 'auction', label: `Chợ online (${listings.length})`, icon: <Globe className="h-4 w-4 stroke-2" /> },
+              { id: 'mail', label: `Hòm thư (${mailbox.length})`, icon: <Mail className="h-4 w-4 stroke-2" /> },
             ].map((t) => {
               const active = tab === t.id;
               return (
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id as typeof tab)}
-                  className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
                     active
-                      ? 'border-[#d4a853]/60 bg-[#262421] text-[#efe9de]'
-                      : 'border-[rgba(239,233,222,0.08)] bg-[#1c1a18] text-[#aaa398] hover:text-[#efe9de]'
+                      ? 'border-azure bg-azure text-white'
+                      : 'border-line bg-panel text-ink-3 hover:text-ink'
                   }`}
                 >
-                  <span className={active ? 'text-[#d4a853]' : 'text-[#8a847a]'}>{t.icon}</span>
+                  <span className={active ? 'text-white' : 'text-ink-3'}>{t.icon}</span>
                   <span>{t.label}</span>
                 </button>
               );
@@ -1003,20 +1004,20 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           </div>
 
           {tab === 'shop' && (
-            <div className="mb-4 flex flex-wrap gap-1.5 rounded-[10px] border border-[rgba(239,233,222,0.08)] bg-[#12110f] p-1.5">
+            <div className="mb-4 flex flex-wrap gap-1.5 rounded-md border border-line bg-well p-1.5">
               {[
-                { id: 'buy_sell', label: 'Công cụ, vật phẩm & bán đồ', icon: <Wrench className="h-3.5 w-3.5 stroke-[1.5]" /> },
-                { id: 'maps', label: `Bản đồ (${char.unlockedMaps?.length ?? 0}/15)`, icon: <MapIcon className="h-3.5 w-3.5 stroke-[1.5]" /> },
-                { id: 'passes', label: 'Lệnh bài vùng (7)', icon: <Ticket className="h-3.5 w-3.5 stroke-[1.5]" /> },
-                { id: 'npc_dynamic', label: 'NPC giá động & đổ thạch', icon: <TrendingUp className="h-3.5 w-3.5 stroke-[1.5]" /> },
+                { id: 'buy_sell', label: 'Công cụ, vật phẩm & bán đồ', icon: <Wrench className="h-3.5 w-3.5 stroke-2" /> },
+                { id: 'maps', label: `Bản đồ (${char.unlockedMaps?.length ?? 0}/15)`, icon: <MapIcon className="h-3.5 w-3.5 stroke-2" /> },
+                { id: 'passes', label: 'Lệnh bài vùng (7)', icon: <Ticket className="h-3.5 w-3.5 stroke-2" /> },
+                { id: 'npc_dynamic', label: 'NPC giá động & đổ thạch', icon: <TrendingUp className="h-3.5 w-3.5 stroke-2" /> },
               ].map((sub) => {
                 const active = shopSub === sub.id;
                 return (
                   <button
                     key={sub.id}
                     onClick={() => setShopSub(sub.id as typeof shopSub)}
-                    className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                      active ? 'bg-[#efe9de] text-[#12110f]' : 'text-[#aaa398] hover:text-[#efe9de] hover:bg-[#1c1a18]'
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                      active ? 'bg-azure text-white' : 'text-ink-3 hover:text-ink hover:bg-panel'
                     }`}
                   >
                     {sub.icon}
@@ -1030,20 +1031,20 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           {/* TAB 1A: SYSTEM OFFICIAL FIXED-PRICE MARKET */}
           {tab === 'shop' && shopSub === 'buy_sell' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(239,233,222,0.08)] bg-[#1c1a18] p-3 text-xs">
-                <span className="font-medium text-[#aaa398]">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-panel p-3 text-xs">
+                <span className="font-medium text-ink-3">
                   Thu mua niêm yết cố định theo hạng và cân nặng · Thuế Thương Hội 15%
                 </span>
                 <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => store.sellAllByCategoryToSystem('fish')}
-                    className="lg-btn-ghost rounded-[8px] px-3 py-1.5 font-medium text-[#efe9de] cursor-pointer"
+                    className="lg-btn-ghost rounded-md px-3 py-1.5 font-medium text-ink cursor-pointer"
                   >
                     Bán hết cá
                   </button>
                   <button
                     onClick={() => store.sellAllByCategoryToSystem('crop')}
-                    className="lg-btn-ghost rounded-[8px] px-3 py-1.5 font-medium text-[#efe9de] cursor-pointer"
+                    className="lg-btn-ghost rounded-md px-3 py-1.5 font-medium text-ink cursor-pointer"
                   >
                     Bán hết cây/quả
                   </button>
@@ -1052,12 +1053,12 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
-                  <h3 className="mb-2 text-xs font-medium text-[#aaa398]">
+                  <h3 className="mb-2 text-xs font-medium text-ink-3">
                     Bán vật phẩm trong túi
                   </h3>
                   <div className="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
                     {char.inventory.length === 0 && (
-                      <div className="lg-card rounded-[10px] p-4 text-xs text-[#8a847a]">
+                      <div className="lg-card rounded-md p-4 text-xs text-ink-3">
                         Túi đồ đang trống
                       </div>
                     )}
@@ -1067,30 +1068,30 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                         <div
                           key={it.uid}
                           {...sysTipHandlers(buildItemTooltip(it), `mkt_sell_${it.uid}`)}
-                          className="lg-card flex items-center justify-between gap-2 rounded-[10px] p-2.5 text-xs"
+                          className="lg-card flex items-center justify-between gap-2 rounded-md p-2.5 text-xs"
                         >
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 font-medium text-[#efe9de] truncate">
+                            <div className="flex items-center gap-1.5 font-medium text-ink truncate">
                               <RankBadge rank={it.rank ?? it.rarity} />
                               <span className="truncate font-mono-num">
                                 {it.name} x{it.quantity}
                               </span>
                             </div>
-                            <div className="font-mono-num text-[11px] text-[#4cc38a]">
+                            <div className="font-mono-num text-2xs text-jade-ink">
                               Niêm yết: {unit} LT / cái
                             </div>
                           </div>
                           <div className="flex shrink-0 gap-1.5">
                             <button
                               onClick={() => store.sellToSystemFixed(it.uid, 1)}
-                              className="lg-btn-ghost rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer"
+                              className="lg-btn-ghost rounded-sm px-2.5 py-1 text-xs font-medium cursor-pointer"
                             >
                               Bán 1
                             </button>
                             {it.quantity > 1 && (
                               <button
                                 onClick={() => store.sellToSystemFixed(it.uid, it.quantity)}
-                                className="lg-btn-primary font-mono-num rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer"
+                                className="lg-btn-primary font-mono-num rounded-sm px-2.5 py-1 text-xs font-medium cursor-pointer"
                               >
                                 Hết (+{getSystemSellAfterTax(getSystemOfficialPrice(it) * it.quantity).net})
                               </button>
@@ -1103,7 +1104,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                 </div>
 
                 <div>
-                  <h3 className="mb-2 text-xs font-medium text-[#d4a853]">
+                  <h3 className="mb-2 text-xs font-medium text-gold-ink">
                     Công cụ & bí kíp mở khóa kỹ năng
                   </h3>
                   <div className="mb-4 space-y-2">
@@ -1129,7 +1130,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                         mode: 'fixed',
                         disableQuantity: true,
                         badgeNote: (
-                          <span className="ml-1 text-[11px] text-[#aaa398]">
+                          <span className="ml-1 text-2xs text-ink-3">
                             ({entry.tag}
                             {unlocked ? ' · Đã mở' : ''})
                           </span>
@@ -1138,7 +1139,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                     })}
                   </div>
 
-                  <h3 className="mb-2 text-xs font-medium text-[#aaa398]">
+                  <h3 className="mb-2 text-xs font-medium text-ink-3">
                     Mua vật phẩm, hạt giống & mồi câu
                   </h3>
                   <div className="space-y-2 max-h-[38vh] overflow-y-auto pr-1">
@@ -1171,7 +1172,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           {/* TAB 1C: REGIONAL ENTRY PASSES */}
           {tab === 'shop' && shopSub === 'passes' && (
             <div className="space-y-3">
-              <div className="lg-card rounded-[10px] p-3 text-xs text-[#aaa398]">
+              <div className="lg-card rounded-md p-3 text-xs text-ink-3">
                 Lệnh bài nhập cảnh giúp vượt kết giới vào các vùng cấm khác tộc (cũng có thể rèn trong Chế tạo [K])
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 max-h-[54vh] overflow-y-auto pr-1">
@@ -1187,47 +1188,47 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                   const isPending = pendingActionKey === `pass_${p.id}`;
 
                   return (
-                    <div key={p.id} className="lg-card flex flex-col justify-between rounded-[12px] p-3.5 text-xs">
+                    <div key={p.id} className="lg-card flex flex-col justify-between rounded-lg p-3.5 text-xs">
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-[#efe9de] flex items-center gap-1.5">
+                          <span className="font-medium text-ink flex items-center gap-1.5">
                             <RankBadge rank={p.rank} />
                             <span>{p.name}</span>
                           </span>
                           {ownedQty > 0 && (
-                            <span className="font-mono-num rounded-[4px] bg-[#4cc38a]/15 px-1.5 py-0.5 text-[11px] text-[#4cc38a]">
+                            <span className="font-mono-num rounded-sm bg-jade-wash px-1.5 py-0.5 text-2xs text-jade-ink">
                               x{ownedQty}
                             </span>
                           )}
                         </div>
-                        <div className="mt-1.5 text-[11px] text-[#d4a853]">
+                        <div className="mt-1.5 text-2xs text-gold-ink">
                           Mở vùng: {p.grantsZones.map((z) => ZONES[z]?.name ?? z).join(', ')}
                         </div>
-                        <div className="mt-1 text-[11px] text-[#8a847a]">{p.desc}</div>
+                        <div className="mt-1 text-2xs text-ink-3">{p.desc}</div>
                       </div>
 
-                      <div className="mt-3 space-y-2 border-t border-[rgba(239,233,222,0.06)] pt-2">
-                        <div className="flex items-center justify-between gap-2 font-mono-num text-[11px]">
-                          <div className="flex items-center gap-1 rounded border border-[rgba(239,233,222,0.1)] bg-[#12110f] px-1">
+                      <div className="mt-3 space-y-2 border-t border-line pt-2">
+                        <div className="flex items-center justify-between gap-2 font-mono-num text-2xs">
+                          <div className="flex items-center gap-1 rounded border border-line bg-well px-1">
                             <button
                               type="button"
                               disabled={busy || qty <= 1}
                               onClick={() => setQty(`pass_${p.id}`, qty - 1)}
-                              className="p-0.5 text-[#aaa398] hover:text-[#efe9de] disabled:opacity-35 cursor-pointer"
+                              className="p-0.5 text-ink-3 hover:text-ink disabled:opacity-35 cursor-pointer"
                             >
                               <Minus className="h-3 w-3" />
                             </button>
-                            <span className="w-6 text-center text-[#efe9de]">x{qty}</span>
+                            <span className="w-6 text-center text-ink">x{qty}</span>
                             <button
                               type="button"
                               disabled={busy || qty >= MAX_PURCHASE_QTY}
                               onClick={() => setQty(`pass_${p.id}`, qty + 1)}
-                              className="p-0.5 text-[#aaa398] hover:text-[#efe9de] disabled:opacity-35 cursor-pointer"
+                              className="p-0.5 text-ink-3 hover:text-ink disabled:opacity-35 cursor-pointer"
                             >
                               <Plus className="h-3 w-3" />
                             </button>
                           </div>
-                          <span className={canAfford ? 'text-[#4cc38a]' : 'text-[#f2a3a6]'}>
+                          <span className={canAfford ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                             {canAfford
                               ? `Còn: ${remainingGold.toLocaleString()} LT`
                               : `Thiếu ${(totalPrice - char.gold).toLocaleString()} LT`}
@@ -1250,7 +1251,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                               mode: 'fixed',
                             })
                           }
-                          className="lg-btn-primary font-mono-num w-full rounded-[8px] py-1.5 font-medium disabled:opacity-40 cursor-pointer"
+                          className="lg-btn-primary font-mono-num w-full rounded-md py-1.5 font-medium disabled:opacity-40 cursor-pointer"
                         >
                           {isPending
                             ? 'Đang xử lý...'
@@ -1269,15 +1270,15 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           {/* TAB 1B: INTEGRATED SYSTEM WORLD MAPS */}
           {tab === 'shop' && shopSub === 'maps' && (
             <div className="space-y-3">
-              <div className="lg-card flex flex-wrap items-center justify-between gap-2 rounded-[10px] p-3 text-xs">
-                <span className="font-medium text-[#aaa398] font-mono-num">
+              <div className="lg-card flex flex-wrap items-center justify-between gap-2 rounded-md p-3 text-xs">
+                <span className="font-medium text-ink-3 font-mono-num">
                   Bản đồ tích hợp ({char.unlockedMaps?.length ?? 0}/15 vùng đã mở)
                 </span>
                 {char.currentZone !== 'hub' && char.currentZone !== 'dungeon' && char.currentZone !== 'pvp_arena' && (
                   <button
                     disabled={busy}
                     onClick={() => store.buyWorldMap(getMapItemIdForZone(char.currentZone))}
-                    className="lg-btn-primary rounded-[8px] px-3 py-1.5 font-medium disabled:opacity-40 cursor-pointer"
+                    className="lg-btn-primary rounded-md px-3 py-1.5 font-medium disabled:opacity-40 cursor-pointer"
                   >
                     Mua bản đồ vùng đang đứng
                   </button>
@@ -1325,28 +1326,28 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                           accentColor: m.color,
                           description: m.desc,
                           bullets: [
-                            { label: 'Trạng thái', value: unlocked ? 'Đã tích hợp' : `Chưa mở (${finalPrice} LT)`, color: unlocked ? '#4cc38a' : '#d4a853' },
+                            { label: 'Trạng thái', value: unlocked ? 'Đã tích hợp' : `Chưa mở (${finalPrice} LT)`, color: unlocked ? '#1a7d5c' : '#b57a00' },
                           ],
                         },
                         `mkt_map_${m.id}`
                       )}
-                      className={`lg-card flex flex-col justify-between rounded-[12px] p-3.5 text-xs ${
-                        unlocked ? 'border-[#4cc38a]/40' : ''
+                      className={`lg-card flex flex-col justify-between rounded-lg p-3.5 text-xs ${
+                        unlocked ? 'border-jade/40' : ''
                       }`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-medium text-[#efe9de] truncate">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-ink truncate">
                             <RankBadge rank={m.rank} />
                             <span className="truncate">{m.name}</span>
                           </span>
                         </div>
-                        <div className="mt-1 text-[11px] font-medium" style={{ color: m.color }}>
+                        <div className="mt-1 text-2xs font-medium" style={{ color: inkOf(m.color) }}>
                           {realmName}
                         </div>
                         {!unlocked && (
-                          <div className="mt-1 font-mono-num text-[11px]">
-                            <span className={canAfford ? 'text-[#4cc38a]' : 'text-[#f2a3a6]'}>
+                          <div className="mt-1 font-mono-num text-2xs">
+                            <span className={canAfford ? 'text-jade-ink' : 'text-cinnabar-ink'}>
                               {canAfford
                                 ? `Sau mua còn: ${remainingGold.toLocaleString()} LT`
                                 : `Thiếu ${(finalPrice - char.gold).toLocaleString()} LT`}
@@ -1356,14 +1357,14 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                       </div>
 
                       {unlocked ? (
-                        <div className="mt-3 rounded-[8px] border border-[#4cc38a]/35 bg-[#4cc38a]/10 py-1.5 text-center font-medium text-[#4cc38a]">
+                        <div className="mt-3 rounded-md border border-jade/40 bg-jade-wash py-1.5 text-center font-medium text-jade-ink">
                           Đã tích hợp
                         </div>
                       ) : (
                         <button
                           disabled={busy || !canAfford}
                           onClick={() => store.buyWorldMap(m.id)}
-                          className="lg-btn-primary font-mono-num mt-3 w-full rounded-[8px] py-1.5 font-medium disabled:opacity-40 cursor-pointer"
+                          className="lg-btn-primary font-mono-num mt-3 w-full rounded-md py-1.5 font-medium disabled:opacity-40 cursor-pointer"
                         >
                           Mua ({finalPrice.toLocaleString()} LT)
                         </button>
@@ -1380,43 +1381,43 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
             <div className="space-y-4">
               {blackMarket ? (
                 <>
-                  <div className="lg-card flex flex-wrap items-center justify-between gap-2 rounded-[12px] p-3.5 text-xs border-[#d4a853]/35">
+                  <div className="lg-card flex flex-wrap items-center justify-between gap-2 rounded-lg p-3.5 text-xs border-gold/40">
                     <div className="space-y-1">
-                      <div className="font-semibold text-[#f4f2ee]">
+                      <div className="font-semibold text-ink">
                         Chợ Đen — Chỉ thu mua từ người chơi · 0% thuế · 0% chênh lệch (100% giá trị gốc, x{blackMarket.hotMultiplier} nhóm săn)
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-[4px] bg-[#262421] px-2 py-0.5 font-medium text-[#d4a853] font-mono-num">
+                        <span className="rounded-sm bg-raise px-2 py-0.5 font-medium text-gold-ink font-mono-num">
                           Nhóm săn: {blackMarket.wantedCategories.map((c) => CATEGORY_LABEL[c] ?? c).join(' + ')} (x{blackMarket.hotMultiplier})
                         </span>
-                        <span className="rounded-[4px] bg-[#121c17] px-2 py-0.5 font-medium text-[#3ea875] font-mono-num">
+                        <span className="rounded-sm bg-well px-2 py-0.5 font-medium text-jade-ink font-mono-num">
                           Nhóm khác: x{blackMarket.baseMultiplier} (0% chênh lệch)
                         </span>
                       </div>
                     </div>
                     <button
                       onClick={() => loadMarketData(true)}
-                      className="lg-btn-ghost rounded-[8px] px-3 py-1.5 font-medium cursor-pointer"
+                      className="lg-btn-ghost rounded-md px-3 py-1.5 font-medium cursor-pointer"
                     >
                       Đổi phiên thu mua
                     </button>
                   </div>
 
                   {lastBmResult && (
-                    <div className="rounded-[10px] border border-[#4cc38a]/40 bg-[#4cc38a]/10 px-3.5 py-2.5 text-xs font-medium font-mono-num text-[#4cc38a]">
+                    <div className="rounded-md border border-jade/40 bg-jade-wash px-3.5 py-2.5 text-xs font-medium font-mono-num text-jade-ink">
                       Đã bán {lastBmResult.itemName} (0% thuế, 0% chênh lệch) · Thực thu +{lastBmResult.goldEarned.toLocaleString()} LT
                     </div>
                   )}
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
-                      <h3 className="font-medium text-[#d4a853]">
+                      <h3 className="font-medium text-gold-ink">
                         Vật phẩm trong túi có thể bán ({char.inventory.length} ô)
                       </h3>
-                      <span className="text-[11px] text-[#8a847a]">Chợ Đen không bán hàng — chỉ thu mua trực tiếp</span>
+                      <span className="text-2xs text-ink-3">Chợ Đen không bán hàng — chỉ thu mua trực tiếp</span>
                     </div>
                     {char.inventory.length === 0 ? (
-                      <div className="lg-card rounded-[10px] p-5 text-center text-xs text-[#8a847a]">
+                      <div className="lg-card rounded-md p-5 text-center text-xs text-ink-3">
                         Túi đồ đang trống — hãy dò quái, câu cá hoặc thu hoạch để mang ra Chợ Đen bán.
                       </div>
                     ) : (
@@ -1430,25 +1431,25 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                           return (
                             <div
                               key={it.uid}
-                              className={`lg-card flex items-center justify-between gap-2 rounded-[10px] p-2.5 text-xs ${
-                                isHot && !isProtected ? 'border-[#d4a853]/50 bg-[#1c1913]' : ''
+                              className={`lg-card flex items-center justify-between gap-2 rounded-md p-2.5 text-xs ${
+                                isHot && !isProtected ? 'border-gold/70 bg-well' : ''
                               }`}
                             >
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 font-medium text-[#efe9de] truncate">
+                                <div className="flex items-center gap-1.5 font-medium text-ink truncate">
                                   <ItemCategoryIcon category={it.category} className="h-3.5 w-3.5 shrink-0" />
                                   <RankBadge rank={it.rank ?? it.rarity} />
                                   <span className="truncate font-mono-num">
                                     {it.name} x{it.quantity}
                                   </span>
                                 </div>
-                                <div className="text-[11px] font-mono-num">
+                                <div className="text-2xs font-mono-num">
                                   {isProtected ? (
-                                    <span className="text-[#8a847a]">Công cụ / vật phẩm quan trọng — bảo vệ chống bán nhầm</span>
+                                    <span className="text-ink-3">Công cụ / vật phẩm quan trọng — bảo vệ chống bán nhầm</span>
                                   ) : (
                                     <>
-                                      <span className="text-[#8a847a]">Giá gốc {base.toLocaleString()} → </span>
-                                      <span className={isHot ? 'text-[#d4a853] font-medium' : 'text-[#3ea875]'}>
+                                      <span className="text-ink-3">Giá gốc {base.toLocaleString()} → </span>
+                                      <span className={isHot ? 'text-gold-ink font-medium' : 'text-jade-ink'}>
                                         {bmUnit.toLocaleString()} LT ({bmUnit > base ? `x${mult}` : '0% thuế'})
                                       </span>
                                     </>
@@ -1457,7 +1458,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                               </div>
                               <div className="flex shrink-0 gap-1">
                                 {isProtected ? (
-                                  <span className="rounded-[5px] border border-[rgba(244,242,238,0.1)] px-2 py-1 text-[10px] text-[#7c776e]">
+                                  <span className="rounded-sm border border-line px-2 py-1 text-2xs text-ink-3">
                                     Khóa
                                   </span>
                                 ) : (
@@ -1467,7 +1468,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                                         const res = store.sellToBlackMarket(it.uid, 1, mult, 0);
                                         if (res) setLastBmResult(res);
                                       }}
-                                      className="lg-btn-ghost rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer"
+                                      className="lg-btn-ghost rounded-sm px-2.5 py-1 text-xs font-medium cursor-pointer"
                                     >
                                       Bán 1
                                     </button>
@@ -1477,7 +1478,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                                           const res = store.sellToBlackMarket(it.uid, it.quantity, mult, 0);
                                           if (res) setLastBmResult(res);
                                         }}
-                                        className="lg-btn-primary rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer"
+                                        className="lg-btn-primary rounded-sm px-2.5 py-1 text-xs font-medium cursor-pointer"
                                       >
                                         Hết (+{(bmUnit * it.quantity).toLocaleString()})
                                       </button>
@@ -1493,7 +1494,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                   </div>
                 </>
               ) : (
-                <div className="text-xs text-[#8a847a]">Đang tải Chợ đen...</div>
+                <div className="text-xs text-ink-3">Đang tải Chợ đen...</div>
               )}
             </div>
           )}
@@ -1501,12 +1502,12 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           {/* TAB 1D: DYNAMIC NPC MARKET */}
           {tab === 'shop' && shopSub === 'npc_dynamic' && npcMarket && (
             <div className="space-y-4">
-              <div className="lg-card flex flex-wrap items-center justify-between gap-2 rounded-[12px] p-3.5 text-xs">
-                <span className="font-medium text-[#d4a853]">{npcMarket.rumor}</span>
+              <div className="lg-card flex flex-wrap items-center justify-between gap-2 rounded-lg p-3.5 text-xs">
+                <span className="font-medium text-gold-ink">{npcMarket.rumor}</span>
                 <button
                   disabled={busy}
                   onClick={handleBlindBox}
-                  className="lg-btn-primary font-mono-num rounded-[8px] px-4 py-2 font-medium disabled:opacity-40 cursor-pointer"
+                  className="lg-btn-primary font-mono-num rounded-md px-4 py-2 font-medium disabled:opacity-40 cursor-pointer"
                 >
                   Đổ thạch bí ẩn ({getNpcBuyPrice(110, derived.tradeBuyMult)} LT)
                 </button>
@@ -1514,7 +1515,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
 
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
-                  <h3 className="mb-2 text-xs font-medium text-[#aaa398]">Mua theo giá biến động</h3>
+                  <h3 className="mb-2 text-xs font-medium text-ink-3">Mua theo giá biến động</h3>
                   <div className="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
                     {npcMarket.featuredTemplateIds.map((tid) => {
                       const def = STATIC_ITEMS[tid];
@@ -1539,7 +1540,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                         trendNote: (
                           <span>
                             Xu hướng:{' '}
-                            <span className={mult > 1.15 ? 'text-[#e5484d]' : mult < 0.85 ? 'text-[#4cc38a]' : 'text-[#aaa398]'}>
+                            <span className={mult > 1.15 ? 'text-cinnabar-ink' : mult < 0.85 ? 'text-jade-ink' : 'text-ink-3'}>
                               x{mult}
                             </span>
                           </span>
@@ -1550,23 +1551,23 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                 </div>
 
                 <div>
-                  <h3 className="mb-2 text-xs font-medium text-[#aaa398]">Bán nông sản & chiến lợi phẩm</h3>
+                  <h3 className="mb-2 text-xs font-medium text-ink-3">Bán nông sản & chiến lợi phẩm</h3>
                   <div className="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
                     {char.inventory.map((it) => {
                       const mult = npcMarket.priceMultipliers[it.templateId] ?? 1;
                       const sellP = getNpcSellPrice(it.basePrice, derived.tradeSellMult, mult);
                       return (
-                        <div key={it.uid} className="lg-card flex items-center justify-between rounded-[10px] p-2.5 text-xs">
+                        <div key={it.uid} className="lg-card flex items-center justify-between rounded-md p-2.5 text-xs">
                           <div>
-                            <div className="flex items-center gap-1.5 font-medium text-[#efe9de]">
+                            <div className="flex items-center gap-1.5 font-medium text-ink">
                               <RankBadge rank={it.rank ?? it.rarity} />
                               <span className="font-mono-num">{it.name} x{it.quantity}</span>
                             </div>
-                            <div className="font-mono-num text-[11px] text-[#8a847a]">Thị giá: x{mult}</div>
+                            <div className="font-mono-num text-2xs text-ink-3">Thị giá: x{mult}</div>
                           </div>
                           <button
                             onClick={() => handleSellNpc(it.uid)}
-                            className="lg-btn-ghost font-mono-num rounded-[6px] px-3 py-1 text-xs font-medium text-[#4cc38a] cursor-pointer"
+                            className="lg-btn-ghost font-mono-num rounded-sm px-3 py-1 text-xs font-medium text-jade-ink cursor-pointer"
                           >
                             Bán 1 (+{sellP} LT)
                           </button>
@@ -1586,16 +1587,16 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                 <div className="flex gap-1.5">
                   <button
                     onClick={() => setAuctionSub('browse')}
-                    className={`rounded-[8px] px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                      auctionSub === 'browse' ? 'bg-[#efe9de] text-[#12110f]' : 'bg-[#262421] text-[#aaa398]'
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                      auctionSub === 'browse' ? 'bg-azure text-white' : 'bg-raise text-ink-3'
                     }`}
                   >
                     Tìm mua ({listings.length})
                   </button>
                   <button
                     onClick={() => setAuctionSub('sell')}
-                    className={`rounded-[8px] px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                      auctionSub === 'sell' ? 'bg-[#efe9de] text-[#12110f]' : 'bg-[#262421] text-[#aaa398]'
+                    className={`rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                      auctionSub === 'sell' ? 'bg-azure text-white' : 'bg-raise text-ink-3'
                     }`}
                   >
                     Đăng bán đồ & Linh thú
@@ -1610,18 +1611,18 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="Tìm vật phẩm, Linh thú hoặc người bán"
-                      className="lg-input flex-1 rounded-[8px] px-3 py-2 text-xs"
+                      className="lg-input flex-1 rounded-md px-3 py-2 text-xs"
                     />
                     <select
                       value={filterType}
                       onChange={(e) => setFilterType(e.target.value as 'all' | 'item' | 'pet')}
-                      className="lg-input rounded-[8px] px-3 py-2 text-xs"
+                      className="lg-input rounded-md px-3 py-2 text-xs"
                     >
                       <option value="all">Tất cả</option>
                       <option value="item">Trang bị & Vật phẩm</option>
                       <option value="pet">Linh thú</option>
                     </select>
-                    <button onClick={() => loadMarketData()} className="lg-btn-ghost rounded-[8px] px-4 py-2 text-xs font-medium cursor-pointer">
+                    <button onClick={() => loadMarketData()} className="lg-btn-ghost rounded-md px-4 py-2 text-xs font-medium cursor-pointer">
                       Tìm
                     </button>
                   </div>
@@ -1641,26 +1642,26 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                       const canAfford = remainingGold >= 0;
                       const isPending = pendingActionKey === `lst_${lst.id}`;
                       return (
-                        <div key={lst.id} className="lg-card rounded-[12px] p-3.5 text-xs flex justify-between items-center gap-3">
+                        <div key={lst.id} className="lg-card rounded-lg p-3.5 text-xs flex justify-between items-center gap-3">
                           <div>
-                            <div className="flex items-center gap-1.5 font-medium text-sm text-[#efe9de]">
+                            <div className="flex items-center gap-1.5 font-medium text-sm text-ink">
                               <RankBadge rank={lst.rarity} />
                               <span>{lst.title}</span>
                             </div>
-                            <div className="text-[11px] text-[#8a847a] mt-0.5">Người bán: {lst.sellerName}</div>
+                            <div className="text-2xs text-ink-3 mt-0.5">Người bán: {lst.sellerName}</div>
                             {!isMine && (
-                              <div className="font-mono-num text-[11px] mt-0.5">
+                              <div className="font-mono-num text-2xs mt-0.5">
                                 {canAfford ? (
-                                  <span className="text-[#4cc38a]">Sau mua còn: {remainingGold.toLocaleString()} LT</span>
+                                  <span className="text-jade-ink">Sau mua còn: {remainingGold.toLocaleString()} LT</span>
                                 ) : (
-                                  <span className="text-[#f2a3a6]">Thiếu {(lst.price - char.gold).toLocaleString()} LT</span>
+                                  <span className="text-cinnabar-ink">Thiếu {(lst.price - char.gold).toLocaleString()} LT</span>
                                 )}
-                                {!bagCheck.ok && <span className="ml-2 text-[#f2a3a6]">· Túi đầy</span>}
+                                {!bagCheck.ok && <span className="ml-2 text-cinnabar-ink">· Túi đầy</span>}
                               </div>
                             )}
                           </div>
                           <div className="text-right">
-                            <div className="font-mono-num text-sm font-medium text-[#d4a853]">{lst.price.toLocaleString()} LT</div>
+                            <div className="font-mono-num text-sm font-medium text-gold-ink">{lst.price.toLocaleString()} LT</div>
                             {isMine ? (
                               <button
                                 disabled={busy}
@@ -1678,7 +1679,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                                     txInFlightRef.current = false;
                                   }
                                 }}
-                                className="lg-btn-ghost mt-1 rounded-[6px] px-3 py-1 text-xs disabled:opacity-40 cursor-pointer"
+                                className="lg-btn-ghost mt-1 rounded-sm px-3 py-1 text-xs disabled:opacity-40 cursor-pointer"
                               >
                                 Hủy rao
                               </button>
@@ -1686,7 +1687,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                               <button
                                 disabled={busy || !canAfford || !bagCheck.ok}
                                 onClick={() => handleBuyListing(lst)}
-                                className="lg-btn-primary mt-1 rounded-[6px] px-3 py-1 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                                className="lg-btn-primary mt-1 rounded-sm px-3 py-1 text-xs font-medium disabled:opacity-40 cursor-pointer"
                               >
                                 {isPending ? 'Đang mua...' : !bagCheck.ok ? 'Túi đầy' : 'Mua ngay'}
                               </button>
@@ -1700,11 +1701,11 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
               ) : (
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">
-                    <h3 className="text-xs font-medium text-[#aaa398]">Đăng bán vật phẩm (1 cái/lần)</h3>
+                    <h3 className="text-xs font-medium text-ink-3">Đăng bán vật phẩm (1 cái/lần)</h3>
                     <div className="space-y-2 max-h-[50vh] overflow-y-auto">
                       {char.inventory.map((it) => (
-                        <div key={it.uid} className="lg-card flex items-center justify-between gap-2 rounded-[10px] p-2.5 text-xs">
-                          <span className="inline-flex items-center gap-1.5 truncate font-medium text-[#efe9de]">
+                        <div key={it.uid} className="lg-card flex items-center justify-between gap-2 rounded-md p-2.5 text-xs">
+                          <span className="inline-flex items-center gap-1.5 truncate font-medium text-ink">
                             <RankBadge rank={it.rank ?? it.rarity} />
                             <span className="font-mono-num">{it.name} (x{it.quantity})</span>
                           </span>
@@ -1715,13 +1716,13 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                               placeholder={String(it.basePrice)}
                               value={sellPrice[it.uid] ?? ''}
                               onChange={(e) => setSellPrice((p) => ({ ...p, [it.uid]: e.target.value }))}
-                              className="lg-input font-mono-num w-20 rounded-[6px] px-2 py-1 text-xs"
+                              className="lg-input font-mono-num w-20 rounded-sm px-2 py-1 text-xs"
                             />
                             <button
                               disabled={busy}
                               onClick={() => handleListItem(it.uid)}
                               title="Phí ký gửi 5% (tối thiểu 10 LT), thuế bán 15%"
-                              className="lg-btn-primary rounded-[6px] px-2.5 py-1 font-medium disabled:opacity-40 cursor-pointer"
+                              className="lg-btn-primary rounded-sm px-2.5 py-1 font-medium disabled:opacity-40 cursor-pointer"
                             >
                               Rao (-{getAuctionListingFee(Number(sellPrice[it.uid] || it.basePrice || 50))} LT)
                             </button>
@@ -1732,11 +1733,11 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                   </div>
 
                   <div className="space-y-2">
-                    <h3 className="text-xs font-medium text-[#aaa398]">Đăng bán Linh thú (cần thu hồi trước)</h3>
+                    <h3 className="text-xs font-medium text-ink-3">Đăng bán Linh thú (cần thu hồi trước)</h3>
                     <div className="space-y-2 max-h-[50vh] overflow-y-auto">
                       {char.pets.map((p) => (
-                        <div key={p.uid} className="lg-card flex items-center justify-between gap-2 rounded-[10px] p-2.5 text-xs">
-                          <span className="inline-flex items-center gap-1.5 truncate font-medium text-[#efe9de]">
+                        <div key={p.uid} className="lg-card flex items-center justify-between gap-2 rounded-md p-2.5 text-xs">
+                          <span className="inline-flex items-center gap-1.5 truncate font-medium text-ink">
                             <RankBadge rank={p.rank ?? p.rarity} />
                             <span className="font-mono-num">{p.name} (Lv.{p.level}) {p.active ? '[Đang xuất chiến]' : ''}</span>
                           </span>
@@ -1747,13 +1748,13 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                               placeholder="250"
                               value={sellPrice[p.uid] ?? ''}
                               onChange={(e) => setSellPrice((pr) => ({ ...pr, [p.uid]: e.target.value }))}
-                              className="lg-input font-mono-num w-20 rounded-[6px] px-2 py-1 text-xs"
+                              className="lg-input font-mono-num w-20 rounded-sm px-2 py-1 text-xs"
                             />
                             <button
                               disabled={busy || p.active}
                               onClick={() => handleListPet(p.uid)}
                               title="Phí ký gửi 5% (tối thiểu 10 LT), thuế bán 15%"
-                              className="lg-btn-primary rounded-[6px] px-2.5 py-1 font-medium disabled:opacity-35 cursor-pointer"
+                              className="lg-btn-primary rounded-sm px-2.5 py-1 font-medium disabled:opacity-35 cursor-pointer"
                             >
                               Rao (-{getAuctionListingFee(Number(sellPrice[p.uid] || 250))} LT)
                             </button>
@@ -1771,21 +1772,21 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           {tab === 'mail' && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#aaa398]">
+                <span className="text-xs text-ink-3">
                   Tiền bán hàng và vật phẩm từ Chợ online được chuyển về hòm thư
                 </span>
                 <button
                   disabled={mailbox.length === 0 || busy}
                   onClick={handleClaimMail}
-                  className="lg-btn-primary font-mono-num rounded-[8px] px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                  className="lg-btn-primary font-mono-num rounded-md px-4 py-2 text-xs font-medium disabled:opacity-40 cursor-pointer"
                 >
                   Nhận tất cả ({mailbox.length})
                 </button>
               </div>
               {mailbox.map((m) => (
-                <div key={m.id} className="lg-card rounded-[10px] p-3 text-xs flex justify-between">
-                  <span className="text-[#efe9de]">{m.title}</span>
-                  <span className="font-mono-num font-medium text-[#d4a853]">+{m.gold} LT</span>
+                <div key={m.id} className="lg-card rounded-md p-3 text-xs flex justify-between">
+                  <span className="text-ink">{m.title}</span>
+                  <span className="font-mono-num font-medium text-gold-ink">+{m.gold} LT</span>
                 </div>
               ))}
             </div>

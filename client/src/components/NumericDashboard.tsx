@@ -18,21 +18,17 @@ import {
   Footprints,
   Hammer,
   Heart,
-  LayoutGrid,
   Lock,
+  MapPin,
   LogOut,
   MessageSquare,
-  PanelRightClose,
-  PanelRightOpen,
   Pause,
   PawPrint,
-  Play,
   ScrollText,
   Send,
   Shield,
   Sparkles,
   Sprout,
-  Stethoscope,
   Store,
   Swords,
   Trophy,
@@ -90,7 +86,7 @@ import {
   rollSerendipityFate,
 } from '../../../shared/milestones';
 import type { FeatureUnlockId } from '../../../shared/types';
-import { applyExpGain, computeNextLevelExp, MAX_LEVEL } from '../../../shared/stats';
+import { applyExpGain, getRealmName, computeNextLevelExp, MAX_LEVEL } from '../../../shared/stats';
 import { SYSTEM_MAP } from '../../../shared/systems';
 import { ZONES } from '../../../shared/zones';
 import { api } from '../api/http';
@@ -98,14 +94,14 @@ import { wsClient } from '../api/wsClient';
 import { sfx } from '../audio/sfx';
 import { type ModalId, useGameStore } from '../store/useGameStore';
 import { RankBadge } from './RankBadge';
+import { HeroSprite } from './BattleSprites';
 import { ActionStage, type ActionVisualEvent } from './ActionStage';
 import { BeginnerGuide } from './BeginnerGuide';
 import { LockedFeatureCard } from './UiStates';
 import { CurrencyBadge } from './CurrencyBadge';
 import { DiceRollSpinner } from './DiceRollSpinner';
 
-type RightTab = 'log' | 'chat';
-type MobileTab = 'play' | 'menu' | 'log';
+type RightTab = 'log' | 'chat' | 'stats';
 
 interface NavItemDef {
   id: ModalId;
@@ -133,7 +129,7 @@ function countTemplate(inv: ItemInstance[], predicate: (i: ItemInstance) => bool
 }
 
 const IntentIcon: React.FC<{ kind: string }> = ({ kind }) => {
-  const cls = 'h-3.5 w-3.5 stroke-[1.5]';
+  const cls = 'h-3.5 w-3.5 stroke-2';
   switch (kind) {
     case 'heavy': return <Zap className={cls} />;
     case 'bleed_claw': return <Droplets className={cls} />;
@@ -169,7 +165,7 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const [selectedDepthId, setSelectedDepthId] = useState<WildDepthTier['id']>('tutorial');
   const [rightTab, setRightTab] = useState<RightTab>('log');
   const [drawerOpenLg, setDrawerOpenLg] = useState(false);
-  const [mobileTab, setMobileTab] = useState<MobileTab>('play');
+  const mainRef = useRef<HTMLElement | null>(null);
   const [chatText, setChatText] = useState('');
 
   const [enemies, setEnemies] = useState<NumericEnemy[]>([]);
@@ -194,7 +190,6 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const [rollSeq, setRollSeq] = useState(0);
   const [guideOpen, setGuideOpen] = useState(false);
   const [lockedNotice, setLockedNotice] = useState<{ label: string; guide: string } | null>(null);
-  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
   const [expandedLogIds, setExpandedLogIds] = useState<Record<string, boolean>>({});
   const [fieldRestCdUntil, setFieldRestCdUntil] = useState(0);
   const [actionFx, setActionFx] = useState<ActionVisualEvent | null>(null);
@@ -370,7 +365,6 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     setSkillTurnCds([0, 0, 0, 0]);
     setSystemTurnCd(0);
     setLastLootSummary(null);
-    setMobileTab('play');
     appendLog({
       category: 'combat',
       title: `Dungeon ${activeDungeon.rank} · ${activeDungeon.wave}/${activeDungeon.totalWaves}`,
@@ -394,7 +388,6 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     setSelectedEnemyUid(enemy.uid);
     setTurnNumber(1);
     setLastLootSummary(null);
-    setMobileTab('play');
     appendLog({
       category: 'combat',
       title: `PvP · ${activePvp.opponentName}`,
@@ -726,9 +719,9 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
 
       const baseFx: Omit<ActionVisualEvent, 'id'> =
         command === 'skill'
-          ? { kind: 'skill', color: skillDef?.color ?? '#d4a853', isSupport: Boolean(res.playerDelta.shieldHp > 0 && !dmgRoll), isCrit: res.didCrit, label: hitLabel, success: res.tone !== 'warn' }
+          ? { kind: 'skill', color: skillDef?.color ?? '#b57a00', isSupport: Boolean(res.playerDelta.shieldHp > 0 && !dmgRoll), isCrit: res.didCrit, label: hitLabel, success: res.tone !== 'warn' }
           : command === 'system_skill'
-            ? { kind: 'system', color: '#d4a853', isCrit: true, label: hitLabel }
+            ? { kind: 'system', color: '#b57a00', isCrit: true, label: hitLabel }
             : command === 'defend'
               ? { kind: 'defend', label: hitLabel }
               : command === 'capture'
@@ -1007,13 +1000,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
           guide: getLockedFeatureUnlockGuide(char, reqFeature),
         });
         store.setActiveModal(null);
-        setMobileTab('play');
         return;
       }
     }
     setLockedNotice(null);
     store.setActiveModal(id);
-    setMobileTab('play');
   }, [store, char, modalFeatureMap, isAdminBypass]);
 
   useEffect(() => {
@@ -1077,6 +1068,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     setChatText('');
   };
 
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
+  }, [activeModal]);
+
   if (!char || !derived) return null;
 
   const sysDef = SYSTEM_MAP[char.systemId];
@@ -1115,9 +1111,6 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
   const readyMilestoneCount = PROGRESSION_MILESTONES.filter(
     (m) => getMilestoneStatus(char, m.id, isAdminBypass).ready
   ).length;
-  const unlockedFeatureCount = PROGRESSION_MILESTONES.filter(
-    (m) => getMilestoneStatus(char, m.id, isAdminBypass).unlocked
-  ).length;
   const nextMilestone = getNextActiveMilestone(char, isAdminBypass);
 
   const currentCitadel = getCitadelForZone(char.currentZone);
@@ -1129,53 +1122,59 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     hpPotCount,
   });
 
-  const navGroups: Array<{ title: string; items: NavItemDef[] }> = [
+  const navGroups: Array<{ title: string; short: string; items: NavItemDef[] }> = [
     {
       title: 'Chiến đấu',
+      short: 'Đánh',
       items: [
-        { id: null, label: 'Chiến đấu', icon: <Swords className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'pvp', label: 'Đấu trường PvP', icon: <Trophy className="h-4 w-4 stroke-[1.5]" /> },
+        { id: null, label: 'Chiến đấu', icon: <Swords className="h-4 w-4 stroke-2" /> },
+        { id: 'pvp', label: 'Đấu trường PvP', icon: <Trophy className="h-4 w-4 stroke-2" /> },
       ],
     },
     {
       title: 'Nhân vật',
+      short: 'Nhân vật',
       items: [
-        { id: 'inventory', label: 'Nhân vật', icon: <Backpack className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'system', label: 'Hệ thống', icon: <Sparkles className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'progress', label: 'Tiến trình', icon: <Flag className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'inventory', label: 'Nhân vật', icon: <Backpack className="h-4 w-4 stroke-2" /> },
+        { id: 'system', label: 'Hệ thống', icon: <Sparkles className="h-4 w-4 stroke-2" /> },
+        { id: 'progress', label: 'Tiến trình', icon: <Flag className="h-4 w-4 stroke-2" /> },
       ],
     },
     {
       title: 'Thế giới',
+      short: 'Thế giới',
       items: [
-        { id: 'rift', label: 'Bản đồ', icon: <Compass className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'city', label: 'Thành trì', icon: <Building2 className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'expedition', label: 'Thám hiểm đội', icon: <Users className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'rift', label: 'Bản đồ', icon: <Compass className="h-4 w-4 stroke-2" /> },
+        { id: 'city', label: 'Thành trì', icon: <Building2 className="h-4 w-4 stroke-2" /> },
+        { id: 'expedition', label: 'Thám hiểm đội', icon: <Users className="h-4 w-4 stroke-2" /> },
       ],
     },
     {
       title: 'Nghề nghiệp',
+      short: 'Nghề',
       items: [
-        { id: 'pets', label: 'Thú cưng', icon: <PawPrint className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'farm', label: 'Trồng trọt', icon: <Sprout className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'craft', label: 'Chế tạo', icon: <Hammer className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'fishing', label: 'Câu cá', icon: <Fish className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'pets', label: 'Thú cưng', icon: <PawPrint className="h-4 w-4 stroke-2" /> },
+        { id: 'farm', label: 'Trồng trọt', icon: <Sprout className="h-4 w-4 stroke-2" /> },
+        { id: 'craft', label: 'Chế tạo', icon: <Hammer className="h-4 w-4 stroke-2" /> },
+        { id: 'fishing', label: 'Câu cá', icon: <Fish className="h-4 w-4 stroke-2" /> },
       ],
     },
     {
-      title: 'Kinh tế',
+      title: 'Giao thương',
+      short: 'Chợ',
       items: [
-        { id: 'market', label: 'Chợ giao dịch', icon: <Store className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'market', label: 'Chợ giao dịch', icon: <Store className="h-4 w-4 stroke-2" /> },
       ],
     },
     {
       title: 'Xã hội',
+      short: 'Xã hội',
       items: [
-        { id: 'guild', label: 'Nhiệm vụ', icon: <ScrollText className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'faction', label: 'Bang hội', icon: <Building2 className="h-4 w-4 stroke-[1.5]" /> },
-        { id: 'leaderboard', label: 'Bảng xếp hạng', icon: <Crown className="h-4 w-4 stroke-[1.5]" /> },
+        { id: 'guild', label: 'Nhiệm vụ', icon: <ScrollText className="h-4 w-4 stroke-2" /> },
+        { id: 'faction', label: 'Bang hội', icon: <Building2 className="h-4 w-4 stroke-2" /> },
+        { id: 'leaderboard', label: 'Bảng xếp hạng', icon: <Crown className="h-4 w-4 stroke-2" /> },
         ...(authUser?.role === 'admin'
-          ? [{ id: 'admin' as ModalId, label: 'Quản trị', icon: <Wrench className="h-4 w-4 stroke-[1.5]" /> }]
+          ? [{ id: 'admin' as ModalId, label: 'Quản trị', icon: <Wrench className="h-4 w-4 stroke-2" /> }]
           : []),
       ],
     },
@@ -1200,353 +1199,163 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     if (id !== null) {
       const reqFeature = modalFeatureMap[id];
       if (reqFeature && !isFeatureUnlocked(char, reqFeature, isAdminBypass)) {
-        return <Lock className="h-3.5 w-3.5 text-[#7c776e]" />;
+        return <Lock className="h-3.5 w-3.5 text-ink-3" aria-label="Chưa mở" />;
       }
     }
-    if (id === 'progress') {
-      if (readyMilestoneCount > 0) {
-        return <span className="rounded bg-[#d4a853] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#12100e]">+{readyMilestoneCount}</span>;
-      }
-      return <span className="font-mono-num text-[11px] text-[#7c776e]">{unlockedFeatureCount}/{PROGRESSION_MILESTONES.length}</span>;
+    if (id === 'progress' && readyMilestoneCount > 0) {
+      return <span className="rounded-full bg-gold px-1.5 text-2xs font-semibold text-ink">{readyMilestoneCount}</span>;
     }
     if (id === 'inventory' && char.unspentStatPoints > 0) {
-      return <span className="font-mono-num text-[11px] text-[#d4a853]">+{char.unspentStatPoints}</span>;
-    }
-    if (id === 'pets') {
-      return <span className="font-mono-num text-[11px] text-[#7c776e]">{activePetsCount}/{derived.maxActivePets}</span>;
+      return <span className="rounded-full bg-gold px-1.5 text-2xs font-semibold text-ink">+{char.unspentStatPoints}</span>;
     }
     if (id === null && inBattle) {
-      return <span className="h-1.5 w-1.5 rounded-full bg-[#dc4c4c]" />;
+      return <span className="h-2.5 w-2.5 rounded-full bg-cinnabar" aria-label="Đang giao chiến" />;
     }
     return null;
   };
 
-  const renderBar = (label: string, cur: number, max: number, color: string) => (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs">
-        <span className="text-[#b5b0a6]">{label}</span>
-        <span className="font-mono-num text-[#f4f2ee]">
-          {Math.round(cur).toLocaleString()}
-          <span className="text-[#7c776e]">/{Math.round(max).toLocaleString()}</span>
-        </span>
+  const isItemLocked = (id: ModalId): boolean => {
+    const req = id !== null ? modalFeatureMap[id] : undefined;
+    return Boolean(req && !isFeatureUnlocked(char, req, isAdminBypass));
+  };
+  const activeGroup = navGroups.find((g) => g.items.some((i) => i.id === activeModal)) ?? navGroups[0];
+  const onHome = activeModal === null && !lockedNotice;
+
+  const openGroup = (group: (typeof navGroups)[number]) => {
+    const first = group.items.find((i) => !isItemLocked(i.id)) ?? group.items[0];
+    navigate(first.id);
+  };
+
+  const vitals = [
+    { key: 'hp', label: 'Máu', cur: Math.round(char.hp), max: Math.round(derived.maxHp), fill: '#ef5b4c' },
+    { key: 'mp', label: 'Mana', cur: Math.round(char.mp), max: Math.round(derived.maxMp), fill: '#57b3e6' },
+    { key: 'tl', label: 'Thể lực', cur: curStamina, max: maxStamina, fill: '#5cc48d' },
+  ];
+
+  const tabCls = (active: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap ${
+      active ? 'bg-azure text-white' : 'text-ink-2 hover:bg-azure-wash'
+    }`;
+
+  const quickPotions = (
+    <>
+      <button
+        type="button"
+        onClick={() => useQuickPotion('hp')}
+        disabled={hpPotCount === 0}
+        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs disabled:opacity-50 cursor-pointer"
+      >
+        <FlaskConical className="h-4 w-4 stroke-2 text-cinnabar" aria-hidden="true" />
+        Hồi máu <span className="font-mono-num text-ink-3">{hpPotCount}</span>
+        <span className="sys-keycap max-lg:hidden">1</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => useQuickPotion('mp')}
+        disabled={mpPotCount === 0}
+        className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs disabled:opacity-50 cursor-pointer"
+      >
+        <FlaskConical className="h-4 w-4 stroke-2 text-azure" aria-hidden="true" />
+        Hồi mana <span className="font-mono-num text-ink-3">{mpPotCount}</span>
+        <span className="sys-keycap max-lg:hidden">2</span>
+      </button>
+    </>
+  );
+
+  const injuryNotice = injury.activeLabels.length > 0 && (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-cinnabar-wash px-4 py-2.5">
+      <div className="flex min-w-0 items-start gap-2 text-xs text-cinnabar-ink">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <ul className="space-y-0.5">
+          {injury.activeLabels.map((lbl) => (
+            <li key={lbl.id}>
+              <b className="font-semibold">{lbl.label}:</b> {lbl.penalty}
+            </li>
+          ))}
+        </ul>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-[4px] bg-[#0f0f11]">
-        <div className="h-full rounded-[4px]" style={{ width: `${pct(cur, max)}%`, backgroundColor: color }} />
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          store.treatPlayerInjuries();
+          store.completeTutorialStep('tut_treat_or_rest');
+        }}
+        className="lg-btn-ghost rounded-md px-3 py-1.5 text-xs cursor-pointer"
+      >
+        {treatLabel}
+      </button>
     </div>
   );
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between gap-2">
-      <nav aria-label="Điều hướng chính" className="space-y-2.5">
-        {navGroups.map((group) => (
-          <div key={group.title} className="space-y-0.5">
-            <div className="px-2 pb-0.5 text-[11px] font-medium text-[#b0a89b]">{group.title}</div>
-            {group.items.map((item) => {
-              const reqFeature = item.id !== null ? modalFeatureMap[item.id] : undefined;
-              const isLocked = Boolean(reqFeature && !isFeatureUnlocked(char, reqFeature, isAdminBypass));
-              const active = !lockedNotice && activeModal === item.id;
-              return (
-                <button
-                  key={`${group.title}_${item.id ?? 'home'}`}
-                  type="button"
-                  aria-current={active ? 'page' : undefined}
-                  title={isLocked && reqFeature ? `Khóa: ${getLockedFeatureUnlockGuide(char, reqFeature)}` : undefined}
-                  onClick={() => navigate(item.id)}
-                  className={`flex h-8 w-full items-center justify-between rounded-[7px] px-2 text-xs font-medium transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#222227] text-[#f4f2ee] border-l-2 border-[#d4a853]'
-                      : isLocked
-                        ? 'text-[#9c968c] hover:bg-[#1a1a1e] hover:text-[#e0dbd2]'
-                        : 'text-[#d6cfc3] hover:bg-[#1a1a1e] hover:text-[#f4f2ee]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className={`shrink-0 ${active ? 'text-[#d4a853]' : isLocked ? 'text-[#8d877e]' : 'text-[#b0a89b]'}`}>
-                      {item.icon}
-                    </span>
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  <span className="shrink-0">{renderBadge(item.id)}</span>
-                </button>
-              );
-            })}
-          </div>
+  const autoPilotStrip = !autoPilotUnlocked ? (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-2xs text-ink-3">
+      <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>Tự động đánh chưa mở. {getLockedFeatureUnlockGuide(char, 'auto_pilot')}</span>
+      <button type="button" onClick={() => navigate('progress')} className="font-semibold text-azure-ink underline underline-offset-2 cursor-pointer">
+        Xem tiến trình
+      </button>
+    </p>
+  ) : (
+    <section aria-label="Tự động đánh" className={`flex flex-wrap items-center gap-2 rounded-md px-3 py-2 ${autoPilot.enabled ? 'bg-jade-wash' : 'bg-panel'}`}>
+      <button
+        type="button"
+        aria-pressed={autoPilot.enabled}
+        onClick={() => setAutoPilot((p) => ({ ...p, enabled: !p.enabled }))}
+        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+          autoPilot.enabled ? 'bg-jade text-white hover:bg-jade-2' : 'lg-btn-ghost'
+        }`}
+      >
+        {autoPilot.enabled ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Bot className="h-4 w-4 text-azure" aria-hidden="true" />}
+        {autoPilot.enabled ? 'Dừng tự động' : 'Tự động đánh'}
+        <span className="sys-keycap max-lg:hidden">F8</span>
+      </button>
+      <div className="inline-flex gap-0.5 rounded-sm bg-raise p-0.5">
+        {([1, 2, 3] as AutoPilotSpeed[]).map((spd) => (
+          <button
+            key={spd}
+            type="button"
+            aria-pressed={autoPilot.speed === spd}
+            onClick={() => setAutoPilot((p) => ({ ...p, speed: spd }))}
+            className={`rounded-sm px-2.5 py-1 text-xs font-semibold cursor-pointer ${autoPilot.speed === spd ? 'bg-azure text-white' : 'text-ink-2'}`}
+          >
+            {spd}x
+          </button>
         ))}
-      </nav>
-
-      {/* Character Stats & Active Injuries Card */}
-      <div className="rounded-[9px] border border-[rgba(244,242,238,0.08)] bg-[#141417] p-2.5 text-[11px] space-y-1.5">
-        <div className="flex items-center justify-between text-[10px] font-medium text-[#9c968c]">
-          <span>Chỉ số nhân vật</span>
-          <span className="font-mono-num text-[#d4a853]">LC {derived.powerScore.toLocaleString()}</span>
-        </div>
-        <div className="space-y-0.5 font-mono-num">
-          <div className="flex justify-between">
-            <span className="font-sans text-[#7c776e]">ATK / DEF</span>
-            <span className="text-[#f4f2ee]">
-              {Math.round(effectiveDerived.physAtk * injury.atkMult)} / {Math.round(effectiveDerived.defense)}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span className="font-sans text-[#7c776e]">INT / AGI / LUK</span>
-            <span className="text-[#e0dbd2]">
-              {totalInt} / {totalAgi} / {totalLuk}
-            </span>
-          </div>
-          <div className="flex justify-between items-center gap-1 whitespace-nowrap">
-            <span className="font-sans text-[#7c776e] text-[10px]">Trúng/Bạo/Né</span>
-            <span className="text-[#3ea875] text-[10px]">
-              {basicPreview.hitChancePct}%·{Math.round(derived.critRate * 100)}%·{liveDodgePct}%
-            </span>
-          </div>
-        </div>
-
-        <div className="border-t border-[rgba(244,242,238,0.07)] pt-1.5 space-y-1">
-          <div className="flex items-center justify-between gap-1">
-            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#9c968c]">
-              <Stethoscope className="h-3 w-3 text-[#d4a853]" />
-              <span>Chấn thương</span>
-            </span>
-            {injury.activeLabels.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  store.treatPlayerInjuries();
-                  store.completeTutorialStep('tut_treat_or_rest');
-                }}
-                className="rounded-[5px] border border-[#3ea875]/45 bg-[#121e18] px-1.5 py-0.5 text-[9.5px] font-medium text-[#3ea875] hover:bg-[#17281f] cursor-pointer whitespace-nowrap"
-              >
-                {treatLabel}
-              </button>
-            )}
-          </div>
-          {injury.activeLabels.length === 0 ? (
-            <div className="rounded-[6px] border border-[#3ea875]/25 bg-[#121c17] px-2 py-1 text-[10px] text-[#3ea875]">
-              Thể trạng ổn định
-            </div>
-          ) : (
-            <div className="space-y-1">
-              {injury.activeLabels.map((lbl) => (
-                <div
-                  key={lbl.id}
-                  className={`flex items-start gap-1.5 rounded-[6px] border px-2 py-1 text-[10px] ${
-                    lbl.severity === 'danger'
-                      ? 'border-[#dc4c4c]/40 bg-[#201214] text-[#fca5a5]'
-                      : 'border-[#d4a853]/40 bg-[#201c13] text-[#f0cb78]'
-                  }`}
-                >
-                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                  <div className="min-w-0 leading-tight">
-                    <div className="font-semibold truncate">{lbl.label}</div>
-                    <div className="text-[9px] opacity-85">{lbl.penalty}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
-    </div>
+      {([
+        { key: 'useSkills', label: 'Dùng chiêu' },
+        { key: 'autoCapture', label: 'Bắt thú' },
+        { key: 'autoFleeLowHp', label: 'Chạy khi yếu máu' },
+      ] as const).map((opt) => (
+        <label key={opt.key} className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-2">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-azure"
+            checked={autoPilot[opt.key]}
+            onChange={() => setAutoPilot((p) => ({ ...p, [opt.key]: !p[opt.key] }))}
+          />
+          {opt.label}
+        </label>
+      ))}
+      <span className="ml-auto text-2xs text-ink-3">
+        {autoPilot.enabled ? (
+          <>{autoStatus || 'Đang hỗ trợ'}, {autoActionCount} lượt</>
+        ) : inBattle ? (
+          <span title={autoWinEstimate.hint} className={isRiskyAutoContext ? 'font-semibold text-cinnabar-ink' : undefined}>
+            Tỉ lệ thắng {autoWinEstimate.winChancePct}% ({autoWinEstimate.verdict})
+          </span>
+        ) : (
+          'Chỉ hỗ trợ khi đang trong trận'
+        )}
+      </span>
+    </section>
   );
 
-  const combatHomeContent = (
-    <div className="space-y-2.5">
-      {/* Unified Zone + Active Progression Bar */}
-      <section className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#161619] px-3 py-2">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <h1 className="text-sm font-semibold text-[#f4f2ee] shrink-0">
-            {ZONES[char.currentZone]?.name ?? 'Đại Lục Vạn Giới'}
-          </h1>
-          {(() => {
-            const hz = getZoneEnvironmentHazard(char.currentZone);
-            return hz ? (
-              <span
-                title={`${hz.label}: ${hz.summary}. ${hz.counterHint}`}
-                className="inline-flex items-center gap-1 rounded-[6px] border border-[#e5484d]/40 bg-[#231416] px-2 py-0.5 text-[10px] font-medium text-[#f2a3a6] cursor-help"
-              >
-                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>{hz.label} ({hz.summary})</span>
-              </span>
-            ) : null;
-          })()}
-          {nextMilestone && (
-            <div className={`inline-flex flex-wrap items-center gap-2 rounded-[7px] border px-2 py-1 text-[11px] ${
-              nextMilestone.status.ready
-                ? 'border-[#d4a853]/65 bg-[#201d15]'
-                : 'border-[rgba(244,242,238,0.08)] bg-[#121214]'
-            }`}>
-              <Flag className="h-3 w-3 text-[#d4a853] shrink-0" />
-              <span className="font-medium text-[#d4a853]">C{nextMilestone.def.chapter}</span>
-              <span className="text-[#e0dbd2] truncate max-w-[180px]">{nextMilestone.def.title}</span>
-              <span className="font-mono-num text-[#9c968c]">{nextMilestone.status.current}/{nextMilestone.status.target}</span>
-              {nextMilestone.status.ready ? (
-                <button
-                  onClick={() => store.claimProgressionMilestone(nextMilestone.def.id)}
-                  className="rounded bg-[#d4a853] px-2 py-0.5 text-[10px] font-semibold text-[#12100e] cursor-pointer hover:brightness-105"
-                >
-                  Nhận & Mở
-                </button>
-              ) : (
-                <button
-                  onClick={() => navigate('progress')}
-                  className="text-[10px] text-[#d4a853] hover:underline cursor-pointer"
-                >
-                  Chi tiết
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {coopPartner && (
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-[6px] border border-[#3ea875]/40 bg-[#121e18] px-2 py-1 text-[10px] font-medium text-[#3ea875]">
-              Đội: {coopPartner.name} (+15%)
-            </span>
-          )}
-          <button
-            onClick={() => navigate('city')}
-            className="inline-flex items-center gap-1 rounded-[7px] border border-[#d4a853]/40 bg-[#201d17] px-2.5 py-1 text-[11px] font-medium text-[#d4a853] hover:bg-[#2a251c] cursor-pointer"
-          >
-            <Building2 className="h-3.5 w-3.5 stroke-[1.5]" />
-            <span>{currentCitadel.shortName}</span>
-          </button>
-          <button
-            onClick={handleQuickRest}
-            title="Nghỉ tạm dã ngoại chỉ hồi +25% HP/MP/TL (CD 20s). Vào Quán Trọ Thành Trì để hồi đầy 100%."
-            className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1 text-[11px] font-medium text-[#f4f2ee] hover:border-[#3ea875]/60 cursor-pointer"
-          >
-            <Heart className="h-3.5 w-3.5 stroke-[1.5] text-[#3ea875]" />
-            <span>Nghỉ +25%</span>
-          </button>
-          <button
-            onClick={() => navigate('rift')}
-            className="inline-flex items-center gap-1 rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1 text-[11px] font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
-          >
-            <Compass className="h-3.5 w-3.5 stroke-[1.5]" />
-            <span>Đổi Map</span>
-          </button>
-        </div>
-      </section>
+  const hazard = getZoneEnvironmentHazard(char.currentZone);
+  const chip = 'inline-flex items-center gap-1.5 rounded-md bg-panel px-2.5 py-1.5 text-xs font-semibold text-ink shadow-[0_2px_0_rgba(13,63,95,0.25)]';
 
-      {/* Auto-Pilot Bot Control Strip (gated by progression/fate) */}
-      {!autoPilotUnlocked ? (
-        <section className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-3 py-1.5 text-[11px]">
-          <div className="flex items-center gap-1.5 text-[#9c968c] min-w-0">
-            <Lock className="h-3 w-3 text-[#7c776e] shrink-0" />
-            <span className="truncate">
-              <b className="text-[#d6cfc3]">Auto-Pilot [F8] khóa</b> · {getLockedFeatureUnlockGuide(char, 'auto_pilot')}
-            </span>
-          </div>
-          <button
-            onClick={() => navigate('progress')}
-            className="rounded-[6px] border border-[#d4a853]/35 bg-[#201d17] px-2 py-0.5 text-[10px] font-medium text-[#d4a853] cursor-pointer shrink-0"
-          >
-            Mở Tiến trình
-          </button>
-        </section>
-      ) : (
-      <section className={`flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 transition-colors ${
-        autoPilot.enabled
-          ? 'border-[#3ea875]/45 bg-[#121916]'
-          : 'border-[rgba(244,242,238,0.08)] bg-[#161619]'
-      }`}>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => setAutoPilot((p) => ({ ...p, enabled: !p.enabled }))}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-              autoPilot.enabled
-                ? 'bg-[#3ea875] text-[#0c120f] hover:bg-[#4ec088]'
-                : 'border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] text-[#f4f2ee] hover:border-[#d4a853]/60'
-            }`}
-          >
-            {autoPilot.enabled ? <Pause className="h-3.5 w-3.5 stroke-[2]" /> : <Bot className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />}
-            <span>{autoPilot.enabled ? 'Auto-Pilot: BẬT' : 'Auto-Pilot: TẮT'}</span>
-            <span className={`rounded px-1 py-0.5 text-[10px] font-mono-num ${
-              autoPilot.enabled ? 'bg-black/20 text-[#0c120f]' : 'bg-[#2a2a30] text-[#b5b0a6]'
-            }`}>F8</span>
-          </button>
-
-          <div className="inline-flex rounded-[7px] bg-[#0f0f11] p-0.5 border border-[rgba(244,242,238,0.08)]">
-            {([1, 2, 3] as AutoPilotSpeed[]).map((spd) => (
-              <button
-                key={spd}
-                onClick={() => setAutoPilot((p) => ({ ...p, speed: spd }))}
-                className={`rounded-[5px] px-2 py-1 text-[11px] font-mono-num font-medium cursor-pointer ${
-                  autoPilot.speed === spd
-                    ? 'bg-[#26262b] text-[#d4a853]'
-                    : 'text-[#7c776e] hover:text-[#f4f2ee]'
-                }`}
-              >
-                {spd}x
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1">
-            {([
-              { key: 'useSkills', label: 'Chiêu' },
-              { key: 'autoCapture', label: 'Bắt thú' },
-              { key: 'autoFleeLowHp', label: 'An toàn' },
-            ] as const).map((opt) => {
-              const active = autoPilot[opt.key];
-              return (
-                <button
-                  key={opt.key}
-                  onClick={() => setAutoPilot((p) => ({ ...p, [opt.key]: !p[opt.key] }))}
-                  className={`rounded-[6px] border px-2 py-1 text-[11px] font-medium cursor-pointer transition-colors ${
-                    active
-                      ? 'border-[#d4a853]/45 bg-[#201d17] text-[#e9cb87]'
-                      : 'border-[rgba(244,242,238,0.08)] bg-[#141417] text-[#7c776e] hover:text-[#f4f2ee]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px]">
-          {isRiskyAutoContext && (
-            <span
-              className="inline-flex items-center gap-1 rounded-[6px] border border-[#e5484d]/45 bg-[#241417] px-2 py-0.5 text-[11px] font-medium text-[#f2a3a6]"
-              title="Độ khó hoặc tỉ lệ thua cao — cân nhắc đánh tay hoặc hồi phục trước khi bật Auto."
-            >
-              <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>Rủi ro cao</span>
-            </span>
-          )}
-          {inBattle && (
-            <span
-              title={autoWinEstimate.hint}
-              className="inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] font-semibold cursor-help"
-              style={{
-                borderColor: `${autoWinEstimate.color}66`,
-                backgroundColor: `${autoWinEstimate.color}16`,
-                color: autoWinEstimate.color,
-              }}
-            >
-              <span>Tỉ lệ thắng Auto: {autoWinEstimate.winChancePct}%</span>
-              <span className="font-sans font-normal">· {autoWinEstimate.verdict}</span>
-            </span>
-          )}
-          {autoPilot.enabled ? (
-            <>
-              <span className="h-2 w-2 rounded-full bg-[#3ea875] animate-pulse" />
-              <span className="text-[#3ea875] max-w-[180px] truncate">{autoStatus || 'Đang hỗ trợ'}</span>
-              <span className="text-[#7c776e]">· {autoActionCount} lượt</span>
-            </>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-[#7c776e]" title="Chống treo máy: Auto chỉ hỗ trợ trong trận đang đánh, không tự tìm quái.">
-              <Play className="h-3 w-3 stroke-[1.5]" />
-              <span>{inBattle ? 'Sẵn sàng hỗ trợ trận' : 'Chỉ hỗ trợ trong trận (chống AFK)'}</span>
-            </span>
-          )}
-        </div>
-      </section>
-      )}
-
+  const sceneHeader = (
+    <section aria-label="Khu vực hiện tại" className={`relative ${inBattle ? 'h-[210px] sm:h-[clamp(216px,33dvh,360px)]' : 'h-[210px] sm:h-[clamp(232px,40dvh,420px)]'} w-full shrink-0 overflow-hidden bg-azure-wash`}>
       <ActionStage
         zoneId={char.currentZone}
         avatar={char.avatar}
@@ -1556,378 +1365,346 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         depthLabel={DEPTH_SHORT_LABEL[selectedDepth.id]}
         actionFx={actionFx}
       />
-
-      {inBattle ? (
-        <section className="rounded-[10px] border border-[rgba(212,168,83,0.28)] bg-[#161619] p-3 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[rgba(244,242,238,0.08)]">
-            <h2 className="text-xs font-semibold text-[#f4f2ee]">
-              {activePvp
-                ? `PvP · Lượt ${turnNumber}`
-                : activeDungeon
-                  ? `Dungeon ${activeDungeon.rank} · Lượt ${turnNumber}`
-                  : `Lượt ${turnNumber}`}
-            </h2>
-            <span className="font-mono-num text-[11px] text-[#7c776e]">{aliveCount} mục tiêu</span>
-          </div>
-
-          <div className={`grid grid-cols-1 gap-2 ${enemies.length >= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
-            {enemies.map((e) => {
-              const selected = targetEnemy?.uid === e.uid;
-              const intent = ENEMY_INTENT_META[e.intent];
-              return (
+      <div className="pointer-events-none absolute inset-x-0 top-0">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-start justify-between gap-3 px-4 pt-3 lg:px-6 lg:pt-4">
+          <div className="min-w-0">
+            <h1 className="scene-title font-display text-[clamp(1.5rem,3.4vw,2.75rem)] leading-none text-azure-deep">
+              {ZONES[char.currentZone]?.name ?? 'Đại Lục Vạn Giới'}
+            </h1>
+            <div className="pointer-events-auto mt-2 flex flex-wrap items-center gap-1.5 max-sm:hidden">
+              {nextMilestone && (
                 <button
-                  key={e.uid}
-                  onClick={() => setSelectedEnemyUid(e.uid)}
-                  className={`rounded-[9px] border p-2.5 text-left transition-colors cursor-pointer space-y-1.5 ${
-                    selected ? 'border-[#d4a853]/75 bg-[#201d17]' : 'border-[rgba(244,242,238,0.08)] bg-[#121214] hover:border-[rgba(244,242,238,0.2)]'
-                  }`}
+                  type="button"
+                  onClick={() => (nextMilestone.status.ready ? store.claimProgressionMilestone(nextMilestone.def.id) : navigate('progress'))}
+                  className={`${chip} cursor-pointer ${nextMilestone.status.ready ? '!bg-gold' : 'hover:bg-azure-wash'}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-xs font-medium text-[#f4f2ee] truncate">{e.name}</span>
-                      {e.isCitadelExclusive && (
-                        <span className="shrink-0 rounded bg-[#241e12] border border-[#d4a853]/40 px-1 py-0.5 text-[9px] text-[#f0cb78]">
-                          Thành Trì
-                        </span>
-                      )}
-                    </div>
-                    <RankBadge rank={e.rank} size="sm" />
-                  </div>
-                  {renderBar(`Lv.${e.level}`, e.hp, e.maxHp, '#dc4c4c')}
-                  <div className="flex items-center justify-between font-mono-num text-[10px] text-[#b5b0a6]">
-                    <span>ATK {e.atk} · DEF {e.def}</span>
-                    <span className="inline-flex items-center gap-1 text-[#d4a853]">
-                      <IntentIcon kind={e.intent} />
-                      {intent.label}
-                    </span>
-                  </div>
+                  <Flag className="h-4 w-4 shrink-0 text-cinnabar" aria-hidden="true" />
+                  <span className="max-w-[240px] truncate">{nextMilestone.status.ready ? `Nhận thưởng: ${nextMilestone.def.title}` : nextMilestone.def.title}</span>
+                  <span className="font-mono-num text-ink-3">{nextMilestone.status.current}/{nextMilestone.status.target}</span>
                 </button>
-              );
-            })}
-          </div>
-
-          {lastTelemetry && (
-            <div className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] px-2.5 py-2">
-              {primaryGaugeRoll ? (
-                <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />
-              ) : (
-                <div className="text-xs text-[#f4f2ee]">{lastTelemetry.summary}</div>
               )}
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-1.5">
-              <button
-                onClick={() => executeCommand('basic_attack')}
-                disabled={combatBusy}
-                className="rounded-[10px] border border-[#d4a853]/55 bg-[#201d17] p-2.5 text-left hover:bg-[#2a251c] disabled:opacity-45 cursor-pointer space-y-0.5"
-              >
-                <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
-                  <span>Đánh</span>
-                  <span className="sys-keycap">A</span>
-                </div>
-                <div className="font-mono-num text-[11px] text-[#b5b0a6]">
-                  {basicPreview.hitChancePct}% · {basicPreview.minDmg}–{basicPreview.maxDmg}
-                </div>
-              </button>
-
-              {(() => {
-                const canParryHeavy = enemies.some((e) => e.hp > 0 && (e.intent === 'heavy' || e.intent === 'charge'));
-                return (
-                  <button
-                    onClick={() => executeCommand('defend')}
-                    disabled={combatBusy}
-                    title={canParryHeavy ? 'Địch sắp tung trọng kích! Bấm Thủ [D] để đỡ hoàn hảo (-45% ST) và phản kích!' : 'Tăng DEF, né đòn và hồi MP'}
-                    className={`rounded-[10px] border p-2.5 text-left hover:bg-[#232328] disabled:opacity-45 cursor-pointer space-y-0.5 ${
-                      canParryHeavy
-                        ? 'border-[#d4a853]/70 bg-[#231e13]'
-                        : 'border-[rgba(244,242,238,0.12)] bg-[#1b1b1f]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
-                      <span>Thủ</span>
-                      <span className="sys-keycap">D</span>
-                    </div>
-                    <div className={`font-mono-num text-[11px] ${canParryHeavy ? 'font-semibold text-[#f0cb78]' : 'text-[#3ea875]'}`}>
-                      {canParryHeavy ? 'Phản kích!' : '+DEF · +MP'}
-                    </div>
-                  </button>
-                );
-              })()}
-
-              <button
-                onClick={() => executeCommand('system_skill')}
-                disabled={combatBusy || systemTurnCd > 0 || char.mp < sysSkillPreview.mpCost}
-                title={`Tuyệt kỹ hệ thống: ${sysSkillPreview.mpCost} MP · CD ${sysSkillPreview.cdTurns} lượt · +${sysSkillPreview.healAmt} HP`}
-                className="rounded-[10px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] p-2.5 text-left hover:bg-[#232328] disabled:opacity-40 cursor-pointer space-y-0.5"
-              >
-                <div className="flex items-center justify-between gap-1 text-xs font-medium text-[#f4f2ee]">
-                  <span className="truncate">{sysDef?.activeSkillName ?? 'Hệ thống'}</span>
-                  <span className="sys-keycap shrink-0">Z</span>
-                </div>
-                <div className="font-mono-num text-[10px] text-[#d4a853]">
-                  {systemTurnCd > 0
-                    ? `Hồi ${systemTurnCd} lượt`
-                    : char.mp < sysSkillPreview.mpCost
-                      ? `Thiếu MP (cần ${sysSkillPreview.mpCost})`
-                      : `${sysSkillPreview.mpCost} MP · CD ${sysSkillPreview.cdTurns}L`}
-                </div>
-              </button>
-
-              <button
-                onClick={() => executeCommand('capture')}
-                disabled={combatBusy || !petsUnlocked || !targetEnemy || Boolean(targetEnemy.isPvp)}
-                className="rounded-[10px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] p-2.5 text-left hover:border-[#3ea875]/60 disabled:opacity-40 cursor-pointer space-y-0.5"
-              >
-                <div className="flex items-center justify-between text-xs font-medium text-[#f4f2ee]">
-                  <span>Bắt</span>
-                  <span className="sys-keycap">C</span>
-                </div>
-                <div className={`font-mono-num text-[11px] ${petsUnlocked ? 'text-[#3ea875]' : 'text-[#b0a89b]'}`}>
-                  {!petsUnlocked
-                    ? 'Chưa mở Ngự thú'
-                    : targetEnemy?.isPvp
-                      ? 'Không bắt PvP'
-                      : targetEnemy
-                        ? `${Math.min(92, Math.max(8, Math.round((targetEnemy.captureBaseRate + (1 - targetEnemy.hp / Math.max(1, targetEnemy.maxHp)) * 0.45 + (derived.captureBonus ?? 0)) * 100)))}%`
-                        : 'Chưa chọn địch'}
-                </div>
-              </button>
-
-              <button
-                onClick={() => executeCommand('flee')}
-                disabled={combatBusy}
-                title={injury.fleePenaltyPct > 0 ? `Bị trừ ${injury.fleePenaltyPct}% do chấn thương` : 'Rút lui khỏi giao tranh'}
-                className={`rounded-[10px] border p-2.5 text-left hover:bg-[#232328] disabled:opacity-45 cursor-pointer space-y-0.5 ${
-                  injury.fleePenaltyPct > 0
-                    ? 'border-[#dc4c4c]/45 bg-[#1e1517]'
-                    : 'border-[rgba(244,242,238,0.12)] bg-[#1b1b1f]'
-                }`}
-              >
-                <div className="text-xs font-medium text-[#f4f2ee]">Chạy</div>
-                <div className={`font-mono-num text-[11px] ${injury.fleePenaltyPct > 0 ? 'text-[#f87171]' : 'text-[#7c776e]'}`}>
-                  {liveFleePct}%{injury.fleePenaltyPct > 0 ? ` (-${injury.fleePenaltyPct}%)` : ''}
-                </div>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-1.5">
-              {(['Q', 'E', 'R', 'T'] as const).map((keyCap, idx) => {
-                const slotIdx = idx as 0 | 1 | 2 | 3;
-                const skId = char.equippedSkills[slotIdx];
-                const sk = skId ? SKILL_MAP[skId] : null;
-                const cd = skillTurnCds[slotIdx];
-                const preview = sk ? computePlayerAttackPreview(char, effectiveDerived, targetEnemy, sk) : null;
-                const lowMp = Boolean(sk && preview && char.mp < preview.mpCost);
-                return (
-                  <button
-                    key={keyCap}
-                    onClick={() => executeCommand('skill', slotIdx)}
-                    disabled={!sk || cd > 0 || lowMp || combatBusy}
-                    className="rounded-[10px] border border-[rgba(244,242,238,0.09)] bg-[#121214] p-2.5 text-left hover:border-[#d4a853]/50 disabled:opacity-45 cursor-pointer space-y-0.5"
-                  >
-                    <div className="flex items-start justify-between gap-1 text-xs font-medium text-[#f4f2ee]">
-                      <span className="leading-snug">{sk ? sk.name : 'Ô kỹ năng trống'}</span>
-                      <span className="sys-keycap shrink-0">{keyCap}</span>
-                    </div>
-                    {sk && preview ? (
-                      <div className={`font-mono-num text-[11px] ${lowMp ? 'text-[#f2a3a6]' : 'text-[#b0a89b]'}`}>
-                        {cd > 0
-                          ? `Hồi ${cd} lượt`
-                          : lowMp
-                            ? `Thiếu MP (cần ${preview.mpCost})`
-                            : preview.isSupport
-                              ? `Hỗ trợ · ${preview.mpCost} MP`
-                              : `${preview.minDmg}–${preview.maxDmg} · ${preview.mpCost} MP`}
-                      </div>
-                    ) : (
-                      <div className="text-[11px] text-[#b0a89b]">Gắn ở mục Nhân vật</div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      ) : (
-        <section className="rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-3 space-y-2.5">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-            {WILD_DEPTH_TIERS.map((d) => {
-              const active = selectedDepthId === d.id;
-              const gate = isDepthTierUnlocked(char, d.id, isAdminBypass);
-              return (
-                <button
-                  key={d.id}
-                  disabled={!gate.unlocked}
-                  onClick={() => setSelectedDepthId(d.id)}
-                  className={`rounded-[9px] border p-2.5 text-left transition-colors space-y-0.5 ${
-                    !gate.unlocked
-                      ? 'border-[rgba(244,242,238,0.06)] bg-[#101013] opacity-55 cursor-not-allowed'
-                      : active
-                        ? 'border-[#d4a853]/65 bg-[#201d17] cursor-pointer'
-                        : 'border-[rgba(244,242,238,0.08)] bg-[#121214] hover:border-[rgba(244,242,238,0.2)] cursor-pointer'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-[#f4f2ee]">
-                      {!gate.unlocked && <Lock className="h-3 w-3 text-[#7c776e]" />}
-                      <span>{DEPTH_SHORT_LABEL[d.id]}</span>
-                    </span>
-                    <span className="font-mono-num text-[10px] text-[#d4a853]">{d.rankRange}</span>
-                  </div>
-                  <div className="font-mono-num text-[10px] text-[#7c776e]">
-                    {!gate.unlocked ? (
-                      <span className="font-sans text-[#9c968c]">{gate.reason}</span>
-                    ) : (
-                      <>
-                        Quái {d.monsterChancePct}% · <span className="text-[#3ea875]">x{d.rewardMult.toFixed(1)}</span>
-                      </>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleExplore}
-              className="inline-flex items-center gap-2 rounded-[8px] bg-[#f4f2ee] px-5 py-2.5 text-xs font-medium text-[#0f0f11] cursor-pointer hover:bg-[#e5e2dc]"
-            >
-              <Dices className="h-4 w-4 stroke-[1.5]" />
-              <span>Dò tìm (1d100)</span>
-            </button>
-            <button
-              onClick={handleChallengeZoneBoss}
-              className="inline-flex items-center gap-2 rounded-[8px] border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] px-4 py-2.5 text-xs font-medium text-[#f4f2ee] cursor-pointer hover:border-[#d4a853]/60"
-            >
-              <Crown className="h-4 w-4 stroke-[1.5] text-[#d4a853]" />
-              <span>Boss vùng</span>
-            </button>
-            {worldBoss && worldBoss.hp > 0 && (
-              <button
-                onClick={handleHitWorldBoss}
-                className="inline-flex items-center gap-2 rounded-[8px] border border-[#d4a853]/40 bg-[#d4a853]/10 px-4 py-2.5 text-xs font-medium text-[#d4a853] cursor-pointer"
-              >
-                <Flame className="h-4 w-4 stroke-[1.5]" />
-                <span className="font-mono-num">World Boss · {Math.round(worldBoss.hp).toLocaleString()}</span>
-              </button>
-            )}
-          </div>
-
-          {lastLootSummary && (
-            <div className="rounded-[8px] border border-[#3ea875]/35 bg-[#121916] px-3 py-2.5 font-mono-num text-xs text-[#3ea875]">
-              +{lastLootSummary.exp} EXP · +{lastLootSummary.gold} LT
-              {lastLootSummary.items.length > 0 && (
-                <span className="font-sans text-[#b5b0a6]"> · {lastLootSummary.items.join(', ')}</span>
+              {hazard && (
+                <span title={hazard.counterHint} className={`${chip} text-cinnabar-ink`}>
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {hazard.label}: {hazard.summary}
+                </span>
               )}
+              {coopPartner && <span className={`${chip} text-jade-ink`}>Cùng {coopPartner.name}, sức mạnh +15%</span>}
             </div>
-          )}
-
-          {lastTelemetry && !lastLootSummary && (
-            <div className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 space-y-2">
-              <div className="text-xs font-medium text-[#f4f2ee]">{lastTelemetry.title}</div>
-              {primaryGaugeRoll && <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />}
-            </div>
-          )}
-        </section>
-      )}
-    </div>
-  );
-
-  const rightPanel = (
-    <div className="flex h-full flex-col rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-[rgba(244,242,238,0.08)] px-3 py-2 shrink-0">
-        <div className="inline-flex rounded-[8px] bg-[#0f0f11] p-1 gap-1">
-          <button
-            onClick={() => setRightTab('log')}
-            className={`inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              rightTab === 'log' ? 'bg-[#26262b] text-[#f4f2ee]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
-            }`}
-          >
-            <Dices className="h-3.5 w-3.5 stroke-[1.5]" />
-            <span>Nhật ký</span>
-          </button>
-          <button
-            onClick={() => setRightTab('chat')}
-            className={`inline-flex items-center gap-1.5 rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              rightTab === 'chat' ? 'bg-[#26262b] text-[#f4f2ee]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
-            }`}
-          >
-            <MessageSquare className="h-3.5 w-3.5 stroke-[1.5]" />
-            <span>Chat</span>
-            <span className="inline-flex items-center gap-1 font-mono-num text-[10px] text-[#3ea875]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#3ea875]" />
-              {Math.max(1, onlinePlayers.length)}
-            </span>
-          </button>
-        </div>
-        <div className="flex items-center gap-2">
-          {rightTab === 'log' && (
-            <button onClick={() => setLogs([])} className="text-[11px] font-medium text-[#b0a89b] hover:text-[#f4f2ee] cursor-pointer">
-              Xóa
+          </div>
+          <div className="pointer-events-auto flex gap-1.5">
+            <button type="button" onClick={() => navigate('city')} className={`${chip} cursor-pointer hover:bg-azure-wash`}>
+              <Building2 className="h-4 w-4 text-azure" aria-hidden="true" />
+              {currentCitadel.shortName}
             </button>
-          )}
-          {drawerOpenLg && (
-            <button
-              type="button"
-              onClick={() => setDrawerOpenLg(false)}
-              aria-label="Đóng nhật ký"
-              className="hidden lg:inline-flex xl:hidden rounded-[6px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] p-1 text-[#d6cfc3] hover:text-[#f4f2ee] cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5 stroke-[1.7]" />
+            <button type="button" onClick={() => navigate('rift')} className={`${chip} cursor-pointer hover:bg-azure-wash`}>
+              <Compass className="h-4 w-4 text-azure" aria-hidden="true" />
+              <span className="max-sm:hidden">Đổi vùng</span>
             </button>
-          )}
+          </div>
         </div>
       </div>
+    </section>
+  );
 
-      {rightTab === 'log' ? (
-        <>
-          <div className="flex items-center justify-between border-b border-[rgba(244,242,238,0.08)] px-3 py-1.5 font-mono-num text-[11px] text-[#b0a89b] shrink-0">
-            <span>Tung <b className="text-[#f4f2ee] font-medium">{sessionStats.rolls}</b></span>
-            <span>Bạo <b className="text-[#d4a853] font-medium">{sessionStats.crits}</b></span>
-            <span>Hạ <b className="text-[#3ea875] font-medium">{sessionStats.kills}</b></span>
+  const commandCls =
+    'flex min-h-[62px] flex-col justify-center rounded-md px-3 py-2 text-left cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 disabled:saturate-50';
+  const canParryHeavy = enemies.some((e) => e.hp > 0 && (e.intent === 'heavy' || e.intent === 'charge'));
+  const capturePct = targetEnemy
+    ? Math.min(92, Math.max(8, Math.round((targetEnemy.captureBaseRate + (1 - targetEnemy.hp / Math.max(1, targetEnemy.maxHp)) * 0.45 + (derived.captureBonus ?? 0)) * 100)))
+    : 0;
+
+  const battlePanel = (
+    <section aria-label="Giao chiến" className="space-y-3 rounded-lg bg-panel p-3 sm:p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-display text-xl">
+          {activePvp ? 'Đấu trường' : activeDungeon ? `Phó bản hạng ${activeDungeon.rank}` : 'Giao chiến'}, lượt {turnNumber}
+        </h2>
+        <span className="text-xs text-ink-3">{aliveCount} đối thủ</span>
+      </div>
+
+      <div className={`grid gap-2 ${enemies.length >= 3 ? 'md:grid-cols-3' : enemies.length === 2 ? 'md:grid-cols-2' : ''}`}>
+        {enemies.map((e) => {
+          const selected = targetEnemy?.uid === e.uid;
+          return (
+            <button
+              key={e.uid}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => setSelectedEnemyUid(e.uid)}
+              className={`space-y-1.5 rounded-md px-3 py-2.5 text-left cursor-pointer ${
+                selected ? 'bg-cinnabar-wash ring-2 ring-cinnabar' : 'bg-well hover:bg-raise'
+              } ${e.hp <= 0 ? 'opacity-50' : ''}`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-sm font-semibold">{e.name}</span>
+                <RankBadge rank={e.rank} size="sm" />
+              </span>
+              <span className="block h-3 overflow-hidden rounded-full bg-white ring-1 ring-line-2">
+                <span className="block h-full bg-cinnabar transition-[width] duration-200" style={{ width: `${pct(e.hp, e.maxHp)}%` }} />
+              </span>
+              <span className="flex flex-wrap items-center justify-between gap-x-3 text-2xs text-ink-2">
+                <span className="font-mono-num">
+                  Cấp {e.level}, máu {Math.round(e.hp).toLocaleString()}/{Math.round(e.maxHp).toLocaleString()}, công {e.atk}, thủ {e.def}
+                </span>
+                <span className="inline-flex items-center gap-1 font-semibold text-cinnabar-ink">
+                  <IntentIcon kind={e.intent} />
+                  Sắp: {ENEMY_INTENT_META[e.intent].label}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {lastTelemetry && (
+        primaryGaugeRoll ? <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} /> : <p className="text-xs text-ink-2">{lastTelemetry.summary}</p>
+      )}
+
+      <div className="grid grid-cols-2 gap-2 pb-1 sm:grid-cols-4">
+        <button type="button" onClick={() => executeCommand('basic_attack')} disabled={combatBusy} className={`btn-seal ${commandCls}`}>
+          <span className="flex w-full items-center justify-between text-sm">Đánh <span className="sys-keycap max-lg:hidden">A</span></span>
+          <span className="font-mono-num text-2xs font-normal">Trúng {basicPreview.hitChancePct}%, {basicPreview.minDmg}–{basicPreview.maxDmg}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => executeCommand('defend')}
+          disabled={combatBusy}
+          title={canParryHeavy ? 'Địch sắp tung đòn nặng. Thủ lúc này sẽ đỡ hoàn hảo và phản kích.' : 'Tăng thủ, né đòn và hồi mana'}
+          className={`${canParryHeavy ? 'bg-gold text-ink shadow-[0_3px_0_var(--color-gold-2)]' : 'lg-btn-ghost'} ${commandCls}`}
+        >
+          <span className="flex w-full items-center justify-between text-sm font-semibold">Thủ <span className="sys-keycap max-lg:hidden">D</span></span>
+          <span className="text-2xs font-normal">{canParryHeavy ? 'Phản kích ngay' : 'Tăng thủ, hồi mana'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => executeCommand('capture')}
+          disabled={combatBusy || !petsUnlocked || !targetEnemy || Boolean(targetEnemy.isPvp)}
+          className={`lg-btn-ghost ${commandCls}`}
+        >
+          <span className="flex w-full items-center justify-between text-sm">Bắt thú <span className="sys-keycap max-lg:hidden">C</span></span>
+          <span className="text-2xs font-normal text-ink-3">
+            {!petsUnlocked ? 'Chưa mở Ngự thú' : targetEnemy?.isPvp ? 'Không bắt được người' : targetEnemy ? `Cơ hội ${capturePct}%` : 'Chưa chọn đối thủ'}
+          </span>
+        </button>
+        <button type="button" onClick={() => executeCommand('flee')} disabled={combatBusy} className={`lg-btn-ghost ${commandCls}`}>
+          <span className="text-sm">Chạy</span>
+          <span className={`text-2xs font-normal ${injury.fleePenaltyPct > 0 ? 'text-cinnabar-ink' : 'text-ink-3'}`}>
+            Cơ hội {liveFleePct}%{injury.fleePenaltyPct > 0 ? `, chấn thương trừ ${injury.fleePenaltyPct}%` : ''}
+          </span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+        {(['Q', 'E', 'R', 'T'] as const).map((keyCap, idx) => {
+          const slotIdx = idx as 0 | 1 | 2 | 3;
+          const skId = char.equippedSkills[slotIdx];
+          const sk = skId ? SKILL_MAP[skId] : null;
+          const cd = skillTurnCds[slotIdx];
+          const preview = sk ? computePlayerAttackPreview(char, effectiveDerived, targetEnemy, sk) : null;
+          const lowMp = Boolean(sk && preview && char.mp < preview.mpCost);
+          return (
+            <button
+              key={keyCap}
+              type="button"
+              onClick={() => executeCommand('skill', slotIdx)}
+              disabled={!sk || cd > 0 || lowMp || combatBusy}
+              className={`bg-azure-wash hover:bg-[#c8dfee] ${commandCls}`}
+            >
+              <span className="flex w-full items-start justify-between gap-1 text-xs font-semibold leading-snug text-azure-deep">
+                {sk ? sk.name : 'Ô chiêu trống'} <span className="sys-keycap max-lg:hidden">{keyCap}</span>
+              </span>
+              <span className={`font-mono-num text-2xs ${lowMp ? 'text-cinnabar-ink' : 'text-ink-2'}`}>
+                {!sk || !preview
+                  ? 'Gắn ở mục Nhân vật'
+                  : cd > 0
+                    ? `Hồi chiêu ${cd} lượt`
+                    : lowMp
+                      ? `Thiếu mana, cần ${preview.mpCost}`
+                      : preview.isSupport
+                        ? `Hỗ trợ, ${preview.mpCost} mana`
+                        : `${preview.minDmg}–${preview.maxDmg}, ${preview.mpCost} mana`}
+              </span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => executeCommand('system_skill')}
+          disabled={combatBusy || systemTurnCd > 0 || char.mp < sysSkillPreview.mpCost}
+          title={`Tuyệt kỹ hệ thống: ${sysSkillPreview.mpCost} mana, hồi chiêu ${sysSkillPreview.cdTurns} lượt, hồi ${sysSkillPreview.healAmt} máu`}
+          className={`bg-gold-wash hover:bg-[#f9e4a8] max-sm:col-span-2 ${commandCls}`}
+        >
+          <span className="flex w-full items-start justify-between gap-1 text-xs font-semibold leading-snug text-gold-ink">
+            {sysDef?.activeSkillName ?? 'Hệ thống'} <span className="sys-keycap max-lg:hidden">Z</span>
+          </span>
+          <span className="font-mono-num text-2xs text-ink-2">
+            {systemTurnCd > 0
+              ? `Hồi chiêu ${systemTurnCd} lượt`
+              : char.mp < sysSkillPreview.mpCost
+                ? `Thiếu mana, cần ${sysSkillPreview.mpCost}`
+                : `${sysSkillPreview.mpCost} mana, hồi chiêu ${sysSkillPreview.cdTurns} lượt`}
+          </span>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">{quickPotions}</div>
+    </section>
+  );
+
+  const explorePanel = (
+    <section aria-label="Thám hiểm" className="space-y-4 rounded-lg bg-panel p-4">
+      {/* Đường đi từ gần tới xa: chọn một chặng rồi dò tìm */}
+      <div role="radiogroup" aria-label="Chọn độ sâu thám hiểm" className="relative grid grid-cols-4 gap-1">
+        <div className="absolute inset-x-[12.5%] top-[17px] border-t-[3px] border-dotted border-line-2" aria-hidden="true" />
+        {WILD_DEPTH_TIERS.map((d) => {
+          const active = selectedDepthId === d.id;
+          const gate = isDepthTierUnlocked(char, d.id, isAdminBypass);
+          return (
+            <button
+              key={d.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={!gate.unlocked}
+              onClick={() => setSelectedDepthId(d.id)}
+              className="group relative flex flex-col items-center gap-1 rounded-md px-1 pb-1.5 text-center cursor-pointer disabled:cursor-not-allowed"
+            >
+              <span
+                className={`flex h-9 w-9 items-center justify-center rounded-full border-[3px] ${
+                  active
+                    ? 'border-cinnabar bg-cinnabar text-white'
+                    : gate.unlocked
+                      ? 'border-azure bg-panel text-azure group-hover:bg-azure-wash'
+                      : 'border-line-2 bg-raise text-ink-3'
+                }`}
+              >
+                {!gate.unlocked ? <Lock className="h-4 w-4" aria-hidden="true" /> : active ? <MapPin className="h-5 w-5" aria-hidden="true" /> : <Footprints className="h-4 w-4" aria-hidden="true" />}
+              </span>
+              <span className={`text-xs font-semibold sm:text-sm ${active ? 'text-cinnabar-ink' : gate.unlocked ? 'text-ink' : 'text-ink-3'}`}>{DEPTH_SHORT_LABEL[d.id]}</span>
+              <span className="text-2xs leading-tight text-ink-3">
+                {gate.unlocked ? `Hạng ${d.rankRange}, thưởng x${d.rewardMult.toFixed(1)}` : gate.reason}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5 pb-1">
+        <button type="button" onClick={handleExplore} className="btn-seal inline-flex h-12 items-center justify-center gap-2 rounded-md px-7 text-base cursor-pointer max-sm:w-full">
+          <Dices className="h-5 w-5" aria-hidden="true" />
+          Dò tìm
+        </button>
+        <button type="button" onClick={handleChallengeZoneBoss} className="lg-btn-primary inline-flex h-11 items-center gap-2 rounded-md px-4 text-sm cursor-pointer max-sm:flex-1 max-sm:justify-center">
+          <Crown className="h-4 w-4" aria-hidden="true" />
+          Boss vùng
+        </button>
+        {worldBoss && worldBoss.hp > 0 && (
+          <button type="button" onClick={handleHitWorldBoss} className="lg-btn-ghost inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-md px-4 text-sm cursor-pointer max-sm:flex-1 max-sm:justify-center">
+            <Flame className="h-4 w-4 text-cinnabar" aria-hidden="true" />
+            Boss thế giới <span className="max-sm:hidden font-mono-num text-xs font-normal text-ink-3">{Math.round(worldBoss.hp).toLocaleString()}</span>
+          </button>
+        )}
+        <span className="hidden flex-1 xl:block" />
+        <button
+          type="button"
+          onClick={handleQuickRest}
+          title="Nghỉ tạm hồi 25% máu, mana và thể lực. Vào quán trọ trong thành để hồi đầy."
+          className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs cursor-pointer"
+        >
+          <Heart className="h-4 w-4 text-jade" aria-hidden="true" />
+          Nghỉ, hồi 25%
+        </button>
+        {quickPotions}
+      </div>
+
+      {lastLootSummary ? (
+        <p className="rounded-md bg-jade-wash px-4 py-2.5 text-xs text-jade-ink">
+          <b className="font-semibold">Thắng trận.</b> Nhận {lastLootSummary.exp} kinh nghiệm và {lastLootSummary.gold} linh thạch
+          {lastLootSummary.items.length > 0 && <>, kèm {lastLootSummary.items.join(', ')}</>}.
+        </p>
+      ) : (
+        lastTelemetry && (
+          <div className="space-y-2 rounded-md bg-well px-4 py-2.5">
+            <p className="text-xs font-semibold">{lastTelemetry.title}</p>
+            {primaryGaugeRoll && <DiceRollSpinner roll={primaryGaugeRoll} rollKey={rollSeq} />}
           </div>
+        )
+      )}
+    </section>
+  );
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
-            {logs.length === 0 ? (
-              <div className="rounded-[8px] border border-dashed border-[rgba(244,242,238,0.12)] p-4 text-center text-xs text-[#b0a89b]">
-                Chưa có nhật ký. Bấm Dò tìm để bắt đầu tung 1d100.
-              </div>
-            ) : logs.map((entry) => {
-              const dotColor =
-                entry.tone === 'crit' ? '#d4a853' : entry.tone === 'danger' ? '#dc4c4c' : entry.tone === 'good' ? '#3ea875' : '#b0a89b';
+  const statRows: Array<[string, string]> = [
+    ['Lực chiến', derived.powerScore.toLocaleString()],
+    ['Công', String(Math.round(effectiveDerived.physAtk * injury.atkMult))],
+    ['Thủ', String(Math.round(effectiveDerived.defense))],
+    ['Trí tuệ', String(totalInt)],
+    ['Nhanh nhẹn', String(totalAgi)],
+    ['May mắn', String(totalLuk)],
+    ['Đánh trúng', `${basicPreview.hitChancePct}%`],
+    ['Bạo kích', `${Math.round(derived.critRate * 100)}%`],
+    ['Né tránh', `${liveDodgePct}%`],
+  ];
+
+  const sidePanel = (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-panel">
+      <div className="flex shrink-0 items-center gap-1 border-b border-line p-2">
+        <button type="button" onClick={() => setRightTab('log')} className={tabCls(rightTab === 'log')}>Nhật ký</button>
+        <button type="button" onClick={() => setRightTab('chat')} className={tabCls(rightTab === 'chat')}>
+          Trò chuyện <span className="font-mono-num font-normal">{Math.max(1, onlinePlayers.length)}</span>
+        </button>
+        <button type="button" onClick={() => setRightTab('stats')} className={tabCls(rightTab === 'stats')}>Chỉ số</button>
+        {drawerOpenLg && (
+          <button type="button" onClick={() => setDrawerOpenLg(false)} aria-label="Đóng bảng nhật ký" className="ml-auto rounded-sm p-1.5 text-ink-2 hover:bg-raise cursor-pointer">
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      {rightTab === 'stats' ? (
+        <dl className="overflow-y-auto px-4 py-2 text-xs">
+          {statRows.map(([k, v]) => (
+            <div key={k} className="flex justify-between border-b border-line py-1.5 last:border-0">
+              <dt className="text-ink-2">{k}</dt>
+              <dd className="font-mono-num font-semibold">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : rightTab === 'log' ? (
+        <>
+          <ol className="min-h-0 flex-1 overflow-y-auto px-4 py-1">
+            {logs.length === 0 && <li className="py-4 text-xs text-ink-3">Chưa có gì xảy ra. Bấm Dò tìm để lên đường.</li>}
+            {logs.map((entry) => {
+              const dotCls =
+                entry.tone === 'crit' ? 'bg-gold' : entry.tone === 'danger' ? 'bg-cinnabar' : entry.tone === 'good' ? 'bg-jade' : 'bg-line-2';
               const isExpanded = Boolean(expandedLogIds[entry.id]);
               return (
-                <div key={entry.id} className="rounded-[8px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2.5 text-xs space-y-1">
+                <li key={entry.id} className="border-b border-line py-2 text-xs last:border-0">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-[#f4f2ee] leading-snug">
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: dotColor }} />
+                    <span className="inline-flex items-start gap-2 font-semibold leading-snug">
+                      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dotCls}`} />
                       {entry.title}
                     </span>
-                    <span className="font-mono-num text-[11px] text-[#b0a89b] shrink-0">{entry.gameClock}</span>
+                    <span className="font-mono-num shrink-0 text-2xs text-ink-3">{entry.gameClock}</span>
                   </div>
-                  {entry.summary && <div className="text-[11px] text-[#d6cfc3]">{entry.summary}</div>}
+                  {entry.summary && <p className="mt-0.5 pl-4 text-2xs text-ink-2">{entry.summary}</p>}
                   {entry.rolls.length > 0 && (
-                    <div className="pt-0.5">
+                    <div className="pl-4">
                       <button
                         type="button"
-                        onClick={() =>
-                          setExpandedLogIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
-                        }
+                        onClick={() => setExpandedLogIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))}
                         aria-expanded={isExpanded}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-2xs font-semibold text-azure-ink cursor-pointer hover:underline"
                       >
-                        {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-                        <span>{isExpanded ? 'Thu gọn 1d100' : `Chi tiết 1d100 (${entry.rolls.length})`}</span>
+                        {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                        {isExpanded ? 'Ẩn xúc xắc' : `Xem ${entry.rolls.length} lần tung`}
                       </button>
                       {isExpanded && (
-                        <div className="mt-1.5 space-y-0.5 pt-1 border-t border-[rgba(244,242,238,0.07)] font-mono-num text-[11px]">
+                        <div className="mt-1 space-y-0.5 text-2xs">
                           {entry.rolls.map((r, i) => (
                             <div key={i} className="flex flex-wrap justify-between gap-x-2">
-                              <span className="text-[#b0a89b]">{r.label}</span>
-                              <span className={r.success === true ? 'text-[#7ed9ae]' : r.success === false ? 'text-[#f2a3a6]' : 'text-[#d4a853]'}>
+                              <span className="text-ink-2">{r.label}</span>
+                              <span className={`font-mono-num ${r.success === true ? 'text-jade-ink' : r.success === false ? 'text-cinnabar-ink' : 'text-gold-ink'}`}>
                                 {r.rolled} ({r.formula})
                               </span>
                             </div>
@@ -1936,35 +1713,40 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                       )}
                     </div>
                   )}
-                </div>
+                </li>
               );
             })}
+          </ol>
+          <div className="flex shrink-0 items-center justify-between border-t border-line px-4 py-2 text-2xs text-ink-2">
+            <span className="font-mono-num">Tung {sessionStats.rolls}, bạo kích {sessionStats.crits}, hạ {sessionStats.kills}</span>
+            <button type="button" onClick={() => setLogs([])} className="font-semibold text-azure-ink hover:underline cursor-pointer">Xóa</button>
           </div>
         </>
       ) : (
-        <div className="flex flex-1 flex-col min-h-0">
-          <div className="flex-1 overflow-y-auto p-3 space-y-2 text-xs min-h-0">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3 text-xs">
             {worldChat.length === 0 ? (
-              <div className="text-[#7c776e] p-2">Chưa có tin nhắn</div>
+              <p className="text-ink-3">Chưa có ai nói gì. Bạn mở lời trước nhé.</p>
             ) : (
               worldChat.map((m) => (
-                <div key={m.id} className="rounded-[8px] bg-[#121214] px-2.5 py-2 leading-snug">
-                  <span className="font-medium text-[#d4a853]">{m.sender}: </span>
-                  <span className="text-[#f4f2ee]">{m.text}</span>
-                </div>
+                <p key={m.id} className="leading-snug">
+                  <span className="font-semibold text-azure-ink">{m.sender}: </span>
+                  {m.text}
+                </p>
               ))
             )}
           </div>
-          <form onSubmit={sendChat} className="flex gap-2 border-t border-[rgba(244,242,238,0.08)] p-3 shrink-0">
+          <form onSubmit={sendChat} className="flex shrink-0 gap-2 border-t border-line p-2">
             <input
               id="world-chat-input"
+              aria-label="Tin nhắn"
               value={chatText}
               onChange={(e) => setChatText(e.target.value)}
-              placeholder="Nhắn tin..."
-              className="lg-input flex-1 rounded-[8px] px-3 py-2 text-xs"
+              placeholder="Nhắn cho mọi người"
+              className="lg-input min-w-0 flex-1 rounded-md px-3 py-2 text-xs"
             />
-            <button type="submit" aria-label="Gửi" className="rounded-[8px] bg-[#f4f2ee] px-3 py-2 text-[#0f0f11] cursor-pointer">
-              <Send className="h-4 w-4 stroke-[1.5]" />
+            <button type="submit" aria-label="Gửi" className="lg-btn-primary rounded-md px-3 cursor-pointer">
+              <Send className="h-4 w-4" />
             </button>
           </form>
         </div>
@@ -1972,127 +1754,110 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
     </div>
   );
 
+  const iconBtn = 'inline-flex h-10 w-10 items-center justify-center rounded-md text-white/85 hover:bg-white/15 hover:text-white cursor-pointer focus-visible:outline-gold';
+
   return (
-    <div className="min-h-[100dvh] lg:h-[100dvh] w-full bg-[#0f0f11] text-[#f4f2ee] flex flex-col lg:overflow-hidden">
-      {/* Calm Single-Line Header */}
-      <header className="sticky top-0 z-30 shrink-0 border-b border-[rgba(244,242,238,0.08)] bg-[#141417]/95 backdrop-blur px-3.5 py-1.5">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-sm font-semibold text-[#f4f2ee]">{char.name}</span>
-            <span className="rounded-[4px] bg-[#1e1e22] px-1.5 py-0.5 font-mono-num text-[11px] text-[#d4a853]">
-              Lv.{char.level}
+    <div className="flex min-h-dvh w-full flex-col bg-page text-ink lg:h-dvh lg:overflow-hidden">
+      <header className="sticky top-0 z-30 shrink-0 bg-azure-deep text-white lg:static">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-5 gap-y-1.5 px-3 pt-2 lg:flex-nowrap lg:px-6">
+          <button type="button" onClick={() => navigate('inventory')} className="flex min-w-0 items-center gap-2.5 text-left cursor-pointer">
+            <svg viewBox="-27 -90 54 54" className="h-11 w-11 shrink-0 rounded-full border-2 border-gold bg-[#a9d3d6]" aria-hidden="true">
+              <HeroSprite avatar={char.avatar} activePetsCount={0} />
+            </svg>
+            <span className="min-w-0">
+              <span className="block truncate text-base font-semibold leading-tight">{char.name}</span>
+              <span className="block truncate text-2xs text-white/80">Cấp {char.level}, {getRealmName(char.level)}</span>
             </span>
+          </button>
+
+          <div className="order-last grid w-full grid-cols-3 gap-2.5 pb-2 lg:order-none lg:max-w-[520px] lg:flex-1 lg:gap-4 lg:pb-0">
+            {vitals.map((v) => (
+              <div key={v.key} role="meter" aria-label={v.label} aria-valuenow={v.cur} aria-valuemin={0} aria-valuemax={v.max}>
+                <div className="flex justify-between text-2xs leading-tight">
+                  <span className="font-semibold">{v.label}</span>
+                  <span className="font-mono-num">{v.cur}<span className="text-white/70">/{v.max}</span></span>
+                </div>
+                <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-black/35">
+                  <div className="h-full rounded-full transition-[width] duration-200" style={{ width: `${pct(v.cur, v.max)}%`, backgroundColor: v.fill }} />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="ml-auto flex items-center gap-0.5">
+            <span className="mr-1"><CurrencyBadge amount={char.gold} compact /></span>
             {autoPilot.enabled && (
-              <button
-                onClick={() => setAutoPilot((p) => ({ ...p, enabled: false }))}
-                title="Nhấn để tắt Auto-Pilot [F8]"
-                className="inline-flex items-center gap-1 rounded-[6px] border border-[#3ea875]/45 bg-[#121e18] px-2 py-0.5 text-[11px] font-medium text-[#3ea875] cursor-pointer hover:bg-[#17281f]"
-              >
-                <Bot className="h-3 w-3 stroke-[1.8]" />
-                <span className="font-mono-num">Auto {autoPilot.speed}x</span>
-                {activeModal !== null && <span className="text-[#d4a853]">· Tạm dừng</span>}
+              <button type="button" onClick={() => setAutoPilot((p) => ({ ...p, enabled: false }))} title="Dừng tự động đánh" className="mr-1 rounded-full bg-jade px-2.5 py-1 text-2xs font-semibold cursor-pointer">
+                Tự động {autoPilot.speed}x{activeModal !== null && ', tạm dừng'}
               </button>
             )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-xs">
-            {/* Prominent Visual Vitals Bars: HP / MP / Thể lực */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="w-[92px] sm:w-[108px] space-y-0.5" title="Máu (HP)">
-                <div className="flex items-center justify-between text-[10px] leading-none">
-                  <span className="font-sans font-semibold text-[#f87171]">HP</span>
-                  <span className="text-[#f4f2ee]">{Math.round(char.hp)}/{Math.round(derived.maxHp)}</span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#0f0f11] border border-[rgba(220,76,76,0.28)]">
-                  <div className="h-full bg-[#dc4c4c] transition-all duration-150" style={{ width: `${pct(char.hp, derived.maxHp)}%` }} />
-                </div>
-              </div>
-
-              <div className="w-[92px] sm:w-[108px] space-y-0.5" title="Năng lượng (MP)">
-                <div className="flex items-center justify-between text-[10px] leading-none">
-                  <span className="font-sans font-semibold text-[#7db4e6]">MP</span>
-                  <span className="text-[#f4f2ee]">{Math.round(char.mp)}/{Math.round(derived.maxMp)}</span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#0f0f11] border border-[rgba(91,155,213,0.28)]">
-                  <div className="h-full bg-[#5b9bd5] transition-all duration-150" style={{ width: `${pct(char.mp, derived.maxMp)}%` }} />
-                </div>
-              </div>
-
-              <div className="w-[84px] sm:w-[98px] space-y-0.5" title="Thể lực (TL)">
-                <div className="flex items-center justify-between text-[10px] leading-none">
-                  <span className="font-sans font-semibold text-[#3ea875]">TL</span>
-                  <span className="text-[#f4f2ee]">{curStamina}/{maxStamina}</span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-[4px] bg-[#0f0f11] border border-[rgba(62,168,117,0.28)]">
-                  <div className="h-full bg-[#3ea875] transition-all duration-150" style={{ width: `${pct(curStamina, maxStamina)}%` }} />
-                </div>
-              </div>
-            </div>
-
-            <CurrencyBadge amount={char.gold} compact />
-
-            <div className="flex items-center gap-1 font-sans">
-              <button
-                onClick={() => useQuickPotion('hp')}
-                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#1b1b1f] px-2 py-1 text-[11px] font-medium hover:border-[#dc4c4c]/60 cursor-pointer"
-              >
-                HP <span className="font-mono-num text-[#7c776e]">{hpPotCount}</span>
+            {!onHome && (
+              <button type="button" onClick={() => setDrawerOpenLg((v) => !v)} aria-label="Nhật ký và trò chuyện" title="Nhật ký và trò chuyện" aria-expanded={drawerOpenLg} className={iconBtn}>
+                <MessageSquare className="h-5 w-5" />
               </button>
-              <button
-                onClick={() => useQuickPotion('mp')}
-                className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#1b1b1f] px-2 py-1 text-[11px] font-medium hover:border-[#5b9bd5]/60 cursor-pointer"
-              >
-                MP <span className="font-mono-num text-[#7c776e]">{mpPotCount}</span>
-              </button>
-              <button
-                onClick={() => setGuideOpen(true)}
-                title="Mở hướng dẫn từng phần cho người mới"
-                className="inline-flex items-center gap-1 rounded-[6px] border border-[#d4a853]/40 bg-[#201d17] px-2 py-1 text-[11px] font-medium text-[#d4a853] hover:bg-[#2a251c] cursor-pointer"
-              >
-                <BookOpen className="h-3.5 w-3.5 stroke-[1.6]" />
-                <span className="hidden sm:inline">Hướng dẫn</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightPanelCollapsed((v) => !v)}
-                aria-label={rightPanelCollapsed ? 'Hiện nhật ký' : 'Ẩn nhật ký'}
-                title={rightPanelCollapsed ? 'Hiện bảng Nhật ký & Chat' : 'Thu gọn bảng Nhật ký & Chat'}
-                className="hidden xl:inline-flex items-center gap-1 rounded-[6px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-2 py-1 text-[11px] font-medium text-[#d6cfc3] hover:text-[#f4f2ee] cursor-pointer"
-              >
-                {rightPanelCollapsed ? <PanelRightOpen className="h-3.5 w-3.5" /> : <PanelRightClose className="h-3.5 w-3.5" />}
-                <span>{rightPanelCollapsed ? 'Hiện log' : 'Ẩn log'}</span>
-              </button>
-              <button
-                onClick={() => setDrawerOpenLg((v) => !v)}
-                className="hidden lg:inline-flex xl:hidden items-center gap-1 rounded-[6px] border border-[#d4a853]/40 bg-[#201d17] px-2 py-1 text-[11px] font-medium text-[#d4a853] cursor-pointer"
-              >
-                <Dices className="h-3.5 w-3.5 stroke-[1.5]" />
-                Log
-              </button>
-              <button
-                onClick={() => store.toggleMute()}
-                aria-label="Âm thanh"
-                className="inline-flex rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#1b1b1f] p-1.5 text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
-              >
-                {muted ? <VolumeX className="h-3.5 w-3.5 stroke-[1.5]" /> : <Volume2 className="h-3.5 w-3.5 stroke-[1.5] text-[#3ea875]" />}
-              </button>
-              <button
-                onClick={() => store.logoutCharacter()}
-                aria-label="Đổi nhân vật"
-                className="inline-flex rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#1b1b1f] p-1.5 text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5 stroke-[1.5]" />
-              </button>
-            </div>
+            )}
+            <button type="button" onClick={() => setGuideOpen(true)} aria-label="Hướng dẫn" title="Hướng dẫn" className={`${iconBtn} ${onHome ? '' : 'max-sm:hidden'}`}>
+              <BookOpen className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={() => store.toggleMute()} aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'} title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'} className={`${iconBtn} max-sm:hidden`}>
+              {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+            </button>
+            <button type="button" onClick={() => store.logoutCharacter()} aria-label="Đổi nhân vật" title="Đổi nhân vật" className={iconBtn}>
+              <LogOut className="h-5 w-5" />
+            </button>
           </div>
         </div>
+
+        <nav aria-label="Khu vực chính" className="mx-auto mt-2 hidden max-w-[1440px] gap-1 px-6 lg:flex">
+          {navGroups.map((g) => {
+            const active = g === activeGroup;
+            return (
+              <button
+                key={g.title}
+                type="button"
+                aria-current={active ? 'true' : undefined}
+                onClick={() => openGroup(g)}
+                className={`font-display inline-flex items-center gap-2 rounded-t-md px-5 pb-1.5 pt-2 text-[17px] cursor-pointer ${
+                  active ? 'bg-panel text-azure-deep' : 'text-white/85 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                {g.title}
+                {!active && g.items.map((i) => (i.id === 'inventory' || i.id === 'progress' || i.id === null ? <React.Fragment key={String(i.id)}>{renderBadge(i.id)}</React.Fragment> : null))}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
-      {/* Incoming Co-op Expedition Invite Banner */}
+      <nav aria-label="Điều hướng chính" className="shrink-0 border-b border-line bg-panel">
+        <div className="mx-auto flex max-w-[1440px] gap-1 overflow-x-auto px-3 py-1.5 lg:px-6">
+          {activeGroup.items.map((item) => {
+            const locked = isItemLocked(item.id);
+            const active = !lockedNotice ? activeModal === item.id : lockedNotice.label === item.label;
+            return (
+              <button
+                key={String(item.id)}
+                type="button"
+                aria-current={active ? 'page' : undefined}
+                title={locked && item.id !== null ? getLockedFeatureUnlockGuide(char, modalFeatureMap[item.id]!) : undefined}
+                onClick={() => navigate(item.id)}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold cursor-pointer ${
+                  active ? 'bg-azure-wash text-azure-deep' : locked ? 'text-ink-3 hover:bg-well' : 'text-ink-2 hover:bg-well hover:text-ink'
+                }`}
+              >
+                {item.icon}
+                {item.label}
+                {renderBadge(item.id)}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       {incomingExpeditionInvite && (
-        <div className="shrink-0 border-b border-[#3ea875]/35 bg-[#121e18] px-4 py-1.5">
-          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#7ed9ae]">
+        <div className="shrink-0 bg-jade-wash px-4 py-2">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-jade-ink">
               <b>{incomingExpeditionInvite.fromName}</b> mời bạn tham gia <b>{incomingExpeditionInvite.expeditionName}</b> ({incomingExpeditionInvite.zoneName})
             </span>
             <div className="flex items-center gap-2">
@@ -2103,15 +1868,11 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   store.setIncomingExpeditionInvite(null);
                   navigate('expedition');
                 }}
-                className="rounded-[6px] bg-[#3ea875] px-2.5 py-1 text-[11px] font-semibold text-[#0b120e] cursor-pointer"
+                className="lg-btn-primary rounded-md px-3 py-1.5 cursor-pointer"
               >
-                Tham gia ngay
+                Tham gia
               </button>
-              <button
-                type="button"
-                onClick={() => store.setIncomingExpeditionInvite(null)}
-                className="rounded-[6px] border border-[rgba(244,242,238,0.16)] px-2 py-1 text-[11px] text-[#d6cfc3] cursor-pointer"
-              >
+              <button type="button" onClick={() => store.setIncomingExpeditionInvite(null)} className="lg-btn-ghost rounded-md px-3 py-1.5 cursor-pointer">
                 Từ chối
               </button>
             </div>
@@ -2119,36 +1880,41 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
         </div>
       )}
 
-      {/* Only show banner for active event alert or PvP result */}
       {((globalBanner && globalBanner.expiresAt > Date.now()) || pvpResultBanner) && (
-        <div className="shrink-0 border-b border-[rgba(244,242,238,0.06)] bg-[#141417] px-4 py-1.5">
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 text-xs">
+        <div role="status" className="shrink-0 bg-gold-wash px-4 py-2">
+          <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 text-xs">
             {globalBanner && globalBanner.expiresAt > Date.now() ? (
               <>
-                <span className="text-[#d4a853] truncate">{globalBanner.title}: {globalBanner.message}</span>
-                <button onClick={() => store.clearGlobalBanner()} className="cursor-pointer"><X className="h-3.5 w-3.5" /></button>
+                <span className="truncate text-gold-ink"><b className="font-semibold">{globalBanner.title}</b> {globalBanner.message}</span>
+                <button type="button" aria-label="Đóng thông báo" onClick={() => store.clearGlobalBanner()} className="p-1 cursor-pointer"><X className="h-4 w-4" /></button>
               </>
             ) : pvpResultBanner ? (
               <>
-                <span className={pvpResultBanner.won ? 'text-[#3ea875]' : 'text-[#dc4c4c]'}>{pvpResultBanner.text}</span>
-                <button onClick={() => store.clearPvpResultBanner()} className="cursor-pointer"><X className="h-3.5 w-3.5" /></button>
+                <span className={pvpResultBanner.won ? 'text-jade-ink' : 'text-cinnabar-ink'}>{pvpResultBanner.text}</span>
+                <button type="button" aria-label="Đóng thông báo" onClick={() => store.clearPvpResultBanner()} className="p-1 cursor-pointer"><X className="h-4 w-4" /></button>
               </>
             ) : null}
           </div>
         </div>
       )}
 
-      {/* Main Workspace */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 lg:overflow-hidden px-3 pt-2.5 pb-16 lg:pb-2.5">
-        <div
-          className={`hidden xl:grid gap-3 h-full ${
-            activeModal === 'rift' || rightPanelCollapsed
-              ? 'xl:grid-cols-[216px_minmax(0,1fr)]'
-              : 'xl:grid-cols-[216px_minmax(0,1fr)_316px]'
-          }`}
-        >
-          <aside className="h-full overflow-y-auto pr-1">{sidebarContent}</aside>
-          <div className="h-full overflow-y-auto pr-1">
+      <main ref={mainRef} className="relative min-h-0 flex-1 pb-20 lg:overflow-y-auto lg:pb-0">
+        {onHome ? (
+          <>
+            {sceneHeader}
+            <div className="mx-auto grid max-w-[1440px] gap-3 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_330px] lg:px-6">
+              <div className="min-w-0 space-y-3">
+                {injuryNotice}
+                {inBattle ? battlePanel : explorePanel}
+                {autoPilotStrip}
+              </div>
+              <div className="relative h-[360px] lg:h-auto lg:min-h-[300px]">
+                <div className="h-full lg:absolute lg:inset-0">{sidePanel}</div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="mx-auto max-w-[1180px] px-3 py-3 lg:px-6 lg:py-5">
             {lockedNotice ? (
               <LockedFeatureCard
                 featureName={lockedNotice.label}
@@ -2162,97 +1928,46 @@ export const NumericDashboard: React.FC<Props> = ({ renderPage }) => {
                   store.setActiveModal(null);
                 }}
               />
-            ) : activeModal === null ? combatHomeContent : renderPage(activeModal)}
+            ) : (
+              activeModal !== null && renderPage(activeModal)
+            )}
           </div>
-          {activeModal !== 'rift' && !rightPanelCollapsed && (
-            <div className="h-full overflow-hidden">{rightPanel}</div>
-          )}
-        </div>
-
-        <div className="hidden lg:grid xl:hidden lg:grid-cols-[212px_minmax(0,1fr)] gap-4 h-full relative">
-          <aside className="h-full overflow-y-auto pr-1">{sidebarContent}</aside>
-          <div className="h-full overflow-y-auto pr-1">
-            {lockedNotice ? (
-              <LockedFeatureCard
-                featureName={lockedNotice.label}
-                requirementText={lockedNotice.guide}
-                onGoProgression={() => {
-                  setLockedNotice(null);
-                  store.setActiveModal('progress');
-                }}
-                onBackCombat={() => {
-                  setLockedNotice(null);
-                  store.setActiveModal(null);
-                }}
-              />
-            ) : activeModal === null ? combatHomeContent : renderPage(activeModal)}
-          </div>
-          {drawerOpenLg && (
-            <div className="absolute inset-y-0 right-0 z-20 w-[320px] shadow-2xl">
-              {rightPanel}
-            </div>
-          )}
-        </div>
-
-        <div className="lg:hidden overflow-x-hidden">
-          {mobileTab === 'play' && (lockedNotice ? (
-            <LockedFeatureCard
-              featureName={lockedNotice.label}
-              requirementText={lockedNotice.guide}
-              onGoProgression={() => {
-                setLockedNotice(null);
-                store.setActiveModal('progress');
-              }}
-              onBackCombat={() => {
-                setLockedNotice(null);
-                store.setActiveModal(null);
-              }}
-            />
-          ) : activeModal === null ? combatHomeContent : renderPage(activeModal))}
-          {mobileTab === 'menu' && (
-            <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#161619] p-4">
-              {sidebarContent}
-            </div>
-          )}
-          {mobileTab === 'log' && (
-            <div className="h-[calc(100dvh-180px)] min-h-[360px] flex flex-col">
-              {rightPanel}
-            </div>
-          )}
-        </div>
+        )}
       </main>
 
-      <nav className="fixed bottom-0 inset-x-0 z-30 flex border-t border-[rgba(244,242,238,0.1)] bg-[#141417]/95 backdrop-blur lg:hidden">
-        {[
-          { id: 'play' as MobileTab, label: activeModal ? 'Trang' : 'Chiến đấu', icon: <Swords className="h-4 w-4 stroke-[1.5]" /> },
-          { id: 'menu' as MobileTab, label: 'Menu', icon: <LayoutGrid className="h-4 w-4 stroke-[1.5]" /> },
-          { id: 'log' as MobileTab, label: 'Log & Chat', icon: <Dices className="h-4 w-4 stroke-[1.5]" /> },
-        ].map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setMobileTab(t.id)}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 py-3 text-xs font-medium cursor-pointer ${
-              mobileTab === t.id ? 'text-[#d4a853] bg-[#1c1b18]' : 'text-[#7c776e]'
-            }`}
-          >
-            {t.icon}
-            <span>{t.label}</span>
-          </button>
-        ))}
+      {drawerOpenLg && !onHome && (
+        <div className="fixed bottom-[68px] right-0 top-[120px] z-20 w-[min(360px,100vw)] p-2 drop-shadow-xl lg:bottom-0 sys-toast-in">{sidePanel}</div>
+      )}
+
+      <nav aria-label="Khu vực" className="fixed inset-x-0 bottom-0 z-30 flex bg-azure-deep pb-[env(safe-area-inset-bottom)] lg:hidden">
+        {navGroups.map((g) => {
+          const active = g === activeGroup;
+          return (
+            <button
+              key={g.title}
+              type="button"
+              aria-current={active ? 'true' : undefined}
+              onClick={() => openGroup(g)}
+              className={`relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-1 text-2xs font-semibold cursor-pointer [&_svg]:h-5 [&_svg]:w-5 ${
+                active ? 'bg-panel text-azure-deep' : 'text-white/85'
+              }`}
+            >
+              {g.items[0].icon}
+              {g.short}
+            </button>
+          );
+        })}
       </nav>
 
-      <div className="fixed bottom-16 right-4 lg:bottom-4 z-40 flex flex-col gap-2 max-w-xs w-[calc(100vw-2rem)] sm:w-80 pointer-events-none">
+      <div aria-live="polite" className="pointer-events-none fixed bottom-20 right-4 z-40 flex w-[calc(100vw-2rem)] max-w-xs flex-col gap-2 sm:w-80 lg:bottom-4">
         {toasts.slice(0, 3).map((t) => (
-          <div
-            key={t.id}
-            className="pointer-events-auto flex items-start justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.14)] bg-[#1b1b1f]/95 px-3 py-2 text-xs shadow-lg"
-          >
+          <div key={t.id} className="sys-toast-in pointer-events-auto flex items-start justify-between gap-2 rounded-md bg-azure-deep px-4 py-3 text-xs text-white">
             <div className="min-w-0">
-              <div className="font-medium text-[#f4f2ee]">{t.title}</div>
-              {t.body && <div className="text-[11px] text-[#b5b0a6]">{t.body}</div>}
+              <div className="font-semibold">{t.title}</div>
+              {t.body && <div className="text-2xs text-white/85">{t.body}</div>}
             </div>
-            <button onClick={() => store.dismissToast(t.id)} aria-label="Đóng" className="text-[#7c776e] hover:text-[#f4f2ee] shrink-0 cursor-pointer">
-              <X className="h-3.5 w-3.5 stroke-[1.5]" />
+            <button type="button" onClick={() => store.dismissToast(t.id)} aria-label="Đóng" className="shrink-0 cursor-pointer text-white/80 hover:text-white">
+              <X className="h-4 w-4" />
             </button>
           </div>
         ))}

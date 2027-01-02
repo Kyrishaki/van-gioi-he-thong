@@ -289,7 +289,7 @@ export const App: React.FC = () => {
   if (!authChecked) {
     return (
       <>
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#12100e] p-4">
+        <div className="min-h-screen w-full flex items-center justify-center bg-page p-4">
           <div className="w-full max-w-md">
             <PanelSkeleton compact label="Đang kết nối Thiên Đạo Hệ Thống..." />
           </div>
@@ -302,7 +302,7 @@ export const App: React.FC = () => {
   if (authError && !authUser) {
     return (
       <>
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#12100e] p-4">
+        <div className="min-h-screen w-full flex items-center justify-center bg-page p-4">
           <div className="w-full max-w-md space-y-3">
             <ErrorRetryBanner
               title="Kết nối máy chủ gián đoạn"
@@ -368,7 +368,7 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className="relative min-h-screen w-full bg-[#0f0f11]">
+    <div className="relative min-h-screen w-full bg-page">
       <NumericDashboard renderPage={renderPage} />
       <HotkeysOverlay />
       <OfflineSleepModal />

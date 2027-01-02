@@ -17,12 +17,12 @@ export const BEGINNER_GUIDE_STEPS: GuideStepDef[] = [
     title: 'Sinh lực, Chỉ số & Chấn thương',
     subtitle: 'Theo dõi thể trạng sống còn ngay trên màn hình chính',
     summary:
-      'Thanh đầu trang hiển thị trực quan HP (Máu), MP (Năng lượng) và TL (Thể lực). Cột trái tóm tắt chỉ số chiến đấu cùng các chấn thương nhân vật đang chịu.',
+      'Thanh đầu trang hiển thị trực quan HP (Máu), MP (Năng lượng) và TL (Thể lực). Tab Chỉ số ở bảng bên tóm tắt chỉ số chiến đấu cùng các chấn thương nhân vật đang chịu.',
     bullets: [
       'HP về 0 sẽ khiến nhân vật gục ngã; MP dùng cho bộ chiêu [Q/E/R/T] và TL dùng cho câu cá, hoạt động sinh tồn.',
-      'Bảng Chỉ số & Chấn thương cột trái hiển thị Lực chiến (LC), ATK/DEF, INT/AGI/LUK và tỉ lệ Trúng / Bạo / Né theo thời gian thực.',
+      'Tab Chỉ số ở màn Chiến đấu hiển thị Lực chiến (LC), ATK/DEF, INT/AGI/LUK và tỉ lệ Trúng / Bạo / Né theo thời gian thực.',
       'Đòn quái đánh trúng có thể gây Gãy chân (-30% Chạy, -12% Né), Chảy máu (-HP/lượt), Nhiễm độc (-15% Chính xác) hoặc Đau nhức (-12% ATK).',
-      'Khi bị thương, bấm nút Sơ cứu ngay trong bảng cột trái hoặc dùng Hồi đầy để phục hồi HP / MP / Thể lực.',
+      'Khi bị thương, bấm nút Sơ cứu trong tab Chỉ số hoặc dùng Hồi đầy để phục hồi HP / MP / Thể lực.',
     ],
     tip: 'Luôn liếc bảng Chấn thương trước khi gặp Boss hoặc chọn Chạy — gãy chân sẽ làm tỉ lệ thoát giao tranh tụt mạnh.',
     actionModal: 'inventory',

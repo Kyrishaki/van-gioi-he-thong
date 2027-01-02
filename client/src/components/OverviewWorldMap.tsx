@@ -17,6 +17,7 @@ import { checkZoneAccess } from '../../../shared/races';
 import { getMapItemIdForZone, getRealmForZone, REALM_ORDER, REALMS } from '../../../shared/realms';
 import type { RealmId, ZoneId } from '../../../shared/types';
 import { OPEN_WORLD_ZONE_IDS, ZONES } from '../../../shared/zones';
+import { LANDSCAPES, Pavilion, Peak, Pine, type LandscapeMode } from './Landscape';
 import { useGameStore } from '../store/useGameStore';
 
 interface NodeLayout {
@@ -63,33 +64,33 @@ const REALM_LANDMASSES: RealmLandmass[] = [
   {
     id: 'nhan_gioi',
     label: 'NHÂN GIỚI',
-    labelX: 280,
-    labelY: 392,
-    fill: 'rgba(62,168,117,0.11)',
-    stroke: 'rgba(62,168,117,0.34)',
-    accent: '#3ea875',
+    labelX: 300,
+    labelY: 408,
+    fill: '#a9d39a',
+    stroke: '#fff8dd',
+    accent: '#11694b',
     path: 'M78 446 C96 382 222 368 318 378 C412 370 508 408 502 478 C494 552 386 588 268 574 C156 576 74 534 78 446 Z',
     innerPath: 'M118 456 C140 412 246 402 328 412 C402 414 456 442 452 482 C446 528 362 548 272 540 C174 542 114 508 118 456 Z',
   },
   {
     id: 'tu_tien_gioi',
     label: 'TU TIÊN GIỚI',
-    labelX: 550,
-    labelY: 82,
-    fill: 'rgba(212,168,83,0.09)',
-    stroke: 'rgba(212,168,83,0.32)',
-    accent: '#d4a853',
+    labelX: 462,
+    labelY: 142,
+    fill: '#f1d998',
+    stroke: '#fff8dd',
+    accent: '#7f5200',
     path: 'M348 168 C398 78 588 46 742 66 C836 86 858 206 844 338 C860 442 868 582 786 638 C684 676 574 634 556 528 C524 410 340 378 334 268 C326 226 334 192 348 168 Z',
     innerPath: 'M394 198 C444 126 594 102 722 118 C786 138 796 244 782 348 C796 442 802 544 748 582 C682 612 612 586 594 498 C572 396 392 346 394 198 Z',
   },
   {
     id: 'mat_the_gioi',
     label: 'MẠT THẾ GIỚI',
-    labelX: 515,
-    labelY: 642,
-    fill: 'rgba(181,176,166,0.09)',
-    stroke: 'rgba(181,176,166,0.28)',
-    accent: '#b5b0a6',
+    labelX: 606,
+    labelY: 704,
+    fill: '#dcc7a0',
+    stroke: '#fff8dd',
+    accent: '#5f4a24',
     path: 'M286 648 C346 610 512 614 662 660 C772 688 830 752 802 842 C768 898 612 908 468 866 C348 842 252 764 286 648 Z',
     innerPath: 'M338 674 C394 648 518 652 638 686 C714 708 754 756 736 814 C710 854 590 860 478 828 C382 808 314 748 338 674 Z',
   },
@@ -98,9 +99,9 @@ const REALM_LANDMASSES: RealmLandmass[] = [
     label: 'HẢI VỰC',
     labelX: 985,
     labelY: 168,
-    fill: 'rgba(56,189,248,0.09)',
-    stroke: 'rgba(56,189,248,0.34)',
-    accent: '#38bdf8',
+    fill: '#8fd6cb',
+    stroke: '#fff8dd',
+    accent: '#0c5566',
     path: 'M858 202 C912 142 1068 136 1124 222 C1168 326 1152 492 1094 538 C1002 572 898 542 874 446 C846 346 822 258 858 202 Z',
     innerPath: 'M896 226 C944 182 1048 178 1088 242 C1118 324 1106 446 1064 484 C998 512 924 490 908 416 C888 334 870 264 896 226 Z',
   },
@@ -109,20 +110,20 @@ const REALM_LANDMASSES: RealmLandmass[] = [
     label: 'MA GIỚI',
     labelX: 1175,
     labelY: 618,
-    fill: 'rgba(220,76,76,0.1)',
-    stroke: 'rgba(220,76,76,0.34)',
-    accent: '#dc4c4c',
+    fill: '#eab3a0',
+    stroke: '#fff8dd',
+    accent: '#9a241b',
     path: 'M878 684 C948 616 1124 624 1236 558 C1346 498 1482 544 1488 648 C1480 762 1364 888 1222 900 C1062 910 864 854 848 768 C840 732 856 704 878 684 Z',
     innerPath: 'M926 708 C988 656 1138 660 1232 608 C1318 558 1420 594 1426 666 C1420 748 1332 842 1218 852 C1088 860 924 816 908 756 Z',
   },
   {
     id: 'thien_gioi',
     label: 'THIÊN GIỚI',
-    labelX: 1365,
-    labelY: 88,
-    fill: 'rgba(212,168,83,0.11)',
-    stroke: 'rgba(212,168,83,0.4)',
-    accent: '#f0cb78',
+    labelX: 1446,
+    labelY: 142,
+    fill: '#fdf3d0',
+    stroke: '#fff8dd',
+    accent: '#7f5200',
     path: 'M1162 114 C1222 52 1418 42 1528 118 C1586 184 1592 318 1526 368 C1424 396 1304 374 1232 292 C1154 242 1120 162 1162 114 Z',
     innerPath: 'M1206 134 C1256 90 1408 82 1486 138 C1532 192 1538 286 1486 324 C1408 346 1318 326 1264 264 Z',
   },
@@ -131,18 +132,25 @@ const REALM_LANDMASSES: RealmLandmass[] = [
     label: 'HỖN ĐỘN',
     labelX: 1425,
     labelY: 404,
-    fill: 'rgba(167,139,250,0.12)',
-    stroke: 'rgba(167,139,250,0.42)',
-    accent: '#a78bfa',
+    fill: '#cdb3dd',
+    stroke: '#fff8dd',
+    accent: '#5d2a70',
     path: 'M1294 426 C1336 376 1516 370 1562 436 C1588 494 1546 562 1448 564 C1338 568 1268 504 1294 426 Z',
   },
 ];
 
+const MAP_PEAKS: Array<[LandscapeMode, number, number, number, number]> = [
+  ['glacier', 606, 110, 84, 126], ['glacier', 748, 96, 64, 116], ['mountain', 612, 100, 66, 330], ['mountain', 782, 92, 78, 322],
+  ['volcano', 640, 104, 72, 548], ['volcano', 802, 84, 56, 556], ['ruins', 590, 96, 40, 772], ['ruins', 762, 80, 34, 764],
+  ['ocean', 912, 70, 46, 428], ['ocean', 1096, 72, 56, 418], ['abyss', 1120, 96, 62, 742], ['volcano', 1262, 84, 62, 644],
+  ['abyss', 1326, 100, 78, 796], ['abyss', 1356, 70, 44, 448], ['abyss', 1508, 66, 50, 458], ['sky', 1204, 72, 46, 160], ['sky', 1404, 92, 64, 236],
+];
+
 function threatDotColor(threat = 1): string {
-  if (threat >= 2.0) return '#dc4c4c';
-  if (threat >= 1.6) return '#d97736';
-  if (threat >= 1.25) return '#d4a853';
-  return '#3ea875';
+  if (threat >= 2.0) return '#c9362b';
+  if (threat >= 1.6) return '#d2622a';
+  if (threat >= 1.25) return '#dc9f14';
+  return '#1a7d5c';
 }
 
 export const OverviewWorldMap: React.FC = () => {
@@ -293,7 +301,7 @@ export const OverviewWorldMap: React.FC = () => {
     <div
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-[#0c0d10] p-3'
+          ? 'fixed inset-0 z-50 flex flex-col gap-2 bg-well p-3'
           : 'flex flex-col gap-2'
       }
     >
@@ -302,8 +310,8 @@ export const OverviewWorldMap: React.FC = () => {
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setRealmFilter('all')}
-            className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
-              realmFilter === 'all' ? 'bg-[#f4f2ee] text-[#0f0f11]' : 'bg-[#1e1e22] text-[#b5b0a6] hover:text-[#f4f2ee]'
+            className={`rounded-sm px-2.5 py-1 text-xs font-medium cursor-pointer ${
+              realmFilter === 'all' ? 'bg-azure text-white' : 'bg-raise text-ink-3 hover:text-ink'
             }`}
           >
             Tất cả (16)
@@ -312,10 +320,10 @@ export const OverviewWorldMap: React.FC = () => {
             <button
               key={rid}
               onClick={() => setRealmFilter(rid)}
-              className={`rounded-[6px] px-2.5 py-1 text-xs font-medium cursor-pointer ${
+              className={`rounded-sm px-2.5 py-1 text-xs font-medium cursor-pointer ${
                 realmFilter === rid
-                  ? 'bg-[#26262b] text-[#d4a853] border border-[#d4a853]/45'
-                  : 'bg-[#1e1e22] text-[#b5b0a6] hover:text-[#f4f2ee]'
+                  ? 'bg-azure text-white'
+                  : 'bg-raise text-ink-3 hover:text-ink'
               }`}
             >
               {REALMS[rid].name}
@@ -324,21 +332,21 @@ export const OverviewWorldMap: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div className="inline-flex items-center rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#141417] p-0.5">
+          <div className="inline-flex items-center rounded-md border border-line bg-panel p-0.5">
             <button
               onClick={() => setZoom((z) => clampZoom(z - 0.2))}
               title="Thu nhỏ"
-              className="rounded-[6px] p-1.5 text-[#f4f2ee] hover:bg-[#222228] cursor-pointer"
+              className="rounded-sm p-1.5 text-ink hover:bg-raise cursor-pointer"
             >
               <ZoomOut className="h-4 w-4 stroke-[2]" />
             </button>
-            <span className="px-2 font-mono-num text-[11px] text-[#f4f2ee] min-w-[44px] text-center">
+            <span className="px-2 font-mono-num text-2xs text-ink min-w-[44px] text-center">
               {Math.round(zoom * 100)}%
             </span>
             <button
               onClick={() => setZoom((z) => clampZoom(z + 0.2))}
               title="Phóng to"
-              className="rounded-[6px] p-1.5 text-[#f4f2ee] hover:bg-[#222228] cursor-pointer"
+              className="rounded-sm p-1.5 text-ink hover:bg-raise cursor-pointer"
             >
               <ZoomIn className="h-4 w-4 stroke-[2]" />
             </button>
@@ -347,7 +355,7 @@ export const OverviewWorldMap: React.FC = () => {
           <button
             onClick={handleCenterOnPlayer}
             title="Đưa về vị trí đang đứng"
-            className="inline-flex items-center gap-1 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1.5 text-xs font-medium text-[#d4a853] hover:border-[#d4a853]/60 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-md border border-line bg-raise px-2.5 py-1.5 text-xs font-medium text-gold-ink hover:border-gold/70 cursor-pointer"
           >
             <Crosshair className="h-3.5 w-3.5 stroke-[1.6]" />
             <span className="hidden sm:inline">Vị trí</span>
@@ -356,7 +364,7 @@ export const OverviewWorldMap: React.FC = () => {
           <button
             onClick={handleResetView}
             title="Khớp toàn bản đồ"
-            className="inline-flex items-center gap-1 rounded-[8px] border border-[rgba(244,242,238,0.12)] bg-[#1e1e22] px-2.5 py-1.5 text-xs font-medium text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-md border border-line bg-raise px-2.5 py-1.5 text-xs font-medium text-ink-3 hover:text-ink cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5 stroke-[1.6]" />
             <span className="hidden sm:inline">Khớp</span>
@@ -364,10 +372,10 @@ export const OverviewWorldMap: React.FC = () => {
 
           <button
             onClick={() => setIsFullscreen((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium cursor-pointer ${
               isFullscreen
-                ? 'border-[#d4a853]/60 bg-[#201d17] text-[#d4a853]'
-                : 'border-[rgba(244,242,238,0.16)] bg-[#1e1e22] text-[#f4f2ee] hover:border-[#d4a853]/60'
+                ? 'border-gold/70 bg-well text-gold-ink'
+                : 'border-line-2 bg-raise text-ink hover:border-gold/70'
             }`}
           >
             {isFullscreen ? <Minimize2 className="h-3.5 w-3.5 stroke-[1.6]" /> : <Maximize2 className="h-3.5 w-3.5 stroke-[1.6]" />}
@@ -383,10 +391,10 @@ export const OverviewWorldMap: React.FC = () => {
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
         onPointerLeave={endDrag}
-        className={`relative overflow-hidden rounded-[12px] border border-[rgba(212,168,83,0.22)] bg-[#0c0f14] select-none ${
+        className={`relative overflow-hidden rounded-lg border border-gold/40 bg-well select-none ${
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         } ${
-          isFullscreen ? 'flex-1 min-h-0' : 'h-[calc(100dvh-365px)] min-h-[320px] max-h-[500px]'
+          isFullscreen ? 'flex-1 min-h-0' : 'aspect-[1600/940] min-h-[320px] w-full'
         }`}
         style={{ touchAction: 'none' }}
       >
@@ -400,35 +408,35 @@ export const OverviewWorldMap: React.FC = () => {
           <svg
             viewBox={`0 0 ${SVG_W} ${SVG_H}`}
             className="w-full h-full max-w-none block"
-            preserveAspectRatio="xMidYMid meet"
+            preserveAspectRatio="xMidYMid slice"
             role="img"
             aria-label="Bản đồ tổng thể Vạn Giới"
           >
             <defs>
               <radialGradient id="atlasOcean" cx="50%" cy="48%" r="65%">
-                <stop offset="0%" stopColor="#171f28" />
-                <stop offset="60%" stopColor="#10151c" />
-                <stop offset="100%" stopColor="#090c11" />
+                <stop offset="0%" stopColor="#9fd3d6" />
+                <stop offset="60%" stopColor="#86c3cd" />
+                <stop offset="100%" stopColor="#6fb0c2" />
               </radialGradient>
               <pattern id="atlasGrid" width="80" height="80" patternUnits="userSpaceOnUse">
-                <path d="M80 0H0V80" fill="none" stroke="rgba(212,168,83,0.045)" strokeWidth="1" />
+                <path d="M80 0H0V80" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
               </pattern>
-              <filter id="routeGlow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="2.5" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
+              {(Object.keys(LANDSCAPES) as LandscapeMode[]).map((m) => (
+                <linearGradient key={m} id={`atlas-${m}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stopColor={LANDSCAPES[m].peakTop} />
+                  <stop offset="0.6" stopColor={LANDSCAPES[m].peakMid} />
+                  <stop offset="1" stopColor={LANDSCAPES[m].peakFoot} />
+                </linearGradient>
+              ))}
             </defs>
 
             {/* Ocean backdrop + cartographic grid */}
             <rect width={SVG_W} height={SVG_H} fill="url(#atlasOcean)" />
             <rect width={SVG_W} height={SVG_H} fill="url(#atlasGrid)" />
-            <rect x="16" y="16" width={SVG_W - 32} height={SVG_H - 32} rx="18" fill="none" stroke="rgba(212,168,83,0.16)" strokeWidth="1.5" />
+            <rect x="16" y="16" width={SVG_W - 32} height={SVG_H - 32} rx="18" fill="none" stroke="#fff8dd" strokeWidth="1.5" />
 
             {/* Subtle sea wave accents */}
-            <g stroke="rgba(56,189,248,0.14)" strokeWidth="1.5" fill="none" strokeLinecap="round">
+            <g stroke="rgba(255,253,244,0.75)" strokeWidth="1.5" fill="none" strokeLinecap="round">
               <path d="M90 190 Q125 180 160 190 Q195 200 230 190" />
               <path d="M120 790 Q160 778 200 790 Q240 802 280 790" />
               <path d="M895 72 Q935 60 975 72 Q1015 84 1055 72" />
@@ -440,64 +448,55 @@ export const OverviewWorldMap: React.FC = () => {
               const dimmed = realmFilter !== 'all' && realmFilter !== reg.id;
               return (
                 <g key={reg.id} opacity={dimmed ? 0.2 : 1}>
-                  <path d={reg.path} fill={reg.fill} stroke={reg.stroke} strokeWidth="2.2" />
+                  <path d={reg.path} fill={reg.fill} stroke={reg.stroke} strokeWidth="5" />
                   {reg.innerPath && (
-                    <path d={reg.innerPath} fill="none" stroke={reg.stroke} strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="6 6" />
+                    <path d={reg.innerPath} fill="none" stroke={reg.accent} strokeOpacity="0.3" strokeWidth="1.2" strokeDasharray="6 6" />
                   )}
-                  <text
-                    x={reg.labelX}
-                    y={reg.labelY}
-                    textAnchor="middle"
-                    fill={reg.accent}
-                    fillOpacity="0.88"
-                    fontSize="15"
-                    fontWeight="700"
-                    letterSpacing="2.4"
-                  >
-                    {reg.label}
-                  </text>
                 </g>
               );
             })}
 
-            {/* Stylized Cartographic Terrain Details (mountains, pine trees, caldera, ice spires, rifts) */}
-            <g opacity="0.5">
-              {/* Forest canopy dots */}
-              <g fill="#3ea875" fillOpacity="0.28">
-                <circle cx="385" cy="212" r="7" />
-                <circle cx="404" cy="202" r="9" />
-                <circle cx="486" cy="200" r="8" />
-                <circle cx="510" cy="218" r="7" />
-              </g>
-              {/* Mountain chevrons around Glacier & Sword Grave */}
-              <g stroke="#d4a853" strokeOpacity="0.34" strokeWidth="1.6" fill="none" strokeLinejoin="round">
-                <path d="M564 134 L582 104 L600 134 M588 134 L604 112 L620 134" />
-                <path d="M582 326 L598 300 L614 326" />
-                <path d="M768 188 L786 158 L804 188" />
-              </g>
-              {/* Volcano magma glow */}
-              <circle cx="725" cy="542" r="38" fill="#f97316" fillOpacity="0.14" />
-              {/* Demon / Abyss cracks */}
-              <g stroke="#dc4c4c" strokeOpacity="0.36" strokeWidth="1.8" fill="none" strokeLinecap="round">
-                <path d="M1262 678 L1284 702 L1270 726 L1292 752" />
-                <path d="M1402 666 L1420 694 L1404 716" />
-              </g>
-              <g stroke="#a78bfa" strokeOpacity="0.4" strokeWidth="1.8" fill="none" strokeLinecap="round">
-                <path d="M1344 432 L1364 452 L1352 478" />
-                <path d="M1496 426 L1514 450 L1502 472" />
-              </g>
+            {/* Núi, rừng và địa danh của từng giới */}
+            <g pointerEvents="none">
+              {MAP_PEAKS.map(([mode, x, w, h, base], i) => (
+                <Peak key={i} x={x} w={w} h={h} base={base} fill={`url(#atlas-${mode})`} line={LANDSCAPES[mode].line} />
+              ))}
+              {[[372, 236], [398, 222], [512, 214], [534, 238], [126, 440], [1196, 330]].map(([x, y], i) => (
+                <Pine key={i} x={x} y={y} s={0.7} leaf="#1c6b58" />
+              ))}
+              <Pavilion x={175} y={444} s={0.95} />
+              <Pavilion x={1330} y={148} s={0.8} />
+              <g fill="#9a6a3c" stroke="#fff0bf"><path d="M352 668v-50h18v14h14v-26h20v62ZM480 668v-40l22-12v52Z" /></g>
             </g>
+
+            {REALM_LANDMASSES.map((reg) => (
+                  <text
+                    key={`label-${reg.id}`}
+                    x={reg.labelX}
+                    y={reg.labelY}
+                    textAnchor="middle"
+                    fill={reg.accent}
+                    stroke="#fffdf4"
+                    strokeWidth="5"
+                    paintOrder="stroke"
+                    opacity={realmFilter !== 'all' && realmFilter !== reg.id ? 0.25 : 1}
+                    fontSize="26"
+                    className="font-display"
+                  >
+                    {reg.label}
+                  </text>
+            ))}
 
             {/* Decorative Compass Rose (bottom-left) */}
             <g transform="translate(116, 824)" opacity="0.72">
-              <circle r="48" fill="rgba(12,15,20,0.7)" stroke="rgba(212,168,83,0.42)" strokeWidth="1.4" />
-              <circle r="38" fill="none" stroke="rgba(212,168,83,0.2)" strokeWidth="1" strokeDasharray="3 4" />
-              <path d="M0 -42 L8 -8 L42 0 L8 8 L0 42 L-8 8 L-42 0 L-8 -8 Z" fill="rgba(212,168,83,0.18)" stroke="#d4a853" strokeWidth="1.2" />
-              <path d="M0 -42 L8 -8 L0 0 Z" fill="#d4a853" />
-              <text x="0" y="-56" textAnchor="middle" fill="#d4a853" fontSize="13" fontWeight="700">B</text>
-              <text x="0" y="66" textAnchor="middle" fill="#7c776e" fontSize="11" fontWeight="600">N</text>
-              <text x="60" y="4" textAnchor="middle" fill="#7c776e" fontSize="11" fontWeight="600">Đ</text>
-              <text x="-60" y="4" textAnchor="middle" fill="#7c776e" fontSize="11" fontWeight="600">T</text>
+              <circle r="48" fill="#fff8dd" stroke="#0d3f5f" strokeWidth="1.4" />
+              <circle r="38" fill="none" stroke="#a3c2b9" strokeWidth="1" strokeDasharray="3 4" />
+              <path d="M0 -42 L8 -8 L42 0 L8 8 L0 42 L-8 8 L-42 0 L-8 -8 Z" fill="#dcebf4" stroke="#0d3f5f" strokeWidth="1.2" />
+              <path d="M0 -42 L8 -8 L0 0 L-8 -8 Z" fill="#c9362b" />
+              <text x="0" y="-56" textAnchor="middle" fill="#0d3f5f" fontSize="18" fontWeight="700">B</text>
+              <text x="0" y="66" textAnchor="middle" fill="#0d3f5f" fontSize="15" fontWeight="600">N</text>
+              <text x="60" y="4" textAnchor="middle" fill="#0d3f5f" fontSize="15" fontWeight="600">Đ</text>
+              <text x="-60" y="4" textAnchor="middle" fill="#0d3f5f" fontSize="15" fontWeight="600">T</text>
             </g>
 
             {/* Curved Neighbor Routes */}
@@ -509,10 +508,9 @@ export const OverviewWorldMap: React.FC = () => {
                   key={`${rt.from}_${rt.to}`}
                   d={`M${rt.x1} ${rt.y1} Q${rt.cx} ${rt.cy} ${rt.x2} ${rt.y2}`}
                   fill="none"
-                  stroke={active ? 'rgba(212,168,83,0.82)' : 'rgba(244,242,238,0.16)'}
-                  strokeWidth={active ? 3 : 1.7}
+                  stroke={active ? '#c9362b' : 'rgba(18,48,58,0.45)'}
+                  strokeWidth={active ? 4 : 2.4}
                   strokeDasharray={active ? undefined : '5 6'}
-                  filter={active ? 'url(#routeGlow)' : undefined}
                 />
               );
             })}
@@ -527,7 +525,7 @@ export const OverviewWorldMap: React.FC = () => {
               const selected = zid === selectedZone;
               const here = zid === currentZone;
               const access = checkZoneAccess(char, zid, isAdminBypass);
-              const dotColor = zid === 'hub' ? '#f4f2ee' : threatDotColor(z.baseThreat);
+              const dotColor = zid === 'hub' ? '#17608f' : threatDotColor(z.baseThreat);
               const threatTxt = z.baseThreat ? `x${z.baseThreat.toFixed(1)}` : 'An toàn';
 
               return (
@@ -543,54 +541,54 @@ export const OverviewWorldMap: React.FC = () => {
                   className="cursor-pointer"
                 >
                   {here && (
-                    <circle r="30" fill="rgba(212,168,83,0.12)" stroke="#d4a853" strokeWidth="2" opacity="0.85" />
+                    <circle r="30" fill="rgba(201,54,43,0.18)" stroke="#c9362b" strokeWidth="2" opacity="0.85" />
                   )}
                   {selected && !here && (
-                    <circle r="27" fill="rgba(244,242,238,0.06)" stroke="#f4f2ee" strokeWidth="1.4" strokeDasharray="4 3" />
+                    <circle r="27" fill="rgba(255,255,255,0.4)" stroke="#12303a" strokeWidth="1.4" strokeDasharray="4 3" />
                   )}
 
                   <circle
                     r={selected ? 19 : here ? 18 : 15}
-                    fill="#141519"
-                    stroke={selected ? '#d4a853' : access.allowed ? dotColor : '#7c776e'}
+                    fill="#fffdf4"
+                    stroke={selected ? '#c9362b' : access.allowed ? dotColor : '#577279'}
                     strokeWidth={selected ? 3.5 : 2.5}
                     strokeDasharray={access.allowed ? undefined : '4 3'}
                   />
-                  <circle r={selected ? 7.5 : 6} fill={here ? '#d4a853' : dotColor} />
+                  <circle r={selected ? 7.5 : 6} fill={here ? '#c9362b' : dotColor} />
 
                   {/* Lock indicator chip if gated */}
                   {!access.allowed && (
                     <g transform="translate(14, -14)">
-                      <circle r="8.5" fill="#1b1214" stroke="#dc4c4c" strokeWidth="1.4" />
-                      <path d="M-3 0 V-2.2 A3 3 0 0 1 3 -2.2 V0 M-4 0 H4 V4.5 H-4 Z" fill="none" stroke="#f87171" strokeWidth="1.2" />
+                      <circle r="8.5" fill="#fffdf4" stroke="#577279" strokeWidth="1.4" />
+                      <path d="M-3 0 V-2.2 A3 3 0 0 1 3 -2.2 V0 M-4 0 H4 V4.5 H-4 Z" fill="none" stroke="#577279" strokeWidth="1.2" />
                     </g>
                   )}
 
                   {/* Full Vietnamese Zone Nameplate Card */}
                   <rect
-                    x={-84}
+                    x={-92}
                     y={24}
-                    width={168}
-                    height={42}
+                    width={184}
+                    height={46}
                     rx={8}
-                    fill={selected ? '#231f16' : 'rgba(18,19,23,0.92)'}
-                    stroke={selected ? '#d4a853' : here ? 'rgba(212,168,83,0.6)' : 'rgba(244,242,238,0.15)'}
+                    fill={selected ? '#0d3f5f' : '#fffdf4'}
+                    stroke={selected ? '#0d3f5f' : here ? '#c9362b' : '#a3c2b9'}
                     strokeWidth={selected ? 1.8 : 1.1}
                   />
                   <text
-                    y={41}
+                    y={43}
                     textAnchor="middle"
-                    fill={selected || here ? '#f4f2ee' : '#e0dbd2'}
-                    fontSize="13.5"
+                    fill={selected ? '#ffffff' : '#12303a'}
+                    fontSize="17"
                     fontWeight={selected || here ? '700' : '600'}
                   >
                     {pos.short}
                   </text>
                   <text
-                    y={58}
+                    y={62}
                     textAnchor="middle"
-                    fill={selected ? '#d4a853' : '#9c968c'}
-                    fontSize="11.5"
+                    fill={selected ? '#dcebf4' : '#4f6b73'}
+                    fontSize="14"
                     fontWeight="500"
                   >
                     Lv.{z.minLevel}+ · {threatTxt}
@@ -602,46 +600,46 @@ export const OverviewWorldMap: React.FC = () => {
         </div>
 
         {/* Subtle interaction hint overlay */}
-        <div className="pointer-events-none absolute left-3 top-3 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#0f1014]/80 px-2.5 py-1 text-[11px] text-[#9c968c]">
+        <div className="pointer-events-none absolute left-3 top-3 rounded-sm border border-line bg-well px-2.5 py-1 text-2xs text-ink-3">
           Kéo để di chuyển · Lăn chuột để zoom
         </div>
       </div>
 
       {/* Compact Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#7c776e] shrink-0">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#d4a853]" /> Đang đứng</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#3ea875]" /> Dễ (F–D)</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#d4a853]" /> Vừa (C–B)</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#d97736]" /> Khó (B–A)</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#dc4c4c]" /> Cấm địa (S–SSS)</span>
-        <span className="inline-flex items-center gap-1.5"><Lock className="h-3 w-3 stroke-[1.5]" /> Cần điều kiện</span>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-ink-3 shrink-0">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gold" /> Đang đứng</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-jade" /> Dễ (F–D)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gold" /> Vừa (C–B)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gold" /> Khó (B–A)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-cinnabar" /> Cấm địa (S–SSS)</span>
+        <span className="inline-flex items-center gap-1.5"><Lock className="h-3 w-3 stroke-2" /> Cần điều kiện</span>
       </div>
 
       {/* Selected Zone & Citadel Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.1)] bg-[#121214] px-3.5 py-2 text-xs shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-well px-3.5 py-2 text-xs shrink-0">
         <div className="space-y-0.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2 font-medium text-[#f4f2ee]">
-            <MapPin className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+          <div className="flex flex-wrap items-center gap-2 font-medium text-ink">
+            <MapPin className="h-3.5 w-3.5 stroke-2 text-gold-ink" />
             <span>{selMeta.name}</span>
-            <span className="rounded bg-[#201d17] border border-[#d4a853]/35 px-1.5 py-0.5 text-[10px] text-[#d4a853]">
+            <span className="rounded bg-well border border-gold/40 px-1.5 py-0.5 text-2xs text-gold-ink">
               {selCitadel.shortName}
             </span>
-            <span className="text-[#7c776e]">· {selRealm.name} · Lv.{selMeta.minLevel}+</span>
+            <span className="text-ink-3">· {selRealm.name} · Lv.{selMeta.minLevel}+</span>
             {selMeta.baseThreat && (
-              <span className="font-mono-num text-[#d4a853]">· x{selMeta.baseThreat.toFixed(2)}</span>
+              <span className="font-mono-num text-gold-ink">· x{selMeta.baseThreat.toFixed(2)}</span>
             )}
             {selOnlineCount > 0 && (
-              <span className="font-mono-num text-[10px] text-[#3ea875]">· {selOnlineCount} online</span>
+              <span className="font-mono-num text-2xs text-jade-ink">· {selOnlineCount} online</span>
             )}
           </div>
-          <div className="text-[10px] text-[#9c968c] truncate">
-            Quái riêng: {selCitadel.exclusiveMonsters.map((m) => m.name).join(' · ')} · Boss: <span className="text-[#fca5a5]">{selCitadel.citadelBoss.name}</span>
+          <div className="text-2xs text-ink-3 truncate">
+            Quái riêng: {selCitadel.exclusiveMonsters.map((m) => m.name).join(' · ')} · Boss: <span className="text-cinnabar-ink">{selCitadel.citadelBoss.name}</span>
           </div>
           {!selAccess.allowed && (
-            <div className="text-[11px] text-[#dc4c4c]">{selAccess.reason}</div>
+            <div className="text-2xs text-cinnabar-ink">{selAccess.reason}</div>
           )}
           {!levelOk && (
-            <div className="text-[11px] text-[#f0cb78]">Cần đạt tối thiểu Lv.{selMeta.minLevel} để di chuyển (hiện tại Lv.{char.level}).</div>
+            <div className="text-2xs text-gold-ink">Cần đạt tối thiểu Lv.{selMeta.minLevel} để di chuyển (hiện tại Lv.{char.level}).</div>
           )}
         </div>
 
@@ -649,7 +647,7 @@ export const OverviewWorldMap: React.FC = () => {
           {isHere && (
             <button
               onClick={() => store.setActiveModal('city')}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#d4a853]/50 bg-[#201d17] px-3 py-2 text-xs font-medium text-[#d4a853] cursor-pointer hover:bg-[#2a251c]"
+              className="inline-flex items-center gap-1.5 rounded-md border border-gold/70 bg-well px-3 py-2 text-xs font-medium text-gold-ink cursor-pointer hover:bg-gold-wash"
             >
               <span>Vào Thành trì</span>
             </button>
@@ -657,18 +655,18 @@ export const OverviewWorldMap: React.FC = () => {
           {!hasMap && (
             <button
               onClick={() => store.buyWorldMap(getMapItemIdForZone(selectedZone))}
-              className="inline-flex items-center gap-1.5 rounded-[8px] border border-[rgba(244,242,238,0.14)] bg-[#1e1e22] px-3 py-2 text-xs font-medium text-[#f4f2ee] cursor-pointer hover:border-[#d4a853]/50"
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-raise px-3 py-2 text-xs font-medium text-ink cursor-pointer hover:border-gold/70"
             >
-              <Compass className="h-3.5 w-3.5 stroke-[1.5]" />
+              <Compass className="h-3.5 w-3.5 stroke-2" />
               <span>Mua bản đồ</span>
             </button>
           )}
           <button
             disabled={isHere || !selAccess.allowed || !levelOk}
             onClick={() => (selectedZone === 'hub' ? store.recallToHub() : store.travelToZone(selectedZone))}
-            className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#f4f2ee] px-4 py-2 text-xs font-medium text-[#0f0f11] disabled:opacity-45 cursor-pointer hover:bg-[#e5e2dc]"
+            className="inline-flex items-center gap-1.5 rounded-md bg-azure px-4 py-2 text-xs font-medium text-white disabled:opacity-45 cursor-pointer hover:bg-azure-2"
           >
-            <Navigation className="h-3.5 w-3.5 stroke-[1.5]" />
+            <Navigation className="h-3.5 w-3.5 stroke-2" />
             <span>{isHere ? 'Đang ở đây' : !levelOk ? `Cần Lv.${selMeta.minLevel}` : `Đến vùng (${tpFee} LT)`}</span>
           </button>
         </div>

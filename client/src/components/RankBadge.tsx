@@ -1,6 +1,6 @@
 import React from 'react';
 import type { RankTier } from '../../../shared/ranks';
-import { RANK_META, toRankTier } from '../../../shared/ranks';
+import { toRankTier } from '../../../shared/ranks';
 
 interface Props {
   rank?: string;
@@ -16,6 +16,17 @@ const RANK_LABEL: Record<RankTier, string> = {
   A: 'Cực Đạo',
   S: 'Thần Cấp',
   SSS: 'Hồng Mông',
+};
+
+/** Hạng thấp nền nhạt, từ A trở lên nền đặc để đồ quý nổi lên ngay */
+const RANK_TONE: Record<RankTier, string> = {
+  F: 'bg-raise text-ink-2',
+  D: 'bg-jade-wash text-jade-ink',
+  C: 'bg-azure-wash text-azure-ink',
+  B: 'bg-plum-wash text-plum-ink',
+  A: 'bg-azure text-white',
+  S: 'bg-cinnabar text-white',
+  SSS: 'bg-gold text-ink',
 };
 
 const RankGlyph: React.FC<{ tier: RankTier; sizePx: number }> = ({ tier, sizePx }) => {
@@ -87,21 +98,17 @@ const RankGlyph: React.FC<{ tier: RankTier; sizePx: number }> = ({ tier, sizePx 
 
 export const RankBadge: React.FC<Props> = ({ rank, size = 'xs', showLabel = false }) => {
   const tier: RankTier = toRankTier(rank);
-  const meta = RANK_META[tier];
   const label = RANK_LABEL[tier];
   const fullLabel = `Hạng ${tier} · ${label}`;
 
-  const isSSS = tier === 'SSS';
-  const color = isSSS ? '#e6be6a' : meta.color;
-  const backgroundColor = isSSS ? 'rgba(212, 168, 83, 0.16)' : meta.bg;
-  const borderColor = isSSS ? 'rgba(212, 168, 83, 0.65)' : meta.border;
+  const tone = RANK_TONE[tier];
 
   const sizeCls =
     size === 'md'
       ? 'h-7 px-2 gap-1 text-xs'
       : size === 'sm'
-        ? 'h-6 px-2 gap-1 text-[11px]'
-        : 'h-5 px-1 gap-1 text-[10px]';
+        ? 'h-6 px-2 gap-1 text-2xs'
+        : 'h-5 px-1 gap-1 text-2xs';
 
   const glyphPx = size === 'xs' ? 10 : 12;
 
@@ -109,12 +116,7 @@ export const RankBadge: React.FC<Props> = ({ rank, size = 'xs', showLabel = fals
     <span
       title={fullLabel}
       aria-label={fullLabel}
-      className={`font-mono-num inline-flex items-center justify-center rounded-[4px] font-semibold tracking-normal tabular-nums ${sizeCls}`}
-      style={{
-        color,
-        backgroundColor,
-        border: `1px solid ${borderColor}`,
-      }}
+      className={`font-mono-num inline-flex items-center justify-center rounded-sm font-semibold tabular-nums ${tone} ${sizeCls}`}
     >
       <RankGlyph tier={tier} sizePx={glyphPx} />
       <span>{size === 'md' ? `Hạng ${tier}` : tier}</span>

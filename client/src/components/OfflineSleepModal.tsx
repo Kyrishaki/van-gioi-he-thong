@@ -24,81 +24,81 @@ export const OfflineSleepModal: React.FC = () => {
   const statEntries = Object.entries(report.statGains) as Array<[StatKey, number]>;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="sys-panel grimoire-frame w-full max-w-md rounded-[16px] border border-[#d4a853]/45 p-5 sm:p-6 space-y-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm">
+      <div className="sys-panel grimoire-frame w-full max-w-md rounded-lg border border-gold/70 p-5 sm:p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#d4a853]/45 bg-[#d4a853]/10 text-[#d4a853]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-gold/70 bg-gold-wash text-gold-ink">
               {report.isSleepCheatSystem ? (
-                <Sparkles className="h-5 w-5 stroke-[1.5]" />
+                <Sparkles className="h-5 w-5 stroke-2" />
               ) : (
-                <Moon className="h-5 w-5 stroke-[1.5]" />
+                <Moon className="h-5 w-5 stroke-2" />
               )}
             </div>
             <div>
-              <div className="text-xs font-medium text-[#d4a853]">
+              <div className="text-xs font-medium text-gold-ink">
                 {report.isSleepCheatSystem ? 'Nhật ký tu luyện lúc ngủ' : 'Nhật ký nghỉ ngơi ngoại tuyến'}
               </div>
-              <h2 className="font-fantasy font-serif text-lg font-semibold text-[#efe9de]">
+              <h2 className="font-fantasy font-serif text-lg font-semibold text-ink">
                 {report.cheatTitle}
               </h2>
             </div>
           </div>
-          <span className="font-mono-num inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-[rgba(239,233,222,0.12)] bg-[#262421] px-2.5 py-1 text-xs font-medium text-[#efe9de]">
-            <Clock className="h-3.5 w-3.5 stroke-[1.5] text-[#9c958a]" />
+          <span className="font-mono-num inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line bg-raise px-2.5 py-1 text-xs font-medium text-ink">
+            <Clock className="h-3.5 w-3.5 stroke-2 text-ink-3" />
             <span>{formatSleepDuration(report.elapsedSec)}</span>
           </span>
         </div>
 
-        <div className="grimoire-divider h-px w-full bg-[rgba(212,168,83,0.2)]" />
+        <div className="grimoire-divider h-px w-full bg-gold-wash" />
 
-        <p className="text-xs leading-relaxed text-[#c4bdb2]">
+        <p className="text-xs leading-relaxed text-ink-2">
           {report.isSleepCheatSystem
             ? 'Trong thời gian bạn nghỉ ngơi, Hệ Thống vẫn tự động tu luyện, thu thập Linh Thạch và điều hòa kinh mạch thay cho bạn.'
             : 'Nhân vật đã được nghỉ ngơi trong thời gian rời game, hồi phục sinh lực và tích lũy một phần tu vi.'}
         </p>
 
         <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="rounded-[10px] border border-[rgba(239,233,222,0.1)] bg-[#1c1a18] p-3 space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[#9c958a]">
-              <TrendingUp className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+          <div className="rounded-md border border-line bg-panel p-3 space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-ink-3">
+              <TrendingUp className="h-3.5 w-3.5 stroke-2 text-gold-ink" />
               <span>Kinh nghiệm (EXP)</span>
             </div>
-            <div className="font-mono-num text-lg font-semibold text-[#d4a853]">
+            <div className="font-mono-num text-lg font-semibold text-gold-ink">
               +{report.expGain.toLocaleString()}
             </div>
             {report.levelsEstimated > 0 && (
-              <div className="font-mono-num inline-flex items-center gap-1 text-[11px] font-medium text-[#4cc38a]">
-                <Trophy className="h-3.5 w-3.5 stroke-[1.5]" />
+              <div className="font-mono-num inline-flex items-center gap-1 text-2xs font-medium text-jade-ink">
+                <Trophy className="h-3.5 w-3.5 stroke-2" />
                 <span>Dự kiến +{report.levelsEstimated} cấp</span>
               </div>
             )}
           </div>
 
-          <div className="rounded-[10px] border border-[rgba(239,233,222,0.1)] bg-[#1c1a18] p-3 space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[#9c958a]">
-              <Coins className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
+          <div className="rounded-md border border-line bg-panel p-3 space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-ink-3">
+              <Coins className="h-3.5 w-3.5 stroke-2 text-gold-ink" />
               <span>Linh thạch & Tu vi</span>
             </div>
-            <div className="font-mono-num text-lg font-semibold text-[#efe9de]">
+            <div className="font-mono-num text-lg font-semibold text-ink">
               +{report.goldGain.toLocaleString()} LT
             </div>
-            <div className="font-mono-num text-[11px] text-[#c4bdb2]">
+            <div className="font-mono-num text-2xs text-ink-2">
               +{report.idlePointsGain.toLocaleString()} Điểm tu vi · Đầy HP/MP
             </div>
           </div>
         </div>
 
         {statEntries.length > 0 && (
-          <div className="rounded-[10px] border border-[#4cc38a]/35 bg-[#4cc38a]/10 p-3 space-y-2">
-            <div className="text-xs font-medium text-[#4cc38a]">
+          <div className="rounded-md border border-jade/40 bg-jade-wash p-3 space-y-2">
+            <div className="text-xs font-medium text-jade-ink">
               Đột phá chỉ số vĩnh viễn khi ngủ
             </div>
             <div className="flex flex-wrap gap-1.5">
               {statEntries.map(([k, v]) => (
                 <span
                   key={k}
-                  className="font-mono-num rounded-[6px] border border-[#4cc38a]/35 bg-[#161513] px-2 py-0.5 text-xs font-medium text-[#4cc38a]"
+                  className="font-mono-num rounded-sm border border-jade/40 bg-panel px-2 py-0.5 text-xs font-medium text-jade-ink"
                 >
                   +{v} {STAT_META[k]?.short ?? k.toUpperCase()}
                 </span>
@@ -111,15 +111,15 @@ export const OfflineSleepModal: React.FC = () => {
           <button
             type="button"
             onClick={claim}
-            className="lg-btn-primary flex-1 inline-flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-xs font-semibold cursor-pointer"
+            className="lg-btn-primary flex-1 inline-flex items-center justify-center gap-2 rounded-md py-2.5 text-xs font-semibold cursor-pointer"
           >
-            <Sun className="h-4 w-4 stroke-[1.5]" />
+            <Sun className="h-4 w-4 stroke-2" />
             <span>Nhận toàn bộ EXP & thức dậy</span>
           </button>
           <button
             type="button"
             onClick={dismiss}
-            className="lg-btn-ghost rounded-[10px] px-3.5 py-2.5 text-xs font-medium cursor-pointer"
+            className="lg-btn-ghost rounded-md px-3.5 py-2.5 text-xs font-medium cursor-pointer"
           >
             Để sau
           </button>

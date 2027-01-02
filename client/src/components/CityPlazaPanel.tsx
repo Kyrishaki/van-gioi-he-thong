@@ -1,4 +1,5 @@
 import React from 'react';
+import { inkOf } from '../utils/tone';
 import {
   BedDouble,
   Building2,
@@ -72,7 +73,7 @@ export const CityPlazaPanel: React.FC = () => {
     <ModalShell
       title={citadel.name}
       subtitle={`${ZONES[char.currentZone]?.name ?? char.currentZone} · ${othersHere.length + 1} tu sĩ đang hiện diện`}
-      accent="#d4a853"
+      accent="#b57a00"
     >
       <div className="space-y-3">
         <ActivityIllustration
@@ -82,7 +83,7 @@ export const CityPlazaPanel: React.FC = () => {
         />
 
         {/* Manual Citadel Services */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-flow-dense grid-cols-2 lg:grid-cols-4 gap-2">
           <button
             onClick={() => store.restAtCitadelInn(citadel.innFee)}
             {...sysTipHandlers(
@@ -90,20 +91,20 @@ export const CityPlazaPanel: React.FC = () => {
                 category: 'Quán Trọ Thành Trì',
                 title: 'Nghỉ ngơi hồi đầy 100%',
                 description: 'Khôi phục toàn bộ HP, MP và Thể lực tại quán trọ an toàn trong thành.',
-                bullets: [{ label: 'Chi phí', value: `${citadel.innFee} LT`, color: '#d4a853' }],
+                bullets: [{ label: 'Chi phí', value: `${citadel.innFee} LT`, color: '#b57a00' }],
               },
               'cit_inn'
             )}
-            className="rounded-[10px] border border-[#3ea875]/35 bg-[#121c17] p-3 text-left hover:border-[#3ea875]/65 cursor-pointer space-y-1"
+            className="rounded-md border border-jade/40 bg-well p-3 text-left hover:border-jade/70 cursor-pointer space-y-1"
           >
-            <div className="flex items-center justify-between text-xs font-semibold text-[#f4f2ee]">
+            <div className="flex items-center justify-between text-xs font-semibold text-ink">
               <span className="inline-flex items-center gap-1.5">
-                <BedDouble className="h-4 w-4 text-[#3ea875]" />
+                <BedDouble className="h-4 w-4 text-jade-ink" />
                 <span>Quán trọ</span>
               </span>
-              <span className="font-mono-num text-[10px] text-[#d4a853]">{citadel.innFee} LT</span>
+              <span className="font-mono-num text-2xs text-gold-ink">{citadel.innFee} LT</span>
             </div>
-            <div className="text-[10px] text-[#9c968c]">Hồi đầy 100% HP/MP/TL</div>
+            <div className="text-2xs text-ink-3">Hồi đầy 100% HP/MP/TL</div>
           </button>
 
           <button
@@ -113,94 +114,94 @@ export const CityPlazaPanel: React.FC = () => {
                 category: 'Y Quán Thành Trì',
                 title: 'Sơ cứu chấn thương',
                 description: 'Chữa sạch Gãy chân, Chảy máu, Nhiễm độc và Đau nhức (ưu tiên dùng Vải Băng / Đan).',
-                bullets: [{ label: 'Phí Y Quán', value: `${citadel.clinicFee} LT`, color: '#d4a853' }],
+                bullets: [{ label: 'Phí Y Quán', value: `${citadel.clinicFee} LT`, color: '#b57a00' }],
               },
               'cit_clinic'
             )}
-            className="rounded-[10px] border border-[#5b9bd5]/35 bg-[#121b24] p-3 text-left hover:border-[#5b9bd5]/65 cursor-pointer space-y-1"
+            className="rounded-md border border-azure/40 bg-azure-wash p-3 text-left hover:border-azure/70 cursor-pointer space-y-1"
           >
-            <div className="flex items-center justify-between text-xs font-semibold text-[#f4f2ee]">
+            <div className="flex items-center justify-between text-xs font-semibold text-ink">
               <span className="inline-flex items-center gap-1.5">
-                <Stethoscope className="h-4 w-4 text-[#7dd3fc]" />
+                <Stethoscope className="h-4 w-4 text-azure-ink" />
                 <span>Y quán</span>
               </span>
-              <span className="font-mono-num text-[10px] text-[#7dd3fc]">Chữa trị</span>
+              <span className="font-mono-num text-2xs text-azure-ink">Chữa trị</span>
             </div>
-            <div className="text-[10px] text-[#9c968c]">Xóa chấn thương</div>
+            <div className="text-2xs text-ink-3">Xóa chấn thương</div>
           </button>
 
           <button
             onClick={() => store.setActiveModal('market')}
-            className="rounded-[10px] border border-[rgba(244,242,238,0.1)] bg-[#141417] p-3 text-left hover:border-[#d4a853]/50 cursor-pointer space-y-1"
+            className="rounded-md border border-line bg-panel p-3 text-left hover:border-gold/70 cursor-pointer space-y-1"
           >
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f4f2ee]">
-              <Store className="h-4 w-4 text-[#d4a853]" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Store className="h-4 w-4 text-gold-ink" />
               <span>Thương hội</span>
             </div>
-            <div className="text-[10px] text-[#9c968c]">Mua bán & Chợ Đen</div>
+            <div className="text-2xs text-ink-3">Mua bán & Chợ Đen</div>
           </button>
 
           <button
             onClick={() => store.setActiveModal('expedition')}
-            className="rounded-[10px] border border-[#d4a853]/45 bg-[#201d15] p-3 text-left hover:border-[#d4a853] cursor-pointer space-y-1 col-span-2 lg:col-span-4"
+            className="rounded-md border border-gold/70 bg-well p-3 text-left hover:border-gold cursor-pointer space-y-1 col-span-2 lg:col-span-4"
           >
-            <div className="flex items-center justify-between text-xs font-semibold text-[#f4f2ee]">
+            <div className="flex items-center justify-between text-xs font-semibold text-ink">
               <span className="inline-flex items-center gap-1.5">
-                <Users className="h-4 w-4 text-[#d4a853]" />
+                <Users className="h-4 w-4 text-gold-ink" />
                 <span>Thám hiểm đội (Co-op 1–4 người)</span>
               </span>
-              <span className="font-mono-num text-[10px] text-[#d4a853]">3 chặng + Boss</span>
+              <span className="font-mono-num text-2xs text-gold-ink">3 chặng + Boss</span>
             </div>
-            <div className="text-[10px] text-[#b0a89b]">
+            <div className="text-2xs text-ink-3">
               Lập phòng cùng người chơi online hoặc đồng hành AI, phối hợp 6 Class & 6 Nghề nghiệp nhận cộng hưởng chiến lợi phẩm.
             </div>
           </button>
 
           <button
             onClick={() => store.setActiveModal('craft')}
-            className="rounded-[10px] border border-[rgba(244,242,238,0.1)] bg-[#141417] p-3 text-left hover:border-[#d4a853]/50 cursor-pointer space-y-1"
+            className="rounded-md border border-line bg-panel p-3 text-left hover:border-gold/70 cursor-pointer space-y-1"
           >
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f4f2ee]">
-              <Hammer className="h-4 w-4 text-[#f0cb78]" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Hammer className="h-4 w-4 text-gold-ink" />
               <span>Phường rèn</span>
             </div>
-            <div className="text-[10px] text-[#9c968c]">Luyện đan & Đúc binh</div>
+            <div className="text-2xs text-ink-3">Luyện đan & Đúc binh</div>
           </button>
         </div>
 
         {/* Active Co-op Partner + Life Shortcuts */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#141417] px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-panel px-3 py-2 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <Users className="h-4 w-4 text-[#3ea875]" />
+            <Users className="h-4 w-4 text-jade-ink" />
             {coopPartner ? (
               <>
-                <span className="text-[#e0dbd2]">
-                  Tổ đội: <b className="text-[#3ea875]">{coopPartner.name}</b> (+15% Công/Thủ)
+                <span className="text-ink-2">
+                  Tổ đội: <b className="text-jade-ink">{coopPartner.name}</b> (+15% Công/Thủ)
                 </span>
                 <button
                   onClick={handleLeaveParty}
-                  className="rounded bg-[#261a1b] px-2 py-0.5 text-[10px] text-[#fca5a5] cursor-pointer"
+                  className="rounded bg-cinnabar-wash px-2 py-0.5 text-2xs text-cinnabar-ink cursor-pointer"
                 >
                   Rời đội
                 </button>
               </>
             ) : (
-              <span className="text-[#9c968c]">Chưa lập tổ đội · Chọn tu sĩ bên dưới để chơi chung</span>
+              <span className="text-ink-3">Chưa lập tổ đội · Chọn tu sĩ bên dưới để chơi chung</span>
             )}
           </div>
           <div className="flex gap-1.5">
             <button
               onClick={() => store.setActiveModal('farm')}
-              className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#1b1b1f] px-2 py-1 text-[11px] text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-sm border border-line bg-panel px-2 py-1 text-2xs text-ink-3 hover:text-ink cursor-pointer"
             >
-              <Sprout className="h-3 w-3 text-[#3ea875]" />
+              <Sprout className="h-3 w-3 text-jade-ink" />
               <span>Ruộng</span>
             </button>
             <button
               onClick={() => store.setActiveModal('fishing')}
-              className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#1b1b1f] px-2 py-1 text-[11px] text-[#b5b0a6] hover:text-[#f4f2ee] cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-sm border border-line bg-panel px-2 py-1 text-2xs text-ink-3 hover:text-ink cursor-pointer"
             >
-              <Fish className="h-3 w-3 text-[#38bdf8]" />
+              <Fish className="h-3 w-3 text-azure-ink" />
               <span>Hồ câu</span>
             </button>
           </div>
@@ -208,16 +209,16 @@ export const CityPlazaPanel: React.FC = () => {
 
         {/* Two-column layout: Online Players Co-op | Exclusive Citadel Monsters */}
         <div className="grid gap-3 lg:grid-cols-12">
-          <div className="lg:col-span-7 space-y-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3">
+          <div className="lg:col-span-7 space-y-2 rounded-md border border-line bg-well p-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#f4f2ee]">
-                <Building2 className="h-3.5 w-3.5 text-[#d4a853]" />
+              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                <Building2 className="h-3.5 w-3.5 text-gold-ink" />
                 <span>Tu sĩ online ({othersHere.length + othersElsewhere.length})</span>
               </span>
               {worldBoss && worldBoss.hp > 0 && (
                 <button
                   onClick={() => store.setActiveModal(null)}
-                  className="inline-flex items-center gap-1 rounded bg-[#2a1a18] border border-[#dc4c4c]/40 px-2 py-0.5 text-[10px] font-medium text-[#fca5a5] cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded bg-cinnabar-wash border border-cinnabar/40 px-2 py-0.5 text-2xs font-medium text-cinnabar-ink cursor-pointer"
                 >
                   <Flame className="h-3 w-3" />
                   <span>Boss TG: {Math.round(worldBoss.hp).toLocaleString()}</span>
@@ -226,7 +227,7 @@ export const CityPlazaPanel: React.FC = () => {
             </div>
 
             {othersHere.length === 0 && othersElsewhere.length === 0 ? (
-              <div className="rounded-[8px] border border-dashed border-[rgba(244,242,238,0.12)] py-6 text-center text-xs text-[#7c776e]">
+              <div className="rounded-md border border-dashed border-line py-6 text-center text-xs text-ink-3">
                 Chưa có người chơi khác online. Mời bạn bè vào cùng thành để tổ đội, chúc phúc hoặc tỉ thí.
               </div>
             ) : (
@@ -237,22 +238,22 @@ export const CityPlazaPanel: React.FC = () => {
                   return (
                     <div
                       key={p.charId}
-                      className={`flex flex-wrap items-center justify-between gap-2 rounded-[8px] border p-2 text-xs ${
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-xs ${
                         isPartner
-                          ? 'border-[#3ea875]/55 bg-[#121e18]'
-                          : 'border-[rgba(244,242,238,0.07)] bg-[#17171b]'
+                          ? 'border-jade/70 bg-jade-wash'
+                          : 'border-line bg-well'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 font-medium text-[#f4f2ee]">
-                          <span className="h-2 w-2 rounded-full bg-[#3ea875]" />
+                        <div className="flex items-center gap-1.5 font-medium text-ink">
+                          <span className="h-2 w-2 rounded-full bg-jade" />
                           <span className="truncate">{p.name}</span>
-                          <span className="font-mono-num text-[10px] text-[#d4a853]">Lv.{p.level}</span>
+                          <span className="font-mono-num text-2xs text-gold-ink">Lv.{p.level}</span>
                           {p.classId && COMBAT_CLASS_MAP[p.classId] && (
                             <span
-                              className="rounded px-1.5 py-0.5 text-[9px] font-medium"
+                              className="rounded px-1.5 py-0.5 text-2xs font-medium"
                               style={{
-                                color: COMBAT_CLASS_MAP[p.classId].color,
+                                color: inkOf(COMBAT_CLASS_MAP[p.classId].color),
                                 backgroundColor: `${COMBAT_CLASS_MAP[p.classId].color}20`,
                               }}
                             >
@@ -260,7 +261,7 @@ export const CityPlazaPanel: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-[#8d877e]">
+                        <div className="text-2xs text-ink-3">
                           {inSame ? 'Cùng thành trì' : ZONES[p.zone]?.name ?? p.zone}
                           {p.unlockedProfessions?.length ? ` · ${p.unlockedProfessions.length} nghề` : ''}
                         </div>
@@ -268,23 +269,23 @@ export const CityPlazaPanel: React.FC = () => {
                       <div className="flex flex-wrap gap-1">
                         <button
                           onClick={() => handleTeamUp(p)}
-                          className="inline-flex items-center gap-1 rounded-[6px] border border-[#3ea875]/45 bg-[#122019] px-2 py-1 text-[10px] font-medium text-[#3ea875] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-sm border border-jade/70 bg-jade-wash px-2 py-1 text-2xs font-medium text-jade-ink cursor-pointer"
                         >
                           <HeartHandshake className="h-3 w-3" />
                           <span>{isPartner ? 'Đang ghép' : 'Tổ đội'}</span>
                         </button>
                         <button
                           onClick={() => handleInviteDuel(p)}
-                          className="inline-flex items-center gap-1 rounded-[6px] border border-[#d4a853]/40 bg-[#201d17] px-2 py-1 text-[10px] font-medium text-[#d4a853] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-sm border border-gold/40 bg-well px-2 py-1 text-2xs font-medium text-gold-ink cursor-pointer"
                         >
                           <Swords className="h-3 w-3" />
                           <span>Tỉ thí</span>
                         </button>
                         <button
                           onClick={() => handleBless(p)}
-                          className="inline-flex items-center gap-1 rounded-[6px] border border-[rgba(244,242,238,0.12)] bg-[#1f1f24] px-2 py-1 text-[10px] text-[#d6cfc3] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-sm border border-line bg-raise px-2 py-1 text-2xs text-ink-2 cursor-pointer"
                         >
-                          <Sparkles className="h-3 w-3 text-[#7dd3fc]" />
+                          <Sparkles className="h-3 w-3 text-azure-ink" />
                           <span>Chúc</span>
                         </button>
                       </div>
@@ -296,13 +297,13 @@ export const CityPlazaPanel: React.FC = () => {
           </div>
 
           {/* Citadel-Exclusive Monsters */}
-          <div className="lg:col-span-5 space-y-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3">
+          <div className="lg:col-span-5 space-y-2 rounded-md border border-line bg-well p-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#f4f2ee]">
-                <Crown className="h-3.5 w-3.5 text-[#f87171]" />
+              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                <Crown className="h-3.5 w-3.5 text-cinnabar-ink" />
                 <span>Quái riêng {citadel.shortName}</span>
               </span>
-              <span className="text-[10px] text-[#7c776e]">Ngoài cổng</span>
+              <span className="text-2xs text-ink-3">Ngoài cổng</span>
             </div>
 
             <div className="space-y-1.5">
@@ -317,17 +318,17 @@ export const CityPlazaPanel: React.FC = () => {
                       accentColor: m.color,
                       description: m.description,
                       bullets: [
-                        { label: 'Cấp tối thiểu', value: `Lv.${m.minLevel}+`, color: '#d4a853' },
-                        { label: 'HP / ATK / DEF', value: `${m.maxHp} / ${m.atk} / ${m.def}`, color: '#f87171' },
+                        { label: 'Cấp tối thiểu', value: `Lv.${m.minLevel}+`, color: '#b57a00' },
+                        { label: 'HP / ATK / DEF', value: `${m.maxHp} / ${m.atk} / ${m.def}`, color: '#c9362b' },
                       ],
                     },
                     `cit_m_${m.id}`
                   )}
-                  className="flex items-center justify-between gap-2 rounded-[8px] border border-[rgba(244,242,238,0.07)] bg-[#17171b] px-2.5 py-2 text-xs cursor-help"
+                  className="flex items-center justify-between gap-2 rounded-md border border-line bg-well px-2.5 py-2 text-xs cursor-help"
                 >
-                  <span className="truncate font-medium text-[#e8e3da]">{m.name}</span>
+                  <span className="truncate font-medium text-ink">{m.name}</span>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="font-mono-num text-[10px] text-[#9c968c]">Lv.{m.minLevel}+</span>
+                    <span className="font-mono-num text-2xs text-ink-3">Lv.{m.minLevel}+</span>
                     <RankBadge rank={m.rank} size="sm" />
                   </div>
                 </div>
@@ -342,21 +343,21 @@ export const CityPlazaPanel: React.FC = () => {
                     accentColor: citadel.citadelBoss.color,
                     description: citadel.citadelBoss.description,
                     bullets: [
-                      { label: 'Cấp tối thiểu', value: `Lv.${citadel.citadelBoss.minLevel}+`, color: '#d4a853' },
+                      { label: 'Cấp tối thiểu', value: `Lv.${citadel.citadelBoss.minLevel}+`, color: '#b57a00' },
                       {
                         label: 'HP / ATK / DEF',
                         value: `${citadel.citadelBoss.maxHp} / ${citadel.citadelBoss.atk} / ${citadel.citadelBoss.def}`,
-                        color: '#f87171',
+                        color: '#c9362b',
                       },
                     ],
                   },
                   `cit_b_${citadel.citadelBoss.id}`
                 )}
-                className="flex items-center justify-between gap-2 rounded-[8px] border border-[#dc4c4c]/40 bg-[#1e1416] px-2.5 py-2 text-xs cursor-help"
+                className="flex items-center justify-between gap-2 rounded-md border border-cinnabar/40 bg-well px-2.5 py-2 text-xs cursor-help"
               >
                 <div className="min-w-0">
-                  <div className="truncate font-semibold text-[#fca5a5]">{citadel.citadelBoss.name}</div>
-                  <div className="text-[10px] text-[#d4a853]">Thủ lĩnh Thành trì</div>
+                  <div className="truncate font-semibold text-cinnabar-ink">{citadel.citadelBoss.name}</div>
+                  <div className="text-2xs text-gold-ink">Thủ lĩnh Thành trì</div>
                 </div>
                 <RankBadge rank={citadel.citadelBoss.rank} size="sm" />
               </div>

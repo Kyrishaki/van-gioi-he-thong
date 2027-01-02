@@ -14,26 +14,26 @@ export const CurrencyBadge: React.FC<Props> = ({ amount, showRate, compact }) =>
   return (
     <span
       title={title}
-      className={`inline-flex flex-wrap items-center gap-1 font-mono-num ${compact ? 'text-[11px]' : 'text-xs'}`}
+      className={`inline-flex flex-wrap items-center gap-1 font-mono-num ${compact ? 'text-2xs' : 'text-xs'}`}
     >
       {thuong > 0 && (
-        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#d4a853]/45 bg-[#241e12] px-1.5 py-0.5 text-[#f0cb78] font-medium">
+        <span className="inline-flex items-center gap-1 rounded-sm border border-gold/70 bg-gold-wash px-1.5 py-0.5 text-gold-ink font-medium">
           <span>{thuong.toLocaleString()}</span>
-          <span className="font-sans text-[10px] text-[#d4a853]">Thượng</span>
+          <span className="font-sans text-2xs text-gold-ink">Thượng</span>
         </span>
       )}
       {trung > 0 && (
-        <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#5b9bd5]/40 bg-[#121c26] px-1.5 py-0.5 text-[#93c5fd] font-medium">
+        <span className="inline-flex items-center gap-1 rounded-sm border border-azure/40 bg-azure-wash px-1.5 py-0.5 text-azure-ink font-medium">
           <span>{trung.toLocaleString()}</span>
-          <span className="font-sans text-[10px] text-[#7dd3fc]">Trung</span>
+          <span className="font-sans text-2xs text-azure-ink">Trung</span>
         </span>
       )}
-      <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(244,242,238,0.12)] bg-[#1b1b1f] px-1.5 py-0.5 text-[#e5dfd3] font-medium">
+      <span className="inline-flex items-center gap-1 rounded-sm border border-line bg-panel px-1.5 py-0.5 text-ink font-medium">
         <span>{ha.toLocaleString()}</span>
-        <span className="font-sans text-[10px] text-[#9c968c]">{compact ? 'Hạ LT' : 'Hạ'}</span>
+        <span className="font-sans text-2xs text-ink-3">{compact ? 'Hạ LT' : 'Hạ'}</span>
       </span>
       {showRate && (
-        <span className="font-sans text-[10px] text-[#7c776e] ml-1">
+        <span className="font-sans text-2xs text-ink-3 ml-1">
           (1 Thượng = 100 Trung = 100.000 Hạ)
         </span>
       )}

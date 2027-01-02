@@ -28,40 +28,40 @@ interface Props {
 export const ItemCategoryIcon: React.FC<Props> = ({ category, className = 'h-3.5 w-3.5 stroke-[1.6]' }) => {
   switch (category) {
     case 'equipment':
-      return <Sword className={`${className} text-[#f0cb78]`} />;
+      return <Sword className={`${className} text-gold-ink`} />;
     case 'consumable':
     case 'pill':
-      return <FlaskConical className={`${className} text-[#3ea875]`} />;
+      return <FlaskConical className={`${className} text-jade-ink`} />;
     case 'fish':
-      return <Fish className={`${className} text-[#38bdf8]`} />;
+      return <Fish className={`${className} text-azure-ink`} />;
     case 'crop':
-      return <Wheat className={`${className} text-[#a3e635]`} />;
+      return <Wheat className={`${className} text-jade-ink`} />;
     case 'seed':
-      return <Sprout className={`${className} text-[#4ade80]`} />;
+      return <Sprout className={`${className} text-jade-ink`} />;
     case 'material':
-      return <Gem className={`${className} text-[#c084fc]`} />;
+      return <Gem className={`${className} text-plum-ink`} />;
     case 'bait':
     case 'lure':
-      return <Anchor className={`${className} text-[#7dd3fc]`} />;
+      return <Anchor className={`${className} text-azure-ink`} />;
     case 'tool':
-      return <Wrench className={`${className} text-[#d4a853]`} />;
+      return <Wrench className={`${className} text-gold-ink`} />;
     case 'chest':
-      return <Package className={`${className} text-[#fbbf24]`} />;
+      return <Package className={`${className} text-gold-ink`} />;
     case 'map':
-      return <MapIcon className={`${className} text-[#60a5fa]`} />;
+      return <MapIcon className={`${className} text-azure-ink`} />;
     case 'pass':
-      return <Ticket className={`${className} text-[#f59e0b]`} />;
+      return <Ticket className={`${className} text-gold-ink`} />;
     case 'dish':
-      return <Utensils className={`${className} text-[#fb923c]`} />;
+      return <Utensils className={`${className} text-gold-ink`} />;
     case 'artifact':
-      return <Sparkles className={`${className} text-[#f472b6]`} />;
+      return <Sparkles className={`${className} text-plum-ink`} />;
     case 'book':
-      return <ScrollText className={`${className} text-[#93c5fd]`} />;
+      return <ScrollText className={`${className} text-azure-ink`} />;
     case 'misc':
-      return <Layers className={`${className} text-[#9c968c]`} />;
+      return <Layers className={`${className} text-ink-3`} />;
     case 'quest':
-      return <Compass className={`${className} text-[#d4a853]`} />;
+      return <Compass className={`${className} text-gold-ink`} />;
     default:
-      return <Box className={`${className} text-[#b5b0a6]`} />;
+      return <Box className={`${className} text-ink-3`} />;
   }
 };

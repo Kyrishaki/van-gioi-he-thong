@@ -51,7 +51,9 @@ export const HeroSprite: React.FC<{
   avatar: CharacterAvatar;
   activePetsCount: number;
   stance?: 'idle' | 'attack' | 'defend' | 'hit';
-}> = ({ avatar, activePetsCount, stance = 'idle' }) => {
+  uid?: string;
+}> = ({ avatar, activePetsCount, stance = 'idle', uid = '' }) => {
+  const gid = sanitizeId(uid);
   const cloak = avatar.cloakColor || '#3b82f6';
   const cloakDark = shadeHex(cloak, 0.45);
   const cloakLight = shadeHex(cloak, 1.28);
@@ -62,27 +64,27 @@ export const HeroSprite: React.FC<{
   return (
     <g>
       <defs>
-        <linearGradient id="heroCloakGrad" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`heroCloakGrad${gid}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stopColor={cloakLight} />
           <stop offset="55%" stopColor={cloak} />
           <stop offset="100%" stopColor={cloakDark} />
         </linearGradient>
-        <linearGradient id="heroArmorGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#35363d" />
-          <stop offset="55%" stopColor="#1e1f24" />
-          <stop offset="100%" stopColor="#121216" />
+        <linearGradient id={`heroArmorGrad${gid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f4efe0" />
+          <stop offset="55%" stopColor="#dfe3d6" />
+          <stop offset="100%" stopColor="#a9bdb8" />
         </linearGradient>
-        <linearGradient id="heroBladeGrad" x1="0" y1="0" x2="1" y2="0">
+        <linearGradient id={`heroBladeGrad${gid}`} x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#a7b3c4" />
           <stop offset="50%" stopColor="#f4f7fb" />
           <stop offset="100%" stopColor="#dce7f5" />
         </linearGradient>
-        <linearGradient id="heroTrimGrad" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`heroTrimGrad${gid}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#f0cb78" />
           <stop offset="60%" stopColor={trim} />
           <stop offset="100%" stopColor={trimDark} />
         </linearGradient>
-        <radialGradient id="heroAuraGrad" cx="50%" cy="50%" r="50%">
+        <radialGradient id={`heroAuraGrad${gid}`} cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor={trim} stopOpacity="0.26" />
           <stop offset="70%" stopColor={cloak} stopOpacity="0.08" />
           <stop offset="100%" stopColor={cloak} stopOpacity="0" />
@@ -90,8 +92,8 @@ export const HeroSprite: React.FC<{
       </defs>
 
       {/* Ambient ground shadow + golden qi circle */}
-      <ellipse cx="0" cy="22" rx="44" ry="11" fill="url(#heroAuraGrad)" />
-      <ellipse cx="0" cy="22" rx="30" ry="7.5" fill="rgba(0,0,0,0.58)" stroke={trim} strokeOpacity="0.4" strokeWidth="1" />
+      <ellipse cx="0" cy="22" rx="44" ry="11" fill={`url(#heroAuraGrad${gid})`} />
+      <ellipse cx="0" cy="22" rx="30" ry="7.5" fill="rgba(18,48,58,0.28)" stroke={trim} strokeOpacity="0.4" strokeWidth="1" />
       <ellipse cx="0" cy="22" rx="22" ry="4.8" fill="none" stroke={trim} strokeOpacity="0.22" strokeWidth="0.8" strokeDasharray="4 4" />
 
       {/* Rear flowing cape layer (windswept left) */}
@@ -103,31 +105,31 @@ export const HeroSprite: React.FC<{
       />
       <path
         d="M-7 -42 C-22 -34 -34 -14 -41 6 C-31 4 -24 7 -17 12 C-12 2 -6 -4 -1 -40 Z"
-        fill="url(#heroCloakGrad)"
+        fill={`url(#heroCloakGrad${gid})`}
         stroke={trim}
         strokeOpacity="0.7"
         strokeWidth="1"
       />
 
       {/* Legs & armored greaves */}
-      <path d="M-11 -6 L-15 18 L-6 18 L-2 -5 Z" fill="#17181c" stroke="#2d2f37" strokeWidth="0.9" />
-      <path d="M3 -5 L8 18 L18 18 L12 -6 Z" fill="#1c1d22" stroke="#353842" strokeWidth="0.9" />
+      <path d="M-11 -6 L-15 18 L-6 18 L-2 -5 Z" fill="#2b4450" stroke="#18303a" strokeWidth="0.9" />
+      <path d="M3 -5 L8 18 L18 18 L12 -6 Z" fill="#36525e" stroke="#18303a" strokeWidth="0.9" />
       {/* Boots & brass shin plates */}
-      <path d="M-16 14 L-6 14 L-4 20 L-18 20 Z" fill="#111115" stroke={trimDark} strokeWidth="0.8" />
-      <path d="M7 14 L18 14 L21 20 L8 20 Z" fill="#111115" stroke={trim} strokeWidth="0.8" />
+      <path d="M-16 14 L-6 14 L-4 20 L-18 20 Z" fill="#3a2c25" stroke={trimDark} strokeWidth="0.8" />
+      <path d="M7 14 L18 14 L21 20 L8 20 Z" fill="#3a2c25" stroke={trim} strokeWidth="0.8" />
       <line x1="10" y1="0" x2="13" y2="12" stroke={trim} strokeOpacity="0.65" strokeWidth="1.4" strokeLinecap="round" />
 
       {/* Layered waist tassets */}
-      <path d="M-15 -14 L-20 8 L-6 6 L-3 -13 Z" fill="url(#heroCloakGrad)" stroke={trim} strokeWidth="0.85" />
-      <path d="M4 -13 L7 6 L20 4 L15 -14 Z" fill="url(#heroCloakGrad)" stroke={trim} strokeWidth="0.85" />
+      <path d="M-15 -14 L-20 8 L-6 6 L-3 -13 Z" fill={`url(#heroCloakGrad${gid})`} stroke={trim} strokeWidth="0.85" />
+      <path d="M4 -13 L7 6 L20 4 L15 -14 Z" fill={`url(#heroCloakGrad${gid})`} stroke={trim} strokeWidth="0.85" />
 
       {/* Torso / lamellar armor tunic */}
-      <path d="M-14 -44 L14 -44 L16 -14 L-15 -14 Z" fill="url(#heroArmorGrad)" stroke="#3f424d" strokeWidth="1" />
+      <path d="M-14 -44 L14 -44 L16 -14 L-15 -14 Z" fill={`url(#heroArmorGrad${gid})`} stroke="#6c8286" strokeWidth="1" />
       {/* Inner cross-lapel robe */}
       <path d="M-8 -44 L6 -20 L12 -44 Z" fill={cloak} fillOpacity="0.82" />
       <path d="M-8 -44 L6 -20" stroke={trim} strokeWidth="1.5" strokeLinecap="round" />
       {/* Chest lamellar bands */}
-      <path d="M-11 -31 L11 -31 M-12 -24 L12 -24" stroke="#454856" strokeWidth="1" strokeOpacity="0.7" />
+      <path d="M-11 -31 L11 -31 M-12 -24 L12 -24" stroke="#8ba0a0" strokeWidth="1" strokeOpacity="0.7" />
 
       {/* Waist belt & jade medallion */}
       <rect x="-15" y="-17" width="31" height="6" rx="2" fill="#231c15" stroke={trim} strokeWidth="1" />
@@ -135,17 +137,17 @@ export const HeroSprite: React.FC<{
       <line x1="4" y1="-10" x2="3" y2="1" stroke={trim} strokeWidth="1.1" strokeLinecap="round" />
 
       {/* Shoulder pauldrons */}
-      <path d="M-18 -42 Q-12 -52 -3 -43 L-5 -34 Q-15 -34 -20 -38 Z" fill="url(#heroArmorGrad)" stroke="url(#heroTrimGrad)" strokeWidth="1.2" />
-      <path d="M5 -44 Q15 -53 22 -41 L19 -32 Q10 -32 4 -36 Z" fill="url(#heroArmorGrad)" stroke="url(#heroTrimGrad)" strokeWidth="1.2" />
+      <path d="M-18 -42 Q-12 -52 -3 -43 L-5 -34 Q-15 -34 -20 -38 Z" fill={`url(#heroArmorGrad${gid})`} stroke={`url(#heroTrimGrad${gid})`} strokeWidth="1.2" />
+      <path d="M5 -44 Q15 -53 22 -41 L19 -32 Q10 -32 4 -36 Z" fill={`url(#heroArmorGrad${gid})`} stroke={`url(#heroTrimGrad${gid})`} strokeWidth="1.2" />
 
       {/* Rear scarf ribbon */}
       <path d="M-8 -54 C-22 -52 -34 -44 -46 -46 C-38 -39 -26 -38 -12 -46 Z" fill={trim} fillOpacity="0.9" />
       <path d="M-10 -56 C-25 -60 -36 -54 -48 -58 C-40 -50 -28 -48 -11 -52 Z" fill={cloakLight} fillOpacity="0.85" />
 
       {/* Head & shadowed cultivator face */}
-      <path d="M-10 -66 C-10 -76 10 -76 11 -64 L10 -50 C6 -45 -6 -45 -9 -51 Z" fill="#1b1a20" stroke="#302e36" strokeWidth="0.9" />
+      <path d="M-10 -66 C-10 -76 10 -76 11 -64 L10 -50 C6 -45 -6 -45 -9 -51 Z" fill="#e9cdb0" stroke="#b58f6e" strokeWidth="0.9" />
       {/* Exposed jawline / face profile */}
-      <path d="M1 -62 L10 -61 C11 -55 9 -49 3 -48 L-2 -52 Z" fill="#d8c3ad" fillOpacity="0.92" />
+      <path d="M1 -62 L10 -61 C11 -55 9 -49 3 -48 L-2 -52 Z" fill="#f6dfc6" />
       {/* Glowing cultivator eye */}
       <ellipse cx="6.5" cy="-57.5" rx="2.1" ry="1.15" fill="#f7d57e" />
       <circle cx="7" cy="-57.5" r="0.65" fill="#ffffff" />
@@ -153,11 +155,11 @@ export const HeroSprite: React.FC<{
       {/* Hair crown + windswept spikes + brass hairpin */}
       <path
         d="M-13 -62 C-15 -78 -3 -84 9 -77 C14 -74 15 -68 12 -62 C6 -67 -2 -67 -8 -61 C-11 -55 -14 -50 -19 -44 C-16 -52 -15 -57 -13 -62 Z"
-        fill="#131318"
-        stroke="#2f313b"
+        fill="#1b2a35"
+        stroke="#0e1b24"
         strokeWidth="0.8"
       />
-      <rect x="-11" y="-68" width="23" height="3.2" rx="1.5" fill="url(#heroTrimGrad)" />
+      <rect x="-11" y="-68" width="23" height="3.2" rx="1.5" fill={`url(#heroTrimGrad${gid})`} />
       <line x1="-14" y1="-77" x2="5" y2="-70" stroke={trim} strokeWidth="1.6" strokeLinecap="round" />
       <circle cx="-14" cy="-77" r="2" fill="#f0cb78" />
 
@@ -167,11 +169,11 @@ export const HeroSprite: React.FC<{
           {/* Sword qi outer edge glow */}
           <path d="M14 -2 Q44 -5 69 -2 L14 2 Z" fill={trim} fillOpacity="0.22" />
           {/* Metallic katana blade */}
-          <path d="M14 -1.2 L68 -2.8 L74 0 L66 1.8 L14 2.4 Z" fill="url(#heroBladeGrad)" stroke="#6f7c8e" strokeWidth="0.65" />
+          <path d="M14 -1.2 L68 -2.8 L74 0 L66 1.8 L14 2.4 Z" fill={`url(#heroBladeGrad${gid})`} stroke="#6f7c8e" strokeWidth="0.65" />
           {/* Blade fuller shine */}
           <line x1="18" y1="0" x2="62" y2="-1.1" stroke="#ffffff" strokeWidth="0.85" strokeOpacity="0.85" />
           {/* Ornate brass tsuba crossguard */}
-          <rect x="11" y="-7.5" width="3.6" height="15" rx="1.2" fill="url(#heroTrimGrad)" stroke="#4c3718" strokeWidth="0.7" />
+          <rect x="11" y="-7.5" width="3.6" height="15" rx="1.2" fill={`url(#heroTrimGrad${gid})`} stroke="#4c3718" strokeWidth="0.7" />
           {/* Hilt & pommel */}
           <rect x="-4" y="-2.2" width="15" height="4.4" rx="1" fill="#1e1b1b" stroke={trimDark} strokeWidth="0.7" />
           <path d="M0 -2 L2 2 M4 -2 L6 2 M8 -2 L10 2" stroke={trim} strokeWidth="0.7" />
@@ -230,7 +232,7 @@ export const EnemySprite: React.FC<{
         </linearGradient>
         <linearGradient id={`enDark_${gid}`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={midDark} />
-          <stop offset="100%" stopColor="#141418" />
+          <stop offset="100%" stopColor={darkColor} />
         </linearGradient>
         <radialGradient id={`enAura_${gid}`} cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor={baseColor} stopOpacity={enemy.isBoss ? 0.36 : 0.2} />
@@ -245,13 +247,13 @@ export const EnemySprite: React.FC<{
         cy="22"
         rx={34 * scale}
         ry={8.5 * scale}
-        fill="rgba(0,0,0,0.56)"
-        stroke={selected ? '#d4a853' : 'rgba(244,242,238,0.16)'}
+        fill="rgba(18,48,58,0.28)"
+        stroke={selected ? '#c9362b' : 'rgba(18,48,58,0.2)'}
         strokeWidth={selected ? 2 : 1}
         strokeDasharray={selected ? undefined : '4 3'}
       />
       {selected && (
-        <g stroke="#d4a853" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity="0.9">
+        <g stroke="#c9362b" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.9">
           <path d={`M${-36 * scale} ${-76 * scale} L${-42 * scale} ${-76 * scale} L${-42 * scale} ${-66 * scale}`} />
           <path d={`M${36 * scale} ${-76 * scale} L${42 * scale} ${-76 * scale} L${42 * scale} ${-66 * scale}`} />
         </g>
@@ -431,25 +433,25 @@ export const EnemySprite: React.FC<{
 
       {/* Crisp HP bar + nameplate under enemy */}
       <g transform="translate(0, 32)">
-        <rect x="-40" y="0" width="80" height="6" rx="3" fill="#0c0c0f" stroke="rgba(244,242,238,0.22)" strokeWidth="0.8" />
-        <rect x="-39" y="1" width={78 * hpPct} height="4" rx="2" fill={enemy.isBoss ? '#d4a853' : '#dc4c4c'} />
+        <rect x="-40" y="0" width="80" height="6" rx="3" fill="#fffdf4" stroke="#12303a" strokeWidth="0.8" />
+        <rect x="-39" y="1" width={78 * hpPct} height="4" rx="2" fill={'#c9362b'} />
         <rect
-          x={-Math.max(54, Math.min(82, Math.round(shortName.length * 3.3 + 10)))}
+          x={-Math.max(54, Math.min(90, Math.round(shortName.length * 3.5 + 10)))}
           y="9"
-          width={Math.max(108, Math.min(164, Math.round(shortName.length * 6.6 + 20)))}
-          height="17"
+          width={Math.max(108, Math.min(180, Math.round(shortName.length * 7 + 20)))}
+          height="18"
           rx="4"
-          fill="rgba(14,14,17,0.86)"
-          stroke={selected ? 'rgba(212,168,83,0.65)' : 'rgba(244,242,238,0.12)'}
+          fill="#fffdf4"
+          stroke={selected ? '#c9362b' : '#c9dcd4'}
           strokeWidth="0.8"
         />
         <text
           x="0"
-          y="20.5"
+          y="21.5"
           textAnchor="middle"
-          fontSize="9.5"
+          fontSize="12"
           fontWeight={selected ? '600' : '500'}
-          fill={selected ? '#f4f2ee' : '#d6cfc3'}
+          fill={selected ? '#12303a' : '#3e5b63'}
         >
           {shortName}
         </text>
@@ -462,9 +464,9 @@ export const ExploreWaystone: React.FC<{ depthLabel?: string }> = ({ depthLabel 
   <g>
     <defs>
       <linearGradient id="wsStoneGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stopColor="#393b44" />
-        <stop offset="55%" stopColor="#202127" />
-        <stop offset="100%" stopColor="#121318" />
+        <stop offset="0%" stopColor="#8fb4b0" />
+        <stop offset="55%" stopColor="#4f8482" />
+        <stop offset="100%" stopColor="#2c5f66" />
       </linearGradient>
       <radialGradient id="wsGlowGrad" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stopColor="#d4a853" stopOpacity="0.34" />
@@ -474,11 +476,11 @@ export const ExploreWaystone: React.FC<{ depthLabel?: string }> = ({ depthLabel 
 
     {/* Pedestal halo & shadow */}
     <ellipse cx="0" cy="22" rx="52" ry="12" fill="url(#wsGlowGrad)" />
-    <ellipse cx="0" cy="22" rx="40" ry="9" fill="rgba(0,0,0,0.52)" stroke="rgba(212,168,83,0.38)" strokeWidth="1" strokeDasharray="5 4" />
+    <ellipse cx="0" cy="22" rx="40" ry="9" fill="rgba(18,48,58,0.25)" stroke="rgba(212,168,83,0.38)" strokeWidth="1" strokeDasharray="5 4" />
 
     {/* Pedestal rocks */}
-    <path d="M-28 22 L-22 8 L22 8 L28 22 Z" fill="#1f2026" stroke="#363842" strokeWidth="1" />
-    <path d="M-36 22 L-28 12 L-16 22 Z M16 22 L28 12 L36 22 Z" fill="#18191e" stroke="#2d2e38" strokeWidth="0.9" />
+    <path d="M-28 22 L-22 8 L22 8 L28 22 Z" fill="#6d9a92" stroke="#e9dfc4" strokeWidth="1" />
+    <path d="M-36 22 L-28 12 L-16 22 Z M16 22 L28 12 L36 22 Z" fill="#588a83" stroke="#e9dfc4" strokeWidth="0.9" />
 
     {/* Floating monolith + astrolabe ring */}
     <g className="act-idle-float">
@@ -493,8 +495,8 @@ export const ExploreWaystone: React.FC<{ depthLabel?: string }> = ({ depthLabel 
 
     {depthLabel && (
       <g transform="translate(0, 36)">
-        <rect x="-48" y="0" width="96" height="19" rx="5" fill="rgba(14,14,17,0.88)" stroke="rgba(212,168,83,0.45)" strokeWidth="0.9" />
-        <text x="0" y="13" textAnchor="middle" fill="#e5d9c3" fontSize="10.5" fontWeight="500">
+        <rect x="-48" y="0" width="96" height="19" rx="5" fill="#fffdf4" stroke="rgba(212,168,83,0.45)" strokeWidth="0.9" />
+        <text x="0" y="13" textAnchor="middle" fill="#12303a" fontSize="12" fontWeight="600">
           {depthLabel}
         </text>
       </g>

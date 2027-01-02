@@ -173,7 +173,7 @@ export const LeaderboardModal: React.FC = () => {
                       <span className="truncate">{p.name}</span>
                       <span className="font-mono-num text-[11px] font-medium text-[#b0a89b]">Lv.{p.level}</span>
                       {p.id === char.id && (
-                        <span className="rounded bg-[#d4a853] px-1.5 py-0.5 text-[10px] font-semibold text-[#12100e]">Bạn</span>
+                        <span className="rounded bg-[#d4a853] px-1.5 py-0.5 text-[11px] font-semibold text-[#12100e]">Bạn</span>
                       )}
                     </div>
                     <div className="text-[11px] text-[#b0a89b] truncate">{SYSTEM_MAP[p.systemId]?.name ?? p.systemId}</div>

@@ -93,7 +93,7 @@ export const PetPanel: React.FC = () => {
                 >
                   <span className="font-medium">{item.name}</span>
                   <span className="font-mono-num text-[#d4a853]">x{item.quantity}</span>
-                  <span className="font-mono-num text-[10px] text-[#3ea875]">+{stats.hungerGain} No</span>
+                  <span className="font-mono-num text-[11px] text-[#3ea875]">+{stats.hungerGain} No</span>
                 </button>
               );
             })}
@@ -123,7 +123,7 @@ export const PetPanel: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-1.5">
                       <RankBadge rank={pRank} size="sm" />
-                      <span className="text-[11px] text-[#7c776e]">Bậc {p.evolutionStage} · {p.personality}</span>
+                      <span className="text-[11px] text-[#9c968c]">Bậc {p.evolutionStage} · {p.personality}</span>
                     </div>
                     {editingUid === p.uid ? (
                       <div className="mt-1.5 flex gap-1.5">
@@ -156,7 +156,7 @@ export const PetPanel: React.FC = () => {
                     )}
                   </div>
                   <span
-                    className={`rounded-[6px] px-2 py-0.5 text-[10px] font-medium ${
+                    className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium ${
                       p.active ? 'bg-[#122019] text-[#3ea875] border border-[#3ea875]/40' : 'bg-[#1d1d21] text-[#9c968c]'
                     }`}
                   >
@@ -187,9 +187,9 @@ export const PetPanel: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 rounded-[8px] border border-[rgba(244,242,238,0.07)] bg-[#18181c] p-2 text-center font-mono-num text-xs">
-                  <div><span className="font-sans text-[#7c776e]">HP </span><b className="text-[#f87171]">{p.maxHp}</b></div>
-                  <div><span className="font-sans text-[#7c776e]">ATK </span><b className="text-[#d4a853]">{p.atk}</b></div>
-                  <div><span className="font-sans text-[#7c776e]">DEF </span><b className="text-[#7dd3fc]">{p.def}</b></div>
+                  <div><span className="font-sans text-[#9c968c]">HP </span><b className="text-[#f87171]">{p.maxHp}</b></div>
+                  <div><span className="font-sans text-[#9c968c]">ATK </span><b className="text-[#d4a853]">{p.atk}</b></div>
+                  <div><span className="font-sans text-[#9c968c]">DEF </span><b className="text-[#7dd3fc]">{p.def}</b></div>
                 </div>
 
                 <div className="flex flex-wrap gap-2">

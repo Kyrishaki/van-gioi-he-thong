@@ -9,7 +9,7 @@ function renderKeycaps(keysText: string) {
     <span className="inline-flex flex-wrap items-center justify-end gap-1 shrink-0">
       {parts.map((part, idx) => (
         <React.Fragment key={`${part}_${idx}`}>
-          {idx > 0 && <span className="text-[10px] text-[#8a847a]">/</span>}
+          {idx > 0 && <span className="text-[11px] text-[#8a847a]">/</span>}
           <span className="sys-keycap tabular-nums">{part}</span>
         </React.Fragment>
       ))}

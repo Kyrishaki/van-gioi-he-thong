@@ -155,7 +155,7 @@ export const ActivityIllustration: React.FC<ActivityIllustrationProps> = ({
       )}
 
       {label && (
-        <div className="pointer-events-none absolute left-3 top-2.5 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#0f0f11]/80 px-2 py-0.5 text-[10px] font-medium text-[#e0dbd2] backdrop-blur-sm">
+        <div className="pointer-events-none absolute left-3 top-2.5 rounded-[6px] border border-[rgba(244,242,238,0.1)] bg-[#0f0f11]/80 px-2 py-0.5 text-[11px] font-medium text-[#e0dbd2] backdrop-blur-sm">
           {label}
         </div>
       )}

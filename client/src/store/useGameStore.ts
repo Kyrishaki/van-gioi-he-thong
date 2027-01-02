@@ -957,7 +957,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
           unlockedMaps: Array.from(new Set([...(c.unlockedMaps ?? []), ...zonesToAdd])),
         }));
         get().progressStory('buy_map', 1);
-        get().completeTutorialStep('tut_market_map');
+        get().completeTutorialStep('tut_market_trade');
         if ((get().character?.unlockedMaps?.length ?? 0) >= 3) {
           get().triggerHiddenQuest('hq_cartographer');
         }
@@ -1528,7 +1528,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         ),
       },
     }));
-    get().completeTutorialStep('tut_farm_fish');
   },
 
   waterPlot: (plotIndex) => {
@@ -1638,6 +1637,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     sfx.playHarvest();
     get().progressSystemMission('harvest', 1);
     get().progressGuildQuests('harvest_crop', 1);
+    get().completeTutorialStep('tut_life_skill');
     get().pushToast(
       critMult > 1 ? `Bách Bội Thu Hoạch x${critMult}!` : plot.mutated ? 'Thu Hoạch Đột Biến!' : 'Thu Hoạch Thành Công',
       `Nhận ${totalQty}x ${seed.cropName}${woodQty > 0 ? ` + ${woodQty}x Gỗ Linh Mộc` : ''}${plot.mutated ? ' (Cực Phẩm Đột Biến!)' : ''}`,
@@ -2057,7 +2057,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     sfx.playCaptureSuccess();
     get().progressGuildQuests('catch_fish', 1);
-    get().completeTutorialStep('tut_farm_fish');
+    get().completeTutorialStep('tut_life_skill');
     const officialPrice = getSystemOfficialPrice(caught.fishItem);
     const bonusText = bonuses.length > 0 ? `+ ${bonuses.join(', ')}` : undefined;
     get().pushToast(
@@ -2176,7 +2176,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     get().progressSystemMission('craft', 1);
     get().progressStory('brew_alchemy', 1);
     get().progressGuildQuests('brew_alchemy', 1);
-    get().completeTutorialStep('tut_survival_alchemy');
     if (profRes.next.totalBrewed >= 5) {
       get().triggerHiddenQuest('hq_alchemy_maniac');
     }
@@ -2247,7 +2246,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       unlockedMaps: Array.from(new Set([...(c.unlockedMaps ?? []), ...zonesToAdd])),
     }));
     get().progressStory('buy_map', 1);
-    get().completeTutorialStep('tut_market_map');
+    get().completeTutorialStep('tut_market_trade');
     if ((get().character?.unlockedMaps?.length ?? 0) >= 3) {
       get().triggerHiddenQuest('hq_cartographer');
     }
@@ -2329,7 +2328,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const { net, tax } = getSystemSellAfterTax(unitPrice * sellQty);
     if (get().removeItemFromInventory(uid, sellQty)) {
       const gained = get().grantGold(net, `Bán Niêm Yết ${item.name}`);
-      get().completeTutorialStep('tut_market_map');
+      get().completeTutorialStep('tut_market_trade');
       sfx.playTrade();
       get().pushToast('Bán Hệ Thống (Giá Niêm Yết)', `+${gained.toLocaleString()} LT cho ${sellQty}x ${item.name} (-${tax} LT thuế 15%)`, 'loot');
     }
@@ -2355,6 +2354,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
     const taxed = getSystemSellAfterTax(totalGold);
     const gained = get().grantGold(taxed.net, 'Bán Sỉ Hệ Thống');
+    get().completeTutorialStep('tut_market_trade');
     sfx.playTrade();
     get().pushToast(
       `Bán Hết ${category === 'fish' ? 'Cá' : 'Nông Sản'} (Giá Niêm Yết)!`,
@@ -2383,6 +2383,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       'loot'
     );
     get().triggerHiddenQuest('hq_black_market_smuggler');
+    get().completeTutorialStep('tut_market_trade');
 
     return {
       caught: false,
@@ -3858,7 +3859,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     if (node.unlockSkillId) {
       get().unlockSkill(node.unlockSkillId);
     }
-    get().completeTutorialStep('tut_guild_skilltree');
     if ((get().character?.skillTreeNodes?.length ?? 0) >= 5) {
       get().triggerHiddenQuest('hq_skill_master');
     }
@@ -4065,7 +4065,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       },
     }));
     sfx.playSystemDing();
-    get().completeTutorialStep('tut_guild_skilltree');
     get().pushToast('📜 Gia Nhập Công Hội Thành Công!', 'Bạn đã chính thức trở thành Mạo Hiểm Giả Hạng F!', 'system');
   },
 
@@ -4512,7 +4511,6 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         professions: latestAfterProf.unlockedProfessions ?? [],
       });
     }
-    get().completeTutorialStep('tut_stats_equip');
     sfx.playLevelUp();
     get().pushToast(
       `🎓 Nhậm Chức ${def.icon} ${def.name}!`,
@@ -4561,8 +4559,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     });
     sfx.playSystemDing();
     get().pushToast(
-      `🎓 Xong Hướng Dẫn Bước ${q.step}!`,
-      `[${q.title}] đã hoàn thành — bấm Nhận Thưởng trên HUD hoặc [J]!`,
+      `Xong bước tân thủ ${q.step}/${TUTORIAL_QUESTS.length}`,
+      `${q.title}. Nhận thưởng ở ô Việc tiếp theo (màn Chiến đấu) hoặc mục Nhiệm vụ.`,
       'system'
     );
   },

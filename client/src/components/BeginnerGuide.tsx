@@ -14,6 +14,8 @@ import type { ModalId } from '../store/useGameStore';
 interface BeginnerGuideProps {
   open: boolean;
   onClose: (markCompleted?: boolean) => void;
+  /** Replays the hands-on tour; omitted while it cannot start (in battle). */
+  onStartTour?: () => void;
   onJumpModal: (modal: Exclude<ModalId, null>) => void;
   initialStep?: number;
   recommendedAction?: {
@@ -27,6 +29,7 @@ export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
   open,
   onClose,
   onJumpModal,
+  onStartTour,
   initialStep = 0,
   recommendedAction = null,
 }) => {
@@ -79,7 +82,7 @@ export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
               </span>
               <div className="min-w-0">
                 <div className="font-mono-num text-[11px] font-medium text-[#d4a853]">
-                  Hướng dẫn tân thủ · Phần {step.part}/{total}
+                  Sổ tay · Phần {step.part}/{total}
                 </div>
                 <h2 className="truncate text-sm font-semibold text-[#f4f2ee] sm:text-base">
                   {step.title}
@@ -120,7 +123,7 @@ export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
                       ? 'border-[#d4a853] bg-[#241f15] text-[#f0cb78]'
                       : visited
                         ? 'border-[#3ea875]/40 bg-[#121c17] text-[#3ea875]'
-                        : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] text-[#8d877e] hover:text-[#f4f2ee]'
+                        : 'border-[rgba(244,242,238,0.08)] bg-[#18181c] text-[#a39d93] hover:text-[#f4f2ee]'
                   }`}
                 >
                   <span>{item.part}</span>
@@ -161,7 +164,7 @@ export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
           <ul className="space-y-2 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#111114] p-3.5">
             {step.bullets.map((line, i) => (
               <li key={i} className="flex items-start gap-2.5 text-xs leading-relaxed text-[#cfc9be]">
-                <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[#d4a853]/35 bg-[#201d17] font-mono-num text-[10px] font-semibold text-[#d4a853]">
+                <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[#d4a853]/35 bg-[#201d17] font-mono-num text-[11px] font-semibold text-[#d4a853]">
                   {i + 1}
                 </span>
                 <span>{line}</span>
@@ -198,10 +201,10 @@ export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-[rgba(244,242,238,0.08)] bg-[#111114] px-4 py-3 sm:px-5">
           <button
             type="button"
-            onClick={() => onClose(true)}
-            className="text-xs font-medium text-[#8d877e] hover:text-[#f4f2ee] cursor-pointer"
+            onClick={() => (onStartTour ? onStartTour() : onClose(true))}
+            className="min-h-9 text-xs font-medium text-[#d4a853] hover:underline cursor-pointer"
           >
-            Để sau (mở lại ở nút Hướng dẫn)
+            {onStartTour ? 'Chơi lại hướng dẫn từng bước' : 'Đóng'}
           </button>
 
           <div className="flex items-center gap-2">
@@ -222,7 +225,7 @@ export const BeginnerGuide: React.FC<BeginnerGuideProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#3ea875] px-4 py-1.5 text-xs font-semibold text-[#0b120e] hover:bg-[#4ec088] cursor-pointer"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Hoàn tất hướng dẫn</span>
+                <span>Đóng sổ tay</span>
               </button>
             ) : (
               <button

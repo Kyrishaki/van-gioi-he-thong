@@ -73,24 +73,24 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
             <div className="mt-1 text-xl font-extrabold text-slate-200 flex items-center gap-1.5">
               <Skull className="h-4 w-4 text-rose-400" /> 38.0%
             </div>
-            <div className="text-[10px] text-slate-400">Mang bất lợi / chỉ số âm nhẹ</div>
+            <div className="text-[11px] text-slate-400">Mang bất lợi / chỉ số âm nhẹ</div>
           </div>
           <div className="lg-card rounded-2xl p-3 border-emerald-500/30">
             <div className="text-[11px] text-slate-400">Nhóm Hạ Đẳng (F + D)</div>
             <div className="mt-1 text-xl font-extrabold text-emerald-300">65.0%</div>
-            <div className="text-[10px] text-slate-400">Chiếm đa số lượt quay ngẫu nhiên</div>
+            <div className="text-[11px] text-slate-400">Chiếm đa số lượt quay ngẫu nhiên</div>
           </div>
           <div className="lg-card rounded-2xl p-3 border-amber-400/30">
             <div className="text-[11px] text-slate-400">Nhóm Trung - Cao (C · B · A)</div>
             <div className="mt-1 text-xl font-extrabold text-amber-300">32.5%</div>
-            <div className="text-[10px] text-slate-400">C: 17% · B: 10% · A: 5.5%</div>
+            <div className="text-[11px] text-slate-400">C: 17% · B: 10% · A: 5.5%</div>
           </div>
           <div className="lg-card rounded-2xl p-3 border-rose-400/40">
             <div className="text-[11px] text-slate-400">Siêu Hiếm (S + SSS)</div>
             <div className="mt-1 text-xl font-extrabold text-yellow-300 flex items-center gap-1.5">
               <Sparkles className="h-4 w-4 text-yellow-300" /> 2.5%
             </div>
-            <div className="text-[10px] text-slate-400">S: ~2.0–2.2% · SSS: ~0.3–0.5%</div>
+            <div className="text-[11px] text-slate-400">S: ~2.0–2.2% · SSS: ~0.3–0.5%</div>
           </div>
         </div>
 
@@ -181,10 +181,10 @@ export const RngStatsModal: React.FC<Props> = ({ open, onClose, initialTab = 'al
                               <div className="flex items-center gap-1.5">
                                 <RankBadge rank={row.rank} size="sm" />
                                 {row.rank === 'F' && (
-                                  <span className="text-[10px] font-semibold text-rose-300">Phế Vật</span>
+                                  <span className="text-[11px] font-semibold text-rose-300">Phế Vật</span>
                                 )}
                                 {row.rank === 'SSS' && (
-                                  <span className="text-[10px] font-semibold text-yellow-300">Chí Tôn</span>
+                                  <span className="text-[11px] font-semibold text-yellow-300">Chí Tôn</span>
                                 )}
                               </div>
                             </td>

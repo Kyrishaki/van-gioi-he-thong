@@ -46,7 +46,7 @@ export const ModalShell: React.FC<Props> = ({ title, subtitle, children }) => {
             {title}
           </h1>
           {showFull && subtitle && (
-            <p className="text-[11px] text-[#7c776e] leading-snug">{subtitle}</p>
+            <p className="text-[11px] text-[#9c968c] leading-snug">{subtitle}</p>
           )}
         </div>
         <button

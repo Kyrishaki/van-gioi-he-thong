@@ -192,8 +192,8 @@ export const CraftPanel: React.FC = () => {
               </div>
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-1 items-center gap-2 text-[#aaa398]">
-                  <span className="font-mono-num">EXP nghề: {prof.alchemyExp}/{prof.alchemyExpToNext}</span>
+                <div className="flex min-w-[200px] flex-1 items-center gap-2 text-[#aaa398]">
+                  <span className="whitespace-nowrap font-mono-num">EXP nghề: {prof.alchemyExp}/{prof.alchemyExpToNext}</span>
                   <div className="h-1.5 flex-1 rounded-[4px] bg-[#12110f] overflow-hidden">
                     <div className="h-full bg-[#4cc38a]" style={{ width: `${profPct}%` }} />
                   </div>

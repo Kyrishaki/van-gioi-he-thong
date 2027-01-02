@@ -29,19 +29,19 @@ export const PermadeathOverlay: React.FC = () => {
 
         <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
           <div className="lg-card rounded-2xl p-2.5">
-            <div className="text-[10px] text-slate-400">Cảnh Giới</div>
+            <div className="text-[11px] text-slate-400">Cảnh Giới</div>
             <div className="font-mono-num font-bold text-white">Lv.{char.level}</div>
-            <div className="text-[10px] text-slate-400 truncate">{getRealmName(char.level)}</div>
+            <div className="text-[11px] text-slate-400 truncate">{getRealmName(char.level)}</div>
           </div>
           <div className="lg-card rounded-2xl p-2.5">
-            <div className="text-[10px] text-slate-400">Chiến Tích</div>
+            <div className="text-[11px] text-slate-400">Chiến Tích</div>
             <div className="font-mono-num font-bold text-amber-200">{char.kills} Quái</div>
-            <div className="text-[10px] text-slate-400">{char.bossKills} Boss</div>
+            <div className="text-[11px] text-slate-400">{char.bossKills} Boss</div>
           </div>
           <div className="lg-card rounded-2xl p-2.5">
-            <div className="text-[10px] text-slate-400">Hồi Sinh Dùng</div>
+            <div className="text-[11px] text-slate-400">Hồi Sinh Dùng</div>
             <div className="font-mono-num font-bold text-slate-200">{char.revivesUsed ?? 0} Lần</div>
-            <div className="text-[10px] text-slate-400">Hết Bảo Vật</div>
+            <div className="text-[11px] text-slate-400">Hết Bảo Vật</div>
           </div>
         </div>
 

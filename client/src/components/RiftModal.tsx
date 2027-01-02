@@ -164,12 +164,12 @@ export const RiftModal: React.FC = () => {
                       <span className="text-sm font-extrabold" style={{ color: z.accentColor }}>
                         {z.icon} {z.name}
                       </span>
-                      <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-slate-300">
+                      <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[11px] font-bold text-slate-300">
                         {z.width}×{z.height}
                       </span>
                     </div>
 
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                       <span className="rounded bg-slate-900 px-1.5 py-0.5" style={{ color: r.color }}>
                         {r.icon} {r.name}
                       </span>
@@ -197,7 +197,7 @@ export const RiftModal: React.FC = () => {
                     </div>
 
                     {!access.allowed && (
-                      <div className="mt-1.5 rounded-lg border border-rose-500/35 bg-rose-950/35 px-2 py-1 text-[10px] text-rose-200">
+                      <div className="mt-1.5 rounded-lg border border-rose-500/35 bg-rose-950/35 px-2 py-1 text-[11px] text-rose-200">
                         {access.reason}
                       </div>
                     )}
@@ -205,9 +205,9 @@ export const RiftModal: React.FC = () => {
                     {showFull && (
                       <div className="mt-1.5 space-y-1 text-[11px] text-slate-300">
                         <div>{z.description}</div>
-                        <div className="text-[10px] text-rose-300">⚠️ {r.hazardLabel}</div>
+                        <div className="text-[11px] text-rose-300">⚠️ {r.hazardLabel}</div>
                         {z.neighbors && z.neighbors.length > 0 && (
-                          <div className="text-[10px] text-cyan-300">
+                          <div className="text-[11px] text-cyan-300">
                             Cổng thông: {z.neighbors.map((n) => ZONES[n]?.name ?? n).join(', ')}
                           </div>
                         )}
@@ -379,10 +379,10 @@ export const RiftModal: React.FC = () => {
                   <div>
                     <div className="flex items-center justify-between">
                       <RankBadge rank={d.rank} size="md" />
-                      <span className="text-[10px] font-bold text-slate-300">Lv.{d.minLevel}+</span>
+                      <span className="text-[11px] font-bold text-slate-300">Lv.{d.minLevel}+</span>
                     </div>
                     <div className="mt-2 text-sm font-extrabold text-white">{d.name}</div>
-                    <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-bold">
                       <span className="rounded bg-slate-950/70 px-1.5 py-0.5 text-amber-300">
                         🧰 Rương {d.chestRank}
                       </span>
@@ -396,7 +396,7 @@ export const RiftModal: React.FC = () => {
                       )}
                     </div>
                     {clears > 0 && (
-                      <div className="mt-1 text-[10px] text-emerald-300">✓ Đã thắng: {clears} lần</div>
+                      <div className="mt-1 text-[11px] text-emerald-300">✓ Đã thắng: {clears} lần</div>
                     )}
                   </div>
 

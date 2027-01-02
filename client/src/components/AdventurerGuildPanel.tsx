@@ -91,19 +91,18 @@ export const AdventurerGuildPanel: React.FC = () => {
     >
       {/* Registration / Adventurer Card Banner */}
       {!adv.registered ? (
-        <div className="mb-4 rounded-2xl border-2 border-emerald-400/60 bg-emerald-950/30 p-5 text-center space-y-3">
-          <div className="text-3xl">📜</div>
-          <h3 className="text-lg font-black text-emerald-200">
-            Đăng Ký Thẻ Mạo Hiểm Giả Công Hội Vạn Giới
-          </h3>
-          <p className="mx-auto max-w-xl text-xs text-slate-300">
-            Mọi người chơi muốn nhận nhiệm vụ Ngày, nhiệm vụ Tháng, hay ủy thác Săn Boss 1 lần đều phải đăng ký thành viên Công Hội. Điểm thành tích giúp thăng cấp bậc Mạo Hiểm Giả (F → SSS) và kiếm Bảo Vật Hồi Sinh!
-          </p>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#d4a853]/40 bg-[#1f1b13] p-3.5">
+          <div className="min-w-0 flex-1 basis-64">
+            <h3 className="text-sm font-semibold text-[#f4f2ee]">Gia nhập Công hội Mạo Hiểm Giả</h3>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#cfc9be]">
+              Miễn phí. Mở nhiệm vụ ngày, nhiệm vụ tháng và ủy thác săn Boss; điểm thành tích giúp thăng hạng F → SSS.
+            </p>
+          </div>
           <button
             onClick={store.registerAdventurerGuild}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 px-6 py-2.5 text-sm font-black text-slate-950 shadow-lg cursor-pointer hover:brightness-110"
+            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-[8px] bg-[#d4a853] px-4 text-xs font-semibold text-[#12100e] cursor-pointer hover:brightness-105"
           >
-            <ScrollText className="h-4 w-4" /> Ký Khế Ước Gia Nhập Công Hội (Miễn Phí)
+            <ScrollText className="h-4 w-4 stroke-[1.5]" /> Ký khế ước gia nhập
           </button>
         </div>
       ) : (
@@ -114,7 +113,7 @@ export const AdventurerGuildPanel: React.FC = () => {
               <span className="text-sm font-black text-white">
                 Mạo Hiểm Giả {char.name}
               </span>
-              <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+              <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-300">
                 ✓ Đã Đăng Ký
               </span>
             </div>
@@ -143,7 +142,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                 🛡️ Bảo Vật Hộ Mệnh: {artifactTotalCount}
               </span>
             </div>
-            <p className="mt-1 text-[10px] text-slate-400">
+            <p className="mt-1 text-[11px] text-slate-400">
               {artifactTotalCount > 0
                 ? 'Bạn đang có Bùa Thế Mạng / Bảo Vật Hồi Sinh trong túi đồ — sẽ tự kích hoạt bảo vệ khi cận tử hoặc HP chạm 0!'
                 : 'Cẩn thận! Không còn Bảo Vật Hồi Sinh: chết là mất nhân vật vĩnh viễn!'}
@@ -264,17 +263,17 @@ export const AdventurerGuildPanel: React.FC = () => {
                       <RankBadge rank={q.rank} size="sm" />
                       <span>{q.title}</span>
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-300">+{q.rewardAdvPoints} Thành Tích</span>
+                    <span className="text-[11px] font-bold text-emerald-300">+{q.rewardAdvPoints} Thành Tích</span>
                   </div>
 
                   {npc && (
-                    <div className="mt-1 text-[10px] font-bold" style={{ color: npc.color }}>
+                    <div className="mt-1 text-[11px] font-bold" style={{ color: npc.color }}>
                       {npc.icon} Phát bởi: {npc.name}
                     </div>
                   )}
                   <p className="mt-1 text-[11px] text-slate-300 leading-snug">{q.desc}</p>
 
-                  <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
                     <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-300">+{scaleStrictGoldReward(q.rewardGold, 'quest')} LT</span>
                     <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-cyan-300">+{q.rewardExp} EXP</span>
                     {(q.rewardItemIds ?? []).map((rw) => (
@@ -300,7 +299,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                       </button>
                     ) : (
                       <div className="space-y-1">
-                        <div className="flex justify-between text-[10px] font-bold text-cyan-300">
+                        <div className="flex justify-between text-[11px] font-bold text-cyan-300">
                           <span>Đang thực hiện</span>
                           <span>
                             {active.progress}/{q.target}
@@ -346,7 +345,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                   <div className="font-extrabold text-sm" style={{ color: n.color }}>
                     {n.name}
                   </div>
-                  <div className="text-[10px] font-bold text-slate-400">{n.title}</div>
+                  <div className="text-[11px] font-bold text-slate-400">{n.title}</div>
                 </div>
               </div>
               <p className="text-[11px] text-slate-300">{n.desc}</p>
@@ -387,11 +386,11 @@ export const AdventurerGuildPanel: React.FC = () => {
                           {def.icon} {def.name}
                         </span>
                       </span>
-                      <span className="text-[10px] font-bold text-emerald-300">Có x{owned}</span>
+                      <span className="text-[11px] font-bold text-emerald-300">Có x{owned}</span>
                     </div>
                     <div className="mt-1">
                       <span
-                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-black ${
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-black ${
                           isRevive ? 'bg-amber-500/20 text-amber-300' : 'bg-cyan-500/20 text-cyan-300'
                         }`}
                       >
@@ -428,7 +427,7 @@ export const AdventurerGuildPanel: React.FC = () => {
         return (
           <div className="space-y-3 text-xs">
             <div className="lg-card rounded-2xl p-3.5 text-slate-200">
-              <b>🎓 Lộ Trình Tân Thủ Vạn Giới (8 Bước):</b> Làm lần lượt hoặc tùy ý để làm quen toàn bộ chiến đấu, nghề nghiệp, sinh tồn, chợ và mở khóa danh hiệu khởi đầu.
+              <b>Lộ Trình Tân Thủ Vạn Giới (8 Bước):</b> Làm lần lượt hoặc tùy ý để làm quen toàn bộ chiến đấu, nghề nghiệp, sinh tồn, chợ và mở khóa danh hiệu khởi đầu.
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {TUTORIAL_QUESTS.map((tq) => {
@@ -448,7 +447,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                           Bước {tq.step}: {tq.title}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                             claimed
                               ? 'bg-emerald-500/20 text-emerald-300'
                               : done
@@ -460,8 +459,8 @@ export const AdventurerGuildPanel: React.FC = () => {
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] text-slate-300 leading-snug">{tq.desc}</p>
-                      <div className="mt-1.5 text-[10px] text-amber-200/90">💡 Mẹo: {tq.guideHint}</div>
-                      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                      <div className="mt-1.5 text-[11px] text-amber-200/90">Mẹo: {tq.guideHint}</div>
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
                         <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-200">+{scaleStrictGoldReward(tq.rewardGold, 'quest')} LT</span>
                         <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">+{tq.rewardExp} EXP</span>
                         {tq.rewardSkillPoints && (
@@ -472,7 +471,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                             {...sysTipHandlers(buildTitleTooltip(tDef, false, false), `tut_tl_${tDef.id}`)}
                             className="rounded bg-purple-500/20 px-1.5 py-0.5 text-purple-200 cursor-help"
                           >
-                            🏅 {tDef.name}
+                            {tDef.name}
                           </span>
                         )}
                       </div>
@@ -484,7 +483,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                           onClick={() => store.setActiveModal(tq.quickModal!)}
                           className="lg-btn-ghost flex-1 rounded-xl py-1.5 text-[11px] font-semibold cursor-pointer"
                         >
-                          Mở Tính Năng →
+                          Mở ngay
                         </button>
                       )}
                       {done && !claimed && (
@@ -492,7 +491,7 @@ export const AdventurerGuildPanel: React.FC = () => {
                           onClick={() => store.claimTutorialReward(tq.id)}
                           className="lg-btn-primary flex-1 rounded-xl py-1.5 text-[11px] font-bold cursor-pointer"
                         >
-                          🎁 Nhận Thưởng Tân Thủ
+                          Nhận thưởng
                         </button>
                       )}
                     </div>
@@ -536,14 +535,14 @@ export const AdventurerGuildPanel: React.FC = () => {
                           <RankBadge rank={hq.rank} size="sm" />
                           <span>{discovered ? hq.title : '??? Bí Ẩn Chưa Khai Mở'}</span>
                         </span>
-                        <span className="text-[10px] font-bold text-slate-400">
+                        <span className="text-[11px] font-bold text-slate-400">
                           {claimed ? '✓ Đã Nhận' : discovered ? '✨ Đã Khai Mở!' : 'Ẩn'}
                         </span>
                       </div>
                       <p className="mt-1.5 text-[11px] leading-snug text-slate-300 italic">
                         {discovered ? hq.desc : `Manh mối: “${hq.riddleHint}”`}
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
                         <span className="rounded bg-yellow-500/15 px-1.5 py-0.5 text-yellow-200">+{scaleStrictGoldReward(hq.rewardGold, 'quest')} LT</span>
                         <span className="rounded bg-white/10 px-1.5 py-0.5 text-slate-200">+{hq.rewardExp} EXP</span>
                         {tDef && (

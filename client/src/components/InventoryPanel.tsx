@@ -228,7 +228,7 @@ export const InventoryPanel: React.FC = () => {
                           <>
                             <span
                               {...sysTipHandlers(buildRaceTooltip(rDef), 'inv_race')}
-                              className="rounded-md border px-1.5 py-0.5 text-[10px] font-bold cursor-help"
+                              className="rounded-md border px-1.5 py-0.5 text-[11px] font-bold cursor-help"
                               style={{ borderColor: `${rDef.color}66`, color: rDef.color, backgroundColor: `${rDef.color}15` }}
                             >
                               {rDef.icon} {rDef.shortName}
@@ -236,7 +236,7 @@ export const InventoryPanel: React.FC = () => {
                             {cDef && (
                               <span
                                 title={`${cDef.roleLabel} · ${cDef.partyAuraText}`}
-                                className="rounded-md border px-1.5 py-0.5 text-[10px] font-semibold cursor-help"
+                                className="rounded-md border px-1.5 py-0.5 text-[11px] font-semibold cursor-help"
                                 style={{ borderColor: `${cDef.color}66`, color: cDef.color, backgroundColor: `${cDef.color}18` }}
                               >
                                 {cDef.name}
@@ -253,7 +253,7 @@ export const InventoryPanel: React.FC = () => {
                     {char.activeTitleId && TITLE_MAP[char.activeTitleId] && (
                       <div
                         {...sysTipHandlers(buildTitleTooltip(TITLE_MAP[char.activeTitleId], true, true), 'hero_active_title')}
-                        className="mt-0.5 inline-block rounded border border-amber-400/40 bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-200 cursor-help"
+                        className="mt-0.5 inline-block rounded border border-amber-400/40 bg-amber-400/15 px-1.5 py-0.5 text-[11px] font-bold text-amber-200 cursor-help"
                       >
                         {TITLE_MAP[char.activeTitleId].icon} {TITLE_MAP[char.activeTitleId].name}
                       </div>
@@ -290,17 +290,17 @@ export const InventoryPanel: React.FC = () => {
                         }}
                       >
                         {rank && (
-                          <span className="absolute left-0.5 top-0.5">
-                            <RankBadge rank={rank} size="sm" />
+                          <span className="absolute left-1 top-0.5 font-mono-num text-[11px] font-bold" style={{ color: RANK_META[rank].color }}>
+                            {rank}
                           </span>
                         )}
                         {eq?.enhanceLevel ? (
-                          <span className="absolute right-1 top-0.5 text-[9px] font-bold text-[#f0cb78]">
+                          <span className="absolute right-1 top-0.5 text-[11px] font-bold text-[#f0cb78]">
                             +{eq.enhanceLevel}
                           </span>
                         ) : null}
                         <ItemCategoryIcon category={eq ? eq.category : slot === 'weapon' ? 'equipment' : 'material'} className="h-4 w-4" />
-                        <span className="mt-0.5 text-[9px] font-medium text-[#e0dbd2] truncate w-full">
+                        <span className="mt-0.5 text-[11px] font-medium text-[#e0dbd2] truncate w-full">
                           {eq ? eq.name.split(' ').slice(-2).join(' ') : SLOT_LABELS[slot].label}
                         </span>
                       </button>
@@ -319,7 +319,7 @@ export const InventoryPanel: React.FC = () => {
                       <span className="truncate">{char.name}</span>
                       <RankBadge rank={charRank} size="sm" />
                     </div>
-                    <div className="font-mono-num text-[9.5px] text-[#9c968c]">
+                    <div className="font-mono-num text-[11px] text-[#9c968c]">
                       Lv.{char.level} · LC <b className="text-[#d4a853]">{derived.powerScore.toLocaleString()}</b>
                     </div>
                   </div>
@@ -342,17 +342,17 @@ export const InventoryPanel: React.FC = () => {
                         }}
                       >
                         {rank && (
-                          <span className="absolute left-0.5 top-0.5">
-                            <RankBadge rank={rank} size="sm" />
+                          <span className="absolute left-1 top-0.5 font-mono-num text-[11px] font-bold" style={{ color: RANK_META[rank].color }}>
+                            {rank}
                           </span>
                         )}
                         {eq?.enhanceLevel ? (
-                          <span className="absolute right-1 top-0.5 text-[9px] font-bold text-[#f0cb78]">
+                          <span className="absolute right-1 top-0.5 text-[11px] font-bold text-[#f0cb78]">
                             +{eq.enhanceLevel}
                           </span>
                         ) : null}
                         <ItemCategoryIcon category={eq ? eq.category : slot === 'accessory' ? 'artifact' : 'equipment'} className="h-4 w-4" />
-                        <span className="mt-0.5 text-[9px] font-medium text-[#e0dbd2] truncate w-full">
+                        <span className="mt-0.5 text-[11px] font-medium text-[#e0dbd2] truncate w-full">
                           {eq ? eq.name.split(' ').slice(-2).join(' ') : SLOT_LABELS[slot].label}
                         </span>
                       </button>
@@ -363,7 +363,7 @@ export const InventoryPanel: React.FC = () => {
             </div>
 
             {/* Free Stat Point Upgrade Panel */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div data-tour="stats" className="rounded-xl border border-slate-800 bg-slate-950 p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-extrabold text-amber-300">
                   Thuộc Tính Tự Do:{' '}
@@ -374,7 +374,7 @@ export const InventoryPanel: React.FC = () => {
                 <button
                   onClick={store.resetAllocatedStats}
                   title="Tẩy điểm (100 LT)"
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:border-amber-400 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:border-amber-400 cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" /> Tẩy (100 LT)
                 </button>
@@ -399,23 +399,23 @@ export const InventoryPanel: React.FC = () => {
                             {meta.short}
                           </span>
                           <span className="ml-1.5 font-bold text-white">{total}</span>
-                          {allocVal > 0 && <span className="ml-1 text-[10px] text-emerald-400">+{allocVal}</span>}
+                          {allocVal > 0 && <span className="ml-1 text-[11px] text-emerald-400">+{allocVal}</span>}
                         </div>
-                        {showFull && <div className="mt-0.5 text-[10px] leading-tight text-slate-400">{meta.desc}</div>}
+                        {showFull && <div className="mt-0.5 text-[11px] leading-tight text-slate-400">{meta.desc}</div>}
                       </div>
 
                       <div className="flex gap-1">
                         <button
                           disabled={unspent < 1}
                           onClick={() => store.allocateStat(k, 1)}
-                          className="rounded bg-emerald-500/20 border border-emerald-400/50 px-1.5 py-0.5 text-[10px] font-black text-emerald-200 disabled:opacity-25 cursor-pointer hover:bg-emerald-500/35"
+                          className="rounded bg-emerald-500/20 border border-emerald-400/50 px-1.5 py-0.5 text-[11px] font-black text-emerald-200 disabled:opacity-25 cursor-pointer hover:bg-emerald-500/35"
                         >
                           +1
                         </button>
                         <button
                           disabled={unspent < 5}
                           onClick={() => store.allocateStat(k, 5)}
-                          className="rounded bg-amber-500/20 border border-amber-400/50 px-1.5 py-0.5 text-[10px] font-black text-amber-200 disabled:opacity-25 cursor-pointer hover:bg-amber-500/35"
+                          className="rounded bg-amber-500/20 border border-amber-400/50 px-1.5 py-0.5 text-[11px] font-black text-amber-200 disabled:opacity-25 cursor-pointer hover:bg-amber-500/35"
                         >
                           +5
                         </button>
@@ -466,7 +466,7 @@ export const InventoryPanel: React.FC = () => {
                       <RankBadge rank={t.rarity} />
                       <span className="font-bold text-slate-200">{t.name}</span>
                     </div>
-                    {showFull && <div className="mt-0.5 text-[10px] text-slate-400">{t.description}</div>}
+                    {showFull && <div className="mt-0.5 text-[11px] text-slate-400">{t.description}</div>}
                   </div>
                 );
               })}
@@ -480,7 +480,7 @@ export const InventoryPanel: React.FC = () => {
               <div className="space-y-1.5 rounded-[10px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <div className="relative flex-1 min-w-[140px]">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7c776e]" />
+                    <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9c968c]" />
                     <input
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
@@ -501,7 +501,7 @@ export const InventoryPanel: React.FC = () => {
                   </select>
                   <button
                     onClick={store.sellJunkItems}
-                    className="inline-flex items-center gap-1 rounded-[7px] border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-[7px] border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" /> Bán rác
                   </button>
@@ -521,7 +521,7 @@ export const InventoryPanel: React.FC = () => {
                     <button
                       key={f.id}
                       onClick={() => setFilter(f.id)}
-                      className={`rounded-[6px] px-2 py-0.5 text-[10px] font-medium cursor-pointer ${
+                      className={`rounded-[6px] px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
                         filter === f.id ? 'bg-[#d4a853] text-[#12100e]' : 'bg-[#1c1c21] text-[#b5b0a6] hover:text-[#f4f2ee]'
                       }`}
                     >
@@ -531,11 +531,11 @@ export const InventoryPanel: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-[10px] text-[#7c776e] mr-0.5">Hạng:</span>
+                  <span className="text-[11px] text-[#9c968c] mr-0.5">Hạng:</span>
                   <button
                     onClick={() => setRankFilter('all')}
-                    className={`rounded-[5px] px-1.5 py-0.5 text-[10px] font-medium cursor-pointer ${
-                      rankFilter === 'all' ? 'bg-[#f4f2ee] text-[#0f0f11]' : 'bg-[#19191d] text-[#8d877e]'
+                    className={`rounded-[5px] px-1.5 py-0.5 text-[11px] font-medium cursor-pointer ${
+                      rankFilter === 'all' ? 'bg-[#f4f2ee] text-[#0f0f11]' : 'bg-[#19191d] text-[#a39d93]'
                     }`}
                   >
                     Mọi
@@ -544,14 +544,14 @@ export const InventoryPanel: React.FC = () => {
                     <button
                       key={rk}
                       onClick={() => setRankFilter(rk)}
-                      className={`rounded-[5px] px-1.5 py-0.5 font-mono-num text-[10px] font-medium cursor-pointer ${
-                        rankFilter === rk ? 'bg-[#d4a853] text-[#12100e]' : 'bg-[#19191d] text-[#8d877e] hover:text-[#f4f2ee]'
+                      className={`rounded-[5px] px-1.5 py-0.5 font-mono-num text-[11px] font-medium cursor-pointer ${
+                        rankFilter === rk ? 'bg-[#d4a853] text-[#12100e]' : 'bg-[#19191d] text-[#a39d93] hover:text-[#f4f2ee]'
                       }`}
                     >
                       {rk}
                     </button>
                   ))}
-                  <span className="ml-auto font-mono-num text-[10px] text-[#7c776e]">
+                  <span className="ml-auto font-mono-num text-[11px] text-[#9c968c]">
                     {filteredItems.length} món
                   </span>
                 </div>
@@ -576,20 +576,20 @@ export const InventoryPanel: React.FC = () => {
                         background: meta.bg,
                       }}
                     >
-                      <span className="absolute left-1 top-1">
-                        <RankBadge rank={rank} size="sm" />
+                      <span className="absolute left-1.5 top-0.5 font-mono-num text-[11px] font-bold" style={{ color: meta.color }}>
+                        {rank}
                       </span>
                       {item.enhanceLevel ? (
-                        <span className="absolute right-1 top-0.5 text-[9px] font-bold text-[#f0cb78]">
+                        <span className="absolute right-1 top-0.5 text-[11px] font-bold text-[#f0cb78]">
                           +{item.enhanceLevel}
                         </span>
                       ) : null}
                       <ItemCategoryIcon category={item.category} className="h-5 w-5" />
-                      <span className="mt-1 w-full truncate px-0.5 text-center text-[9px] font-medium text-[#e8e3da]">
+                      <span className="mt-1 w-full truncate px-0.5 text-center text-[11px] font-medium text-[#e8e3da]">
                         {item.name}
                       </span>
                       {item.quantity > 1 && (
-                        <span className="absolute bottom-0.5 right-1 rounded bg-[#0c0c0f]/85 px-1 font-mono-num text-[9px] font-semibold text-[#f4f2ee]">
+                        <span className="absolute bottom-0.5 right-1 rounded bg-[#0c0c0f]/85 px-1 font-mono-num text-[11px] font-semibold text-[#f4f2ee]">
                           x{item.quantity}
                         </span>
                       )}
@@ -597,7 +597,7 @@ export const InventoryPanel: React.FC = () => {
                   );
                 })}
                 {filteredItems.length === 0 && (
-                  <div className="col-span-full py-10 text-center text-xs text-[#7c776e]">
+                  <div className="col-span-full py-10 text-center text-xs text-[#9c968c]">
                     Không tìm thấy vật phẩm khớp bộ lọc.
                   </div>
                 )}
@@ -794,7 +794,7 @@ export const InventoryPanel: React.FC = () => {
                       <RankBadge rank={rank} size="sm" />
                     </div>
 
-                    <div className="mt-1 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-bold">
                       <span className="rounded bg-slate-900 px-1.5 py-0.5 text-cyan-300">
                         DMG x{meta.skillDmgMult}
                       </span>
@@ -807,9 +807,9 @@ export const InventoryPanel: React.FC = () => {
                     </div>
 
                     {showFull && (
-                      <div className="mt-1.5 space-y-1 rounded-lg border border-slate-800/80 bg-slate-900/70 p-2 text-[10px] text-slate-300">
+                      <div className="mt-1.5 space-y-1 rounded-lg border border-slate-800/80 bg-slate-900/70 p-2 text-[11px] text-slate-300">
                         <div>{sk.description}</div>
-                        <div className="flex flex-wrap gap-1.5 text-[9px] font-bold text-cyan-300">
+                        <div className="flex flex-wrap gap-1.5 text-[11px] font-bold text-cyan-300">
                           <span>Hệ: {sk.archetype}</span>
                           <span>• Scale: {sk.scalingStat}</span>
                           <span>• Tầm: {sk.range}px</span>
@@ -820,7 +820,7 @@ export const InventoryPanel: React.FC = () => {
 
                     {unlocked && (
                       <div className="mt-2">
-                        <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
+                        <div className="flex justify-between text-[11px] text-slate-400 mb-0.5">
                           <span>Thuần thục</span>
                           <span>{rank === 'SSS' ? 'CỰC ĐẠI (SSS)' : `${mastery}/${maxMastery}`}</span>
                         </div>
@@ -942,12 +942,12 @@ export const InventoryPanel: React.FC = () => {
                           {br.icon} {br.name}
                         </span>
                         {isRec && (
-                          <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
+                          <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[11px] font-black text-amber-300">
                             ⭐ Hợp Tộc/HT
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-[10px] text-slate-300 leading-snug">{br.shortDesc}</p>
+                      <p className="mt-1 text-[11px] text-slate-300 leading-snug">{br.shortDesc}</p>
                     </div>
 
                     <div className="space-y-2 flex-1">
@@ -979,7 +979,7 @@ export const InventoryPanel: React.FC = () => {
                                 {nd.icon} T{nd.tier}. {nd.name}
                               </span>
                               <span
-                                className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black ${
+                                className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-black ${
                                   unlocked
                                     ? 'bg-emerald-400 text-slate-950'
                                     : 'bg-slate-800 text-amber-300'
@@ -989,16 +989,16 @@ export const InventoryPanel: React.FC = () => {
                               </span>
                             </div>
                             {skName && (
-                              <div className="mt-0.5 text-[10px] font-bold text-cyan-300">
+                              <div className="mt-0.5 text-[11px] font-bold text-cyan-300">
                                 📖 {skName}
                               </div>
                             )}
-                            <div className="mt-1 text-[10px] text-slate-300 leading-snug">{nd.desc}</div>
+                            <div className="mt-1 text-[11px] text-slate-300 leading-snug">{nd.desc}</div>
                             {!unlocked && (
                               <button
                                 disabled={!canBuy}
                                 onClick={() => store.unlockSkillTreeNode(nd.id)}
-                                className={`mt-1.5 w-full rounded-lg py-1 text-[10px] font-extrabold transition ${
+                                className={`mt-1.5 w-full rounded-lg py-1 text-[11px] font-extrabold transition ${
                                   canBuy
                                     ? 'bg-emerald-400 text-slate-950 hover:brightness-110 cursor-pointer'
                                     : 'bg-slate-800 text-slate-500 cursor-not-allowed'
@@ -1037,7 +1037,7 @@ export const InventoryPanel: React.FC = () => {
                   <div className="font-bold text-white text-sm">
                     {GENDER_DEFS[bio.gender].icon} Hồ Sơ Ký Chủ: {bio.gender === 'female' ? 'Nữ Giới' : 'Nam Giới'} · {bio.age} Tuổi ({bio.ageStageLabel})
                   </div>
-                  <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                  <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
                     {bio.backgroundTitle} · {bio.birthplace}
                   </span>
                 </div>
@@ -1072,14 +1072,14 @@ export const InventoryPanel: React.FC = () => {
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold" style={{ color: cls.color }}>{cls.name}</span>
-                          <span className="rounded bg-[#222227] px-1.5 py-0.5 text-[10px] text-[#d6cfc3]">
+                          <span className="rounded bg-[#222227] px-1.5 py-0.5 text-[11px] text-[#d6cfc3]">
                             {cls.roleLabel}
                           </span>
                         </div>
                         <p className="text-[11px] text-[#d6cfc3] leading-snug">{cls.shortDesc}</p>
-                        <div className="text-[10px] text-[#b0a89b]">Cá nhân: <span className="text-[#f5f2eb]">{cls.soloBonusText}</span></div>
-                        <div className="text-[10px] text-[#7ed9ae]">Tổ đội: {cls.partyAuraText}</div>
-                        <div className="text-[10px] text-[#d4a853]">Chiêu Co-op: <b>{cls.roleSkillName}</b> — {cls.roleSkillDesc}</div>
+                        <div className="text-[11px] text-[#b0a89b]">Cá nhân: <span className="text-[#f5f2eb]">{cls.soloBonusText}</span></div>
+                        <div className="text-[11px] text-[#7ed9ae]">Tổ đội: {cls.partyAuraText}</div>
+                        <div className="text-[11px] text-[#d4a853]">Chiêu Co-op: <b>{cls.roleSkillName}</b> — {cls.roleSkillDesc}</div>
                       </div>
                       <button
                         type="button"
@@ -1129,7 +1129,7 @@ export const InventoryPanel: React.FC = () => {
                       <div>
                         <div className="flex items-center justify-between gap-2 font-bold" style={{ color: prof.color }}>
                           <span>{prof.icon} {prof.name}</span>
-                          {unlocked && <span className="text-[10px] text-emerald-300">✓ Đã mở</span>}
+                          {unlocked && <span className="text-[11px] text-emerald-300">✓ Đã mở</span>}
                         </div>
                         <p className="mt-1 text-[11px] text-slate-300 leading-snug">{prof.shortDesc}</p>
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -1139,7 +1139,7 @@ export const InventoryPanel: React.FC = () => {
                             return (
                               <span
                                 key={sk}
-                                className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-bold border ${
+                                className={`font-mono-num rounded px-1.5 py-0.5 text-[11px] font-bold border ${
                                   met
                                     ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
                                     : 'border-rose-400/40 bg-rose-500/15 text-rose-200'
@@ -1150,7 +1150,7 @@ export const InventoryPanel: React.FC = () => {
                             );
                           })}
                         </div>
-                        <div className="mt-1.5 text-[10px] text-amber-200/90 leading-snug">{prof.benefitSummary}</div>
+                        <div className="mt-1.5 text-[11px] text-amber-200/90 leading-snug">{prof.benefitSummary}</div>
                       </div>
                       {!unlocked && (
                         <button
@@ -1206,7 +1206,7 @@ export const InventoryPanel: React.FC = () => {
                           </span>
                           <RankBadge rank={tl.rarity} size="sm" />
                         </div>
-                        <div className="mt-0.5 text-[10px] text-slate-400">
+                        <div className="mt-0.5 text-[11px] text-slate-400">
                           {tl.isHiddenSource && !unlocked ? '🔒 Mở từ Nhiệm Vụ Ẩn bí mật' : tl.sourceLabel}
                         </div>
                         <p className="mt-1 text-[11px] text-slate-300 leading-snug">{tl.desc}</p>
@@ -1221,7 +1221,7 @@ export const InventoryPanel: React.FC = () => {
                           {equipped ? '✓ Đang Trang Bị (Tháo)' : 'Trang Bị Danh Hiệu'}
                         </button>
                       ) : (
-                        <div className="rounded-xl border border-white/10 bg-black/25 py-1 text-center text-[10px] font-semibold text-slate-400">
+                        <div className="rounded-xl border border-white/10 bg-black/25 py-1 text-center text-[11px] font-semibold text-slate-400">
                           Chưa Mở Khóa
                         </div>
                       )}

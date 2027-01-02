@@ -357,6 +357,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
           totalGoldSpent: (c.systemState?.totalGoldSpent ?? 0) + (res.duplicate ? 0 : res.totalPrice),
         },
       }));
+      store.completeTutorialStep('tut_market_trade');
 
       if (res.duplicate) {
         store.pushToast('Đã xử lý trước đó', `Đơn ${res.quantity}x ${res.itemName} đã được ghi nhận (chống mua đúp).`, 'system');
@@ -643,7 +644,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
               <span>Đơn giá: <strong className="text-[#d4a853]">{opts.unitPrice.toLocaleString()} LT</strong></span>
               {stockInfo && (
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${
+                  className={`rounded px-1.5 py-0.5 text-[11px] ${
                     stockInfo.remaining <= 0
                       ? 'bg-[#e5484d]/15 text-[#f2a3a6]'
                       : stockInfo.remaining <= 3
@@ -705,7 +706,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
               <span className="text-[#f2a3a6]">Thiếu {(totalPrice - char.gold).toLocaleString()} LT</span>
             )}
             {!bagCheck.ok && (
-              <span className="ml-2 inline-flex items-center gap-1 rounded bg-[#e5484d]/15 px-1.5 py-0.5 text-[10px] text-[#f2a3a6]">
+              <span className="ml-2 inline-flex items-center gap-1 rounded bg-[#e5484d]/15 px-1.5 py-0.5 text-[11px] text-[#f2a3a6]">
                 <AlertCircle className="h-3 w-3" />
                 Túi đầy ({slotsUsed}/{maxInventorySlots})
               </span>
@@ -782,7 +783,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
         {showLedger && (
           <div className="border-t border-[rgba(244,242,238,0.07)] pt-2 max-h-40 overflow-y-auto space-y-1 font-mono-num text-[11px]">
             {currencyLedger.length === 0 ? (
-              <div className="font-sans text-[#7c776e]">Chưa có giao dịch trong phiên này.</div>
+              <div className="font-sans text-[#9c968c]">Chưa có giao dịch trong phiên này.</div>
             ) : (
               currencyLedger.map((entry) => (
                 <div key={entry.id} className="flex items-center justify-between gap-2">
@@ -791,7 +792,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                     <span className={entry.delta >= 0 ? 'text-[#3ea875]' : 'text-[#f87171]'}>
                       {entry.delta >= 0 ? `+${entry.delta.toLocaleString()}` : entry.delta.toLocaleString()} LT
                     </span>
-                    <span className="text-[#7c776e]">(còn {entry.balanceAfter.toLocaleString()})</span>
+                    <span className="text-[#9c968c]">(còn {entry.balanceAfter.toLocaleString()})</span>
                   </span>
                 </div>
               ))
@@ -866,7 +867,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
             </button>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-12">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
             <div className="md:col-span-7 space-y-2">
               <h3 className="text-xs font-medium text-[#d4a853]">
                 Mặt hàng bày bán tại {activeStallMeta.label} ({activeStallItems.length} món)
@@ -941,7 +942,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                       </div>
                       <div className="flex shrink-0 gap-1">
                         {isProtected ? (
-                          <span className="rounded-[5px] border border-[rgba(244,242,238,0.1)] px-2 py-1 text-[10px] text-[#7c776e]">
+                          <span className="rounded-[5px] border border-[rgba(244,242,238,0.1)] px-2 py-1 text-[11px] text-[#9c968c]">
                             Khóa bán
                           </span>
                         ) : (
@@ -1050,7 +1051,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                 </div>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <h3 className="mb-2 text-xs font-medium text-[#aaa398]">
                     Bán vật phẩm trong túi
@@ -1420,7 +1421,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                         Túi đồ đang trống — hãy dò quái, câu cá hoặc thu hoạch để mang ra Chợ Đen bán.
                       </div>
                     ) : (
-                      <div className="grid gap-2 sm:grid-cols-2 max-h-[48vh] overflow-y-auto pr-1">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 max-h-[48vh] overflow-y-auto pr-1">
                         {char.inventory.map((it) => {
                           const isHot = blackMarket.wantedCategories.includes(it.category);
                           const mult = isHot ? blackMarket.hotMultiplier : 1.0;
@@ -1457,7 +1458,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                               </div>
                               <div className="flex shrink-0 gap-1">
                                 {isProtected ? (
-                                  <span className="rounded-[5px] border border-[rgba(244,242,238,0.1)] px-2 py-1 text-[10px] text-[#7c776e]">
+                                  <span className="rounded-[5px] border border-[rgba(244,242,238,0.1)] px-2 py-1 text-[11px] text-[#9c968c]">
                                     Khóa
                                   </span>
                                 ) : (
@@ -1512,7 +1513,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                 </button>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <h3 className="mb-2 text-xs font-medium text-[#aaa398]">Mua theo giá biến động</h3>
                   <div className="space-y-2 max-h-[48vh] overflow-y-auto pr-1">
@@ -1626,7 +1627,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                     </button>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {listings.map((lst) => {
                       const isMine = lst.sellerId === char.id;
                       const bagCheck =
@@ -1698,7 +1699,7 @@ export const MarketPanel: React.FC<MarketPanelProps> = ({ stallId, stallKind }) 
                   </div>
                 </>
               ) : (
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div className="space-y-2">
                     <h3 className="text-xs font-medium text-[#aaa398]">Đăng bán vật phẩm (1 cái/lần)</h3>
                     <div className="space-y-2 max-h-[50vh] overflow-y-auto">

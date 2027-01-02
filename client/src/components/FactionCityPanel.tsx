@@ -217,7 +217,7 @@ export const FactionCityPanel: React.FC = () => {
               <div className="rounded-2xl border border-amber-400/50 bg-slate-950 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="text-[10px] font-bold" style={{ color: GUILD_KIND_LABEL[myGuild.kind].color }}>
+                    <div className="text-[11px] font-bold" style={{ color: GUILD_KIND_LABEL[myGuild.kind].color }}>
                       {GUILD_KIND_LABEL[myGuild.kind].icon} {GUILD_KIND_LABEL[myGuild.kind].label} • Lv.{myGuild.level}
                     </div>
                     <h3 className="text-lg font-black text-white">{myGuild.name}</h3>
@@ -228,7 +228,7 @@ export const FactionCityPanel: React.FC = () => {
                       store.updateCharacter((c) => ({ ...c, guildId: null }));
                       await refreshAll();
                     }}
-                    className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[10px] font-bold text-rose-200 cursor-pointer"
+                    className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-200 cursor-pointer"
                   >
                     Rời Bang
                   </button>
@@ -277,7 +277,7 @@ export const FactionCityPanel: React.FC = () => {
                             {m.roleKey === 'leader' ? '👑 ' : ''}
                             {m.name}
                           </span>
-                          <span className="rounded bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-200">
+                          <span className="rounded bg-purple-500/20 px-2 py-0.5 text-[11px] font-bold text-purple-200">
                             {m.customTitle} ({m.contribution}đ)
                           </span>
                         </div>
@@ -291,7 +291,7 @@ export const FactionCityPanel: React.FC = () => {
                                   [m.charId]: { ...draft, roleKey: e.target.value as GuildRoleKey },
                                 }))
                               }
-                              className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[10px] text-white"
+                              className="rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-[11px] text-white"
                             >
                               {ROLE_OPTIONS.map((ro) => (
                                 <option key={ro.key} value={ro.key}>
@@ -308,7 +308,7 @@ export const FactionCityPanel: React.FC = () => {
                                 }))
                               }
                               placeholder="Danh hiệu..."
-                              className="flex-1 min-w-[80px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-white"
+                              className="flex-1 min-w-[80px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white"
                             />
                             <button
                               onClick={async () => {
@@ -321,7 +321,7 @@ export const FactionCityPanel: React.FC = () => {
                                 sfx.playSystemDing();
                                 await refreshAll();
                               }}
-                              className="rounded bg-cyan-400 px-2 py-1 text-[10px] font-black text-slate-950 cursor-pointer"
+                              className="rounded bg-cyan-400 px-2 py-1 text-[11px] font-black text-slate-950 cursor-pointer"
                             >
                               Bổ Nhiệm
                             </button>
@@ -396,7 +396,7 @@ export const FactionCityPanel: React.FC = () => {
                       <span className="font-black text-sm text-white">
                         {meta.icon} {g.name}
                       </span>
-                      <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                      <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-300">
                         Lv.{g.level}
                       </span>
                     </div>
@@ -485,14 +485,14 @@ export const FactionCityPanel: React.FC = () => {
                       {c.name}
                     </span>
                     <span
-                      className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
+                      className={`rounded px-1.5 py-0.5 text-[11px] font-black ${
                         c.isAutonomous ? 'bg-cyan-500/20 text-cyan-300' : 'bg-amber-500/20 text-amber-300'
                       }`}
                     >
                       {c.isAutonomous ? 'Tự Trị NPC' : 'Người Chơi'}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[10px] text-slate-400">
+                  <div className="mt-0.5 text-[11px] text-slate-400">
                     {ZONES[c.zone]?.name ?? c.zone} • Thành Chủ: {c.ownerName} • Thuế {c.taxRate}% • Quỹ {c.treasuryGold} LT
                   </div>
                 </button>
@@ -562,8 +562,8 @@ export const FactionCityPanel: React.FC = () => {
                       return (
                         <div key={bk} className="rounded-xl border border-slate-800 bg-slate-900/80 p-2 text-center">
                           <div className="text-lg">{bMeta.icon}</div>
-                          <div className="text-[10px] font-bold text-white truncate">{bMeta.name}</div>
-                          <div className="text-[10px] font-black text-amber-300">Lv.{lv}</div>
+                          <div className="text-[11px] font-bold text-white truncate">{bMeta.name}</div>
+                          <div className="text-[11px] font-black text-amber-300">Lv.{lv}</div>
                           {(isOwner || selectedCity.isAutonomous) && lv < 10 && (
                             <button
                               disabled={char.gold < cost}
@@ -577,7 +577,7 @@ export const FactionCityPanel: React.FC = () => {
                                   store.pushToast('Không thể nâng cấp', e instanceof Error ? e.message : 'Lỗi', 'warn');
                                 }
                               }}
-                              className="mt-1 w-full rounded bg-purple-400 py-0.5 text-[9px] font-black text-slate-950 disabled:opacity-40 cursor-pointer"
+                              className="mt-1 w-full rounded bg-purple-400 py-0.5 text-[11px] font-black text-slate-950 disabled:opacity-40 cursor-pointer"
                             >
                               +{cost} LT
                             </button>
@@ -679,7 +679,7 @@ export const FactionCityPanel: React.FC = () => {
                           <div className="font-bold text-white truncate">
                             {cm.item.icon} {cm.item.name}
                           </div>
-                          <div className="text-[10px] text-slate-400 truncate">
+                          <div className="text-[11px] text-slate-400 truncate">
                             {cm.isNpcStock ? '🤖 Hàng Thành Tự Trị' : `Bán bởi ${cm.sellerName}`}
                           </div>
                         </div>
@@ -702,7 +702,7 @@ export const FactionCityPanel: React.FC = () => {
                               store.pushToast('Không thể mua', e instanceof Error ? e.message : 'Lỗi', 'warn');
                             }
                           }}
-                          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-black text-slate-950 disabled:opacity-40 cursor-pointer"
+                          className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-black text-slate-950 disabled:opacity-40 cursor-pointer"
                         >
                           <Coins className="h-3 w-3" /> {cm.price} LT
                         </button>
@@ -827,7 +827,7 @@ export const FactionCityPanel: React.FC = () => {
                             {m.charId === myParty.leaderCharId ? '👑 ' : '⚔️ '}
                             {m.name}
                           </div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[11px] text-slate-400">
                             Cấp {m.level} • LC {m.powerScore.toLocaleString()}
                           </div>
                         </div>
@@ -883,7 +883,7 @@ export const FactionCityPanel: React.FC = () => {
                         <div>
                           <div className="font-black text-white">
                             🛡️ {p.name}{' '}
-                            <span className="ml-1 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] text-cyan-300">
+                            <span className="ml-1 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[11px] text-cyan-300">
                               {p.members.length}/4
                             </span>
                           </div>

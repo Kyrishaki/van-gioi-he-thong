@@ -459,7 +459,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
   const curGender = GENDER_DEFS[gender];
 
   return (
-    <div ref={scrollContainerRef} className="lg-backdrop h-dvh w-full overflow-y-auto px-4 py-6 pb-16">
+    <div ref={scrollContainerRef} className="lg-backdrop h-dvh w-full overflow-y-auto px-3 py-3 sm:px-4 sm:py-6">
       <div className="mx-auto max-w-6xl space-y-5">
         {isAdmin && (
           <div className="sys-panel sys-panel-gold flex flex-wrap items-center justify-between gap-2 rounded-[12px] px-4 py-2.5 text-xs">
@@ -518,7 +518,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
           <div className="grimoire-divider h-px w-full bg-[rgba(212,168,83,0.22)]" />
 
           {/* 4-Step Progress Bar */}
-          <nav aria-label="Tiến trình khởi tạo" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <nav aria-label="Tiến trình khởi tạo" className="grid grid-cols-4 gap-1.5 sm:gap-2">
             {STEP_META.map((item) => {
               const isCurrent = step === item.num;
               const isDone = step > item.num;
@@ -529,7 +529,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   type="button"
                   disabled={!canJump && !isCurrent}
                   onClick={() => canJump && setStep(item.num)}
-                  className={`flex items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left transition-colors ${
+                  className={`flex flex-col items-center gap-1.5 rounded-[10px] border px-1.5 py-2 text-center transition-colors sm:flex-row sm:gap-3 sm:px-3 sm:py-2.5 sm:text-left ${
                     isCurrent
                       ? 'border-[#d4a853]/70 bg-[#262421] text-[#efe9de]'
                       : isDone
@@ -1067,7 +1067,10 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   )}
                 </div>
 
-                <div className="flex justify-end pt-2">
+                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(239,233,222,0.1)] bg-[#1b1815] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
+                  <span className="min-w-0 text-xs text-[#b0a89b]">
+                    {nameStatus.available ? 'Bối cảnh, tộc hệ và xuất thân đã được gieo sẵn.' : 'Nhập đạo hiệu để tiếp tục.'}
+                  </span>
                   <button
                     type="button"
                     disabled={!nameStatus.available}
@@ -1075,7 +1078,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       sfx.playCoinFlip();
                       setStep(2);
                     }}
-                    className="lg-btn-primary inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold disabled:opacity-40 cursor-pointer"
+                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold disabled:opacity-40 cursor-pointer"
                   >
                     <span>Tiếp tục: Tung đồng xu</span>
                     <ArrowRight className="h-4 w-4 stroke-[1.75]" />
@@ -1100,18 +1103,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     <span className="font-mono-num rounded-[8px] border border-[#d4a853]/35 bg-[#d4a853]/10 px-3 py-1.5 text-xs font-medium text-[#d4a853]">
                       Tổng điểm: {totalStatsSum}
                     </span>
-                    {!(isAdmin && adminManualMode) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#d4a853]/30 bg-[#1a1712] px-3.5 py-2 text-xs text-[#d6cfc3]">
-                    <span>
-                      <b className="text-[#f5f2eb]">Còn {rerollsLeft} lượt tung lại</b> · Có thể quay lại Bước 1 mà không mất kết quả đã gieo.
-                    </span>
-                    <span className="text-[#eba0a6]">
-                      Tác dụng phụ Ma Xu: +0 điểm nhưng +1% Hút máu và +0.8% Bạo kích mỗi xu.
-                    </span>
-                  </div>
-                )}
-
-                {isAdmin && adminManualMode ? (
+                    {isAdmin && adminManualMode ? (
                       <div className="flex flex-wrap gap-1.5">
                         {[20, 40, 80, 200].map((v) => (
                           <button
@@ -1255,11 +1247,11 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   </div>
                 )}
 
-                <div className="flex justify-between pt-2">
+                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(239,233,222,0.1)] bg-[#1b1815] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-medium cursor-pointer"
+                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
                   >
                     <ArrowLeft className="h-3.5 w-3.5 stroke-[1.5]" />
                     <span>Quay lại</span>
@@ -1270,7 +1262,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       sfx.playCardReveal();
                       setStep(3);
                     }}
-                    className="lg-btn-primary inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
+                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
                   >
                     <span>Tiếp tục: Rút 3 thiên phú</span>
                     <ArrowRight className="h-4 w-4 stroke-[1.75]" />
@@ -1432,11 +1424,11 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   })}
                 </div>
 
-                <div className="flex justify-between pt-2">
+                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(239,233,222,0.1)] bg-[#1b1815] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-medium cursor-pointer"
+                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
                   >
                     <ArrowLeft className="h-3.5 w-3.5 stroke-[1.5]" />
                     <span>Quay lại</span>
@@ -1447,7 +1439,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       sfx.playSystemDing();
                       setStep(4);
                     }}
-                    className="lg-btn-primary inline-flex items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
+                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[10px] px-5 py-2.5 text-sm font-semibold cursor-pointer"
                   >
                     <span>Tiếp tục: Thức tỉnh Hệ Thống</span>
                     <ArrowRight className="h-4 w-4 stroke-[1.75]" />
@@ -1699,11 +1691,11 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                   </div>
                 )}
 
-                <div className="flex justify-between pt-2">
+                <div className="sticky -bottom-3 z-10 sm:-bottom-6 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[16px] border-t border-[rgba(239,233,222,0.1)] bg-[#1b1815] px-5 py-3 sm:-mx-6 sm:-mb-6 sm:px-6">
                   <button
                     type="button"
                     onClick={() => setStep(3)}
-                    className="lg-btn-ghost inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2 text-xs font-medium cursor-pointer"
+                    className="lg-btn-ghost inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 py-2 sm:px-4 text-xs font-medium cursor-pointer"
                   >
                     <ArrowLeft className="h-3.5 w-3.5 stroke-[1.5]" />
                     <span>Quay lại</span>
@@ -1712,7 +1704,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                     type="button"
                     disabled={submitting || systemRolling}
                     onClick={handleFinish}
-                    className="lg-btn-primary inline-flex items-center gap-2 rounded-[10px] px-6 py-2.5 text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                    className="lg-btn-primary inline-flex shrink-0 items-center gap-2 rounded-[10px] px-6 py-2.5 text-sm font-semibold disabled:opacity-50 cursor-pointer"
                   >
                     <Sparkles className="h-4 w-4 stroke-[1.5]" />
                     <span>{submitting ? 'Đang khai sinh...' : 'Bước vào Vạn Giới'}</span>
@@ -1794,7 +1786,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                       key={key}
                       className="rounded-[6px] border border-[rgba(239,233,222,0.08)] bg-[#161513] px-2 py-1.5 text-center"
                     >
-                      <div className="text-[10px] text-[#9c958a]">{STAT_META[key].short}</div>
+                      <div className="text-[11px] text-[#9c958a]">{STAT_META[key].short}</div>
                       <div className="font-mono-num text-xs font-semibold text-[#efe9de]">{val}</div>
                     </div>
                   );
@@ -1845,7 +1837,7 @@ export const CreationScreen: React.FC<Props> = ({ onCancel }) => {
                 </div>
               </div>
             ) : (
-              <div className="rounded-[8px] border border-[rgba(239,233,222,0.06)] bg-[#141311] px-3 py-2 text-[11px] text-[#7c776e]">
+              <div className="rounded-[8px] border border-[rgba(239,233,222,0.06)] bg-[#141311] px-3 py-2 text-[11px] text-[#9c968c]">
                 {step < 3 ? 'Thiên phú & Hệ thống sẽ thức tỉnh ở Bước 3 và 4.' : 'Hệ thống sẽ thức tỉnh ở Bước 4.'}
               </div>
             )}

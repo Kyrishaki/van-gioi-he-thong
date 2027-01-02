@@ -164,7 +164,7 @@ export const ExpeditionPanel: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <RankBadge rank={activeRoom.rank} size="sm" />
                 <span className="text-sm font-semibold text-[#f5f2eb] truncate">{activeRoom.expeditionName}</span>
-                <span className="rounded bg-[#25221c] px-2 py-0.5 text-[10px] text-[#d4a853] font-mono-num">
+                <span className="rounded bg-[#25221c] px-2 py-0.5 text-[11px] text-[#d4a853] font-mono-num">
                   Chặng {activeRoom.stage}/{activeRoom.totalStages}
                 </span>
                 <span className="text-[11px] text-[#b0a89b]">
@@ -247,29 +247,29 @@ export const ExpeditionPanel: React.FC = () => {
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="font-semibold text-[#f5f2eb] truncate">
-                        {m.name} {m.isAi && <span className="text-[10px] text-[#b0a89b]">(AI)</span>}
+                        {m.name} {m.isAi && <span className="text-[11px] text-[#b0a89b]">(AI)</span>}
                       </span>
-                      <span className="font-mono-num text-[10px] text-[#d4a853]">Lv.{m.level}</span>
+                      <span className="font-mono-num text-[11px] text-[#d4a853]">Lv.{m.level}</span>
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {cDef ? (
                         <span
-                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          className="rounded px-1.5 py-0.5 text-[11px] font-medium"
                           style={{ color: cDef.color, backgroundColor: `${cDef.color}20` }}
                         >
                           {cDef.name}
                         </span>
                       ) : (
-                        <span className="rounded bg-[#222227] px-1.5 py-0.5 text-[10px] text-[#b0a89b]">Chưa chọn Class</span>
+                        <span className="rounded bg-[#222227] px-1.5 py-0.5 text-[11px] text-[#b0a89b]">Chưa chọn Class</span>
                       )}
                       {m.professions.slice(0, 2).map((pid) => (
-                        <span key={pid} className="rounded bg-[#1a2420] px-1.5 py-0.5 text-[10px] text-[#7ed9ae]">
+                        <span key={pid} className="rounded bg-[#1a2420] px-1.5 py-0.5 text-[11px] text-[#7ed9ae]">
                           {PROFESSION_MAP[pid]?.name.split(' ')[0] ?? pid}
                         </span>
                       ))}
                     </div>
                     <div className="space-y-0.5">
-                      <div className="flex justify-between font-mono-num text-[10px]">
+                      <div className="flex justify-between font-mono-num text-[11px]">
                         <span className="text-[#b0a89b]">HP</span>
                         <span className="text-[#f5f2eb]">{m.hp}/{m.maxHp}</span>
                       </div>
@@ -277,7 +277,7 @@ export const ExpeditionPanel: React.FC = () => {
                         <div className="h-full bg-[#3ea875]" style={{ width: `${hpPct}%` }} />
                       </div>
                     </div>
-                    <div className="font-mono-num text-[10px] text-[#b0a89b]">Đóng góp: {m.contribution.toLocaleString()}</div>
+                    <div className="font-mono-num text-[11px] text-[#b0a89b]">Đóng góp: {m.contribution.toLocaleString()}</div>
                   </div>
                 );
               })}
@@ -340,7 +340,7 @@ export const ExpeditionPanel: React.FC = () => {
                             className="rounded-[7px] border border-[rgba(244,242,238,0.12)] bg-[#19191d] px-2.5 py-1.5 text-left hover:border-[#d4a853]/55 disabled:opacity-40 cursor-pointer"
                           >
                             <div className="font-medium text-[#f5f2eb]">{pr.name}</div>
-                            <div className="text-[10px] text-[#b0a89b]">{pr.roleHint}</div>
+                            <div className="text-[11px] text-[#b0a89b]">{pr.roleHint}</div>
                           </button>
                         );
                       })}
@@ -397,7 +397,7 @@ export const ExpeditionPanel: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5 text-[10px]">
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
                     {activeRoom.armorBreakTurns > 0 && (
                       <span className="rounded border border-[#ef4444]/40 bg-[#261416] px-2 py-0.5 text-[#fca5a5]">
                         Phá giáp ({activeRoom.armorBreakTurns}L)
@@ -431,7 +431,7 @@ export const ExpeditionPanel: React.FC = () => {
                         <Swords className="h-3.5 w-3.5 text-[#d4a853]" />
                         <span>Tấn công</span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#b0a89b]">Đánh thường + phối công</div>
+                      <div className="mt-0.5 text-[11px] text-[#b0a89b]">Đánh thường + phối công</div>
                     </button>
 
                     <button
@@ -450,7 +450,7 @@ export const ExpeditionPanel: React.FC = () => {
                         <Shield className="h-3.5 w-3.5 text-[#60a5fa] shrink-0" />
                         <span className="truncate">{myClassDef?.roleSkillName ?? 'Phá Giáp'}</span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#93c5fd]">
+                      <div className="mt-0.5 text-[11px] text-[#93c5fd]">
                         {myMember && myMember.roleSkillCd > 0 ? `Hồi ${myMember.roleSkillCd} lượt` : 'Chiêu Class'}
                       </div>
                     </button>
@@ -470,7 +470,7 @@ export const ExpeditionPanel: React.FC = () => {
                         <Wrench className="h-3.5 w-3.5 text-[#3ea875]" />
                         <span>Tiếp tế nghề</span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-[#7ed9ae]">
+                      <div className="mt-0.5 text-[11px] text-[#7ed9ae]">
                         {myMember && myMember.supplyCd > 0 ? `Hồi ${myMember.supplyCd} lượt` : 'Hồi máu / Buff toàn đội'}
                       </div>
                     </button>
@@ -568,11 +568,11 @@ export const ExpeditionPanel: React.FC = () => {
                     <div className="space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <RankBadge rank={ex.rank} size="sm" />
-                        <span className="font-mono-num text-[10px] text-[#d4a853]">Lv.{ex.minLevel}+</span>
+                        <span className="font-mono-num text-[11px] text-[#d4a853]">Lv.{ex.minLevel}+</span>
                       </div>
                       <div className="text-sm font-semibold text-[#f5f2eb]">{ex.name}</div>
                       <div className="text-[11px] text-[#b0a89b] leading-snug">{ex.desc}</div>
-                      <div className="font-mono-num text-[10px] text-[#7ed9ae] pt-0.5">
+                      <div className="font-mono-num text-[11px] text-[#7ed9ae] pt-0.5">
                         +{ex.rewardGold} LT · +{ex.rewardExp} EXP · Rương {ex.chestRank}
                       </div>
                     </div>
@@ -621,7 +621,7 @@ export const ExpeditionPanel: React.FC = () => {
                           <div className="flex items-center gap-2 font-semibold text-[#f5f2eb]">
                             <RankBadge rank={r.rank} size="sm" />
                             <span>{r.expeditionName}</span>
-                            <span className="font-mono-num text-[10px] text-[#b0a89b]">
+                            <span className="font-mono-num text-[11px] text-[#b0a89b]">
                               ({r.members.length}/4 · {ZONES[r.zoneId]?.name ?? r.zoneId})
                             </span>
                           </div>

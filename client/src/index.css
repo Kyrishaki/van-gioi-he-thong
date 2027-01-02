@@ -4,6 +4,37 @@
   --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-serif: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  /* Older panels use Tailwind's slate/emerald/cyan/amber utilities. Mapping them
+     here keeps every panel on the same neutral + gold palette. */
+  --color-slate-50: #f4f2ee;
+  --color-slate-100: #f4f2ee;
+  --color-slate-200: #e0dbd2;
+  --color-slate-300: #cfc9be;
+  --color-slate-400: #a8a297;
+  --color-slate-500: #9c968c;
+  --color-slate-600: #4a4a52;
+  --color-slate-700: #34343b;
+  --color-slate-800: #26262b;
+  --color-slate-900: #1b1b1f;
+  --color-slate-950: #121214;
+  --color-emerald-200: #a5dfc4;
+  --color-emerald-300: #7ed9ae;
+  --color-emerald-400: #4cc38a;
+  --color-emerald-500: #3ea875;
+  --color-emerald-950: #121e18;
+  --color-cyan-200: #b4d3ee;
+  --color-cyan-300: #93bfe6;
+  --color-cyan-400: #6fa8da;
+  --color-cyan-500: #5b9bd5;
+  --color-amber-200: #f0d9a4;
+  --color-amber-300: #f0cb78;
+  --color-amber-400: #d4a853;
+  --color-amber-500: #c2933c;
+  --color-yellow-200: #f0d9a4;
+  --color-yellow-300: #f0cb78;
+  --color-yellow-400: #d4a853;
+  --color-yellow-500: #c2933c;
 }
 
 :root {
@@ -269,6 +300,13 @@
   color: var(--text-secondary);
   background-color: var(--bg-raised);
   border: 1px solid var(--border-strong);
+}
+
+/* Keyboard hints only take space where there is a keyboard-sized layout */
+@media (max-width: 63.99rem) {
+  .combat-actions .sys-keycap {
+    display: none;
+  }
 }
 
 ::-webkit-scrollbar {

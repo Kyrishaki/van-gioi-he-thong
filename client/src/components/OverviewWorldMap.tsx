@@ -495,9 +495,9 @@ export const OverviewWorldMap: React.FC = () => {
               <path d="M0 -42 L8 -8 L42 0 L8 8 L0 42 L-8 8 L-42 0 L-8 -8 Z" fill="rgba(212,168,83,0.18)" stroke="#d4a853" strokeWidth="1.2" />
               <path d="M0 -42 L8 -8 L0 0 Z" fill="#d4a853" />
               <text x="0" y="-56" textAnchor="middle" fill="#d4a853" fontSize="13" fontWeight="700">B</text>
-              <text x="0" y="66" textAnchor="middle" fill="#7c776e" fontSize="11" fontWeight="600">N</text>
-              <text x="60" y="4" textAnchor="middle" fill="#7c776e" fontSize="11" fontWeight="600">Đ</text>
-              <text x="-60" y="4" textAnchor="middle" fill="#7c776e" fontSize="11" fontWeight="600">T</text>
+              <text x="0" y="66" textAnchor="middle" fill="#9c968c" fontSize="11" fontWeight="600">N</text>
+              <text x="60" y="4" textAnchor="middle" fill="#9c968c" fontSize="11" fontWeight="600">Đ</text>
+              <text x="-60" y="4" textAnchor="middle" fill="#9c968c" fontSize="11" fontWeight="600">T</text>
             </g>
 
             {/* Curved Neighbor Routes */}
@@ -552,7 +552,7 @@ export const OverviewWorldMap: React.FC = () => {
                   <circle
                     r={selected ? 19 : here ? 18 : 15}
                     fill="#141519"
-                    stroke={selected ? '#d4a853' : access.allowed ? dotColor : '#7c776e'}
+                    stroke={selected ? '#d4a853' : access.allowed ? dotColor : '#9c968c'}
                     strokeWidth={selected ? 3.5 : 2.5}
                     strokeDasharray={access.allowed ? undefined : '4 3'}
                   />
@@ -608,7 +608,7 @@ export const OverviewWorldMap: React.FC = () => {
       </div>
 
       {/* Compact Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#7c776e] shrink-0">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#9c968c] shrink-0">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#d4a853]" /> Đang đứng</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#3ea875]" /> Dễ (F–D)</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#d4a853]" /> Vừa (C–B)</span>
@@ -623,18 +623,18 @@ export const OverviewWorldMap: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 font-medium text-[#f4f2ee]">
             <MapPin className="h-3.5 w-3.5 stroke-[1.5] text-[#d4a853]" />
             <span>{selMeta.name}</span>
-            <span className="rounded bg-[#201d17] border border-[#d4a853]/35 px-1.5 py-0.5 text-[10px] text-[#d4a853]">
+            <span className="rounded bg-[#201d17] border border-[#d4a853]/35 px-1.5 py-0.5 text-[11px] text-[#d4a853]">
               {selCitadel.shortName}
             </span>
-            <span className="text-[#7c776e]">· {selRealm.name} · Lv.{selMeta.minLevel}+</span>
+            <span className="text-[#9c968c]">· {selRealm.name} · Lv.{selMeta.minLevel}+</span>
             {selMeta.baseThreat && (
               <span className="font-mono-num text-[#d4a853]">· x{selMeta.baseThreat.toFixed(2)}</span>
             )}
             {selOnlineCount > 0 && (
-              <span className="font-mono-num text-[10px] text-[#3ea875]">· {selOnlineCount} online</span>
+              <span className="font-mono-num text-[11px] text-[#3ea875]">· {selOnlineCount} online</span>
             )}
           </div>
-          <div className="text-[10px] text-[#9c968c] truncate">
+          <div className="text-[11px] text-[#9c968c] truncate">
             Quái riêng: {selCitadel.exclusiveMonsters.map((m) => m.name).join(' · ')} · Boss: <span className="text-[#fca5a5]">{selCitadel.citadelBoss.name}</span>
           </div>
           {!selAccess.allowed && (

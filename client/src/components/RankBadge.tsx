@@ -101,7 +101,7 @@ export const RankBadge: React.FC<Props> = ({ rank, size = 'xs', showLabel = fals
       ? 'h-7 px-2 gap-1 text-xs'
       : size === 'sm'
         ? 'h-6 px-2 gap-1 text-[11px]'
-        : 'h-5 px-1 gap-1 text-[10px]';
+        : 'h-5 px-1 gap-1 text-[11px]';
 
   const glyphPx = size === 'xs' ? 10 : 12;
 
@@ -109,7 +109,7 @@ export const RankBadge: React.FC<Props> = ({ rank, size = 'xs', showLabel = fals
     <span
       title={fullLabel}
       aria-label={fullLabel}
-      className={`font-mono-num inline-flex items-center justify-center rounded-[4px] font-semibold tracking-normal tabular-nums ${sizeCls}`}
+      className={`font-mono-num inline-flex shrink-0 items-center whitespace-nowrap justify-center rounded-[4px] font-semibold tracking-normal tabular-nums ${sizeCls}`}
       style={{
         color,
         backgroundColor,

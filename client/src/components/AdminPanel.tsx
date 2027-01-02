@@ -145,7 +145,7 @@ export const AdminPanel: React.FC = () => {
         <div className="space-y-4 text-xs">
           <div className="grid gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
-              <label className="block text-[10px] font-bold text-slate-400 mb-1">Cấp Độ (1–9999)</label>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Cấp Độ (1–9999)</label>
               <input
                 type="number"
                 min={1}
@@ -156,7 +156,7 @@ export const AdminPanel: React.FC = () => {
               />
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
-              <label className="block text-[10px] font-bold text-slate-400 mb-1">Linh Thạch (Gold)</label>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Linh Thạch (Gold)</label>
               <input
                 type="number"
                 min={0}
@@ -166,7 +166,7 @@ export const AdminPanel: React.FC = () => {
               />
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
-              <label className="block text-[10px] font-bold text-slate-400 mb-1">Điểm Kỹ Năng (SP)</label>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Điểm Kỹ Năng (SP)</label>
               <input
                 type="number"
                 min={0}
@@ -176,7 +176,7 @@ export const AdminPanel: React.FC = () => {
               />
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
-              <label className="block text-[10px] font-bold text-slate-400 mb-1">Điểm Tự Do</label>
+              <label className="block text-[11px] font-bold text-slate-400 mb-1">Điểm Tự Do</label>
               <input
                 type="number"
                 min={0}
@@ -224,7 +224,7 @@ export const AdminPanel: React.FC = () => {
               <div className="flex flex-wrap gap-1.5">
                 <button
                   onClick={() => setGoldVal((g) => g + 10000)}
-                  className="rounded-lg border border-yellow-400/50 bg-yellow-500/15 px-2 py-1 text-[10px] font-bold text-yellow-300 cursor-pointer"
+                  className="rounded-lg border border-yellow-400/50 bg-yellow-500/15 px-2 py-1 text-[11px] font-bold text-yellow-300 cursor-pointer"
                 >
                   +10,000 LT
                 </button>
@@ -234,7 +234,7 @@ export const AdminPanel: React.FC = () => {
                     onClick={() =>
                       setBaseStatsVal({ atk: v, def: v, int: v, agi: v, vit: v, luk: v, spi: v, cha: v })
                     }
-                    className="rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-2 py-1 text-[10px] font-bold text-cyan-200 cursor-pointer"
+                    className="rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-2 py-1 text-[11px] font-bold text-cyan-200 cursor-pointer"
                   >
                     Preset All {v}
                   </button>
@@ -244,7 +244,7 @@ export const AdminPanel: React.FC = () => {
                     setLevelVal(100);
                     setSpVal(30);
                   }}
-                  className="rounded-lg border border-purple-400/50 bg-purple-500/15 px-2 py-1 text-[10px] font-bold text-purple-200 cursor-pointer"
+                  className="rounded-lg border border-purple-400/50 bg-purple-500/15 px-2 py-1 text-[11px] font-bold text-purple-200 cursor-pointer"
                 >
                   Preset Lv.100 + 30 SP
                 </button>
@@ -351,7 +351,7 @@ export const AdminPanel: React.FC = () => {
                   <div className="font-extrabold truncate" style={{ color: z.accentColor }}>
                     {z.icon} {z.name}
                   </div>
-                  <div className="mt-0.5 text-[10px]" style={{ color: r.color }}>
+                  <div className="mt-0.5 text-[11px]" style={{ color: r.color }}>
                     {r.icon} {r.name} • Lv.{z.minLevel}+
                   </div>
                 </button>
@@ -538,7 +538,7 @@ export const AdminPanel: React.FC = () => {
                   <div className="font-bold text-white truncate">
                     {it.icon} {it.name}
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate">
+                  <div className="text-[11px] text-slate-400 truncate">
                     {it.templateId} • {it.category}
                   </div>
                 </div>

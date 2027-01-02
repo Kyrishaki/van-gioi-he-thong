@@ -57,7 +57,7 @@ export const ProgressionPanel: React.FC = () => {
         <button
           onClick={() => setTab('chapters')}
           className={`inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer ${
-            tab === 'chapters' ? 'bg-[#26262b] text-[#f4f2ee]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
+            tab === 'chapters' ? 'bg-[#26262b] text-[#f4f2ee]' : 'text-[#9c968c] hover:text-[#f4f2ee]'
           }`}
         >
           <Compass className="h-3.5 w-3.5" />
@@ -66,7 +66,7 @@ export const ProgressionPanel: React.FC = () => {
         <button
           onClick={() => setTab('fates')}
           className={`inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-medium cursor-pointer ${
-            tab === 'fates' ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
+            tab === 'fates' ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#9c968c] hover:text-[#f4f2ee]'
           }`}
         >
           <Sparkles className="h-3.5 w-3.5" />
@@ -91,7 +91,7 @@ export const ProgressionPanel: React.FC = () => {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="space-y-0.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#9c968c]">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9c968c]">
                       <span className="font-medium text-[#d4a853]">C{m.chapter}</span>
                       <span>· <b className="text-[#f4f2ee]">{m.featureLabel}</b></span>
                     </div>
@@ -99,12 +99,12 @@ export const ProgressionPanel: React.FC = () => {
                   </div>
 
                   {st.claimed ? (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#3ea875]/40 bg-[#122019] px-1.5 py-0.5 text-[10px] font-medium text-[#3ea875] shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#3ea875]/40 bg-[#122019] px-1.5 py-0.5 text-[11px] font-medium text-[#3ea875] shrink-0">
                       <CheckCircle2 className="h-3 w-3" />
                       <span>Đã nhận</span>
                     </span>
                   ) : st.unlockedViaFate ? (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#d4a853]/45 bg-[#241e12] px-1.5 py-0.5 text-[10px] font-medium text-[#f0cb78] shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#d4a853]/45 bg-[#241e12] px-1.5 py-0.5 text-[11px] font-medium text-[#f0cb78] shrink-0">
                       <Sparkles className="h-3 w-3" />
                       <span>Cơ duyên</span>
                     </span>
@@ -117,12 +117,12 @@ export const ProgressionPanel: React.FC = () => {
                       <span>Nhận & Mở</span>
                     </button>
                   ) : st.unlocked ? (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#3ea875]/40 bg-[#122019] px-1.5 py-0.5 text-[10px] font-medium text-[#3ea875] shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#3ea875]/40 bg-[#122019] px-1.5 py-0.5 text-[11px] font-medium text-[#3ea875] shrink-0">
                       <Unlock className="h-3 w-3" />
                       <span>Đã mở</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(244,242,238,0.1)] bg-[#19191d] px-1.5 py-0.5 font-mono-num text-[10px] text-[#9c968c] shrink-0">
+                    <span className="inline-flex items-center gap-1 rounded-[5px] border border-[rgba(244,242,238,0.1)] bg-[#19191d] px-1.5 py-0.5 font-mono-num text-[11px] text-[#9c968c] shrink-0">
                       <Lock className="h-2.5 w-2.5" />
                       <span>{st.current}/{st.target}</span>
                     </span>
@@ -130,9 +130,9 @@ export const ProgressionPanel: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
                     <span className="text-[#b5b0a6] truncate">{m.requirementLabel}</span>
-                    <span className="font-mono-num text-[#7c776e] shrink-0">{st.percent}%</span>
+                    <span className="font-mono-num text-[#9c968c] shrink-0">{st.percent}%</span>
                   </div>
                   <div className="h-1 w-full rounded bg-[#0c0c0f] overflow-hidden">
                     <div
@@ -145,7 +145,7 @@ export const ProgressionPanel: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono-num">
+                <div className="flex flex-wrap items-center gap-1 text-[11px] font-mono-num">
                   <span className="rounded bg-[#1a1a1e] px-1.5 py-0.5 text-[#d4a853]">+{m.rewardGold} LT</span>
                   <span className="rounded bg-[#1a1a1e] px-1.5 py-0.5 text-[#7dd3fc]">+{m.rewardExp} EXP</span>
                   {m.rewardItems.map((it) => (
@@ -175,7 +175,7 @@ export const ProgressionPanel: React.FC = () => {
                   <span className={`font-semibold leading-snug ${found ? 'text-[#f0cb78]' : 'text-[#9c968c]'}`}>
                     {found ? m.fateTitle : 'Chưa khám phá'}
                   </span>
-                  <span className="rounded bg-[#1b1b1f] px-1.5 py-0.5 text-[10px] text-[#b5b0a6] shrink-0">
+                  <span className="rounded bg-[#1b1b1f] px-1.5 py-0.5 text-[11px] text-[#b5b0a6] shrink-0">
                     {m.featureLabel.split(' ')[0]}
                   </span>
                 </div>

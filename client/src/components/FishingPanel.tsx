@@ -473,7 +473,7 @@ export const FishingPanel: React.FC = () => {
                   <span className="font-medium text-[#f4f2ee]">Nâng lên [{nextRod.rank}] {nextRod.name}</span>
                   <span className="font-mono-num font-medium text-[#d4a853]">{getStrictCraftFee(nextRod.upgradeGold)} LT</span>
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono-num text-[10px]">
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono-num text-[11px]">
                   {nextRod.upgradeMaterials.map((m) => {
                     const have = store.countTemplateInInventory(m.templateId);
                     return (
@@ -502,7 +502,7 @@ export const FishingPanel: React.FC = () => {
                 disabled={phase !== 'idle'}
                 onClick={() => setMode('bait')}
                 className={`rounded-[6px] py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                  mode === 'bait' ? 'bg-[#26262b] text-[#3ea875]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
+                  mode === 'bait' ? 'bg-[#26262b] text-[#3ea875]' : 'text-[#9c968c] hover:text-[#f4f2ee]'
                 }`}
               >
                 Câu Mồi Tươi
@@ -512,7 +512,7 @@ export const FishingPanel: React.FC = () => {
                 disabled={phase !== 'idle'}
                 onClick={() => setMode('lure')}
                 className={`rounded-[6px] py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                  mode === 'lure' ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#7c776e] hover:text-[#f4f2ee]'
+                  mode === 'lure' ? 'bg-[#26262b] text-[#d4a853]' : 'text-[#9c968c] hover:text-[#f4f2ee]'
                 }`}
               >
                 Câu Lure (Mồi giả)
@@ -521,12 +521,12 @@ export const FishingPanel: React.FC = () => {
 
             {mode === 'bait' ? (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7c776e]">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#9c968c]">
                   <span>{showBuySupplies ? 'Tất cả mồi tươi' : 'Mồi đang có'}</span>
                   <button
                     type="button"
                     onClick={() => setShowBuySupplies((v) => !v)}
-                    className="text-[10px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                    className="text-[11px] font-medium text-[#d4a853] hover:underline cursor-pointer"
                   >
                     {showBuySupplies ? 'Chỉ hiện đang có' : '+ Mua mồi'}
                   </button>
@@ -551,7 +551,7 @@ export const FishingPanel: React.FC = () => {
                             x{count}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between text-[10px] font-mono-num">
+                        <div className="flex items-center justify-between text-[11px] font-mono-num">
                           <span className="text-[#9c968c]">+{b.luckBonus} LUK</span>
                           <button
                             type="button"
@@ -571,12 +571,12 @@ export const FishingPanel: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7c776e]">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#9c968c]">
                   <span>{showBuySupplies ? 'Tất cả Lure' : 'Lure đang có'}</span>
                   <button
                     type="button"
                     onClick={() => setShowBuySupplies((v) => !v)}
-                    className="text-[10px] font-medium text-[#d4a853] hover:underline cursor-pointer"
+                    className="text-[11px] font-medium text-[#d4a853] hover:underline cursor-pointer"
                   >
                     {showBuySupplies ? 'Chỉ hiện đang có' : '+ Mua Lure'}
                   </button>
@@ -606,7 +606,7 @@ export const FishingPanel: React.FC = () => {
                         <div className="h-1 w-full rounded bg-[#0c0c0f] overflow-hidden">
                           <div className="h-full bg-[#d4a853]" style={{ width: `${durPct}%` }} />
                         </div>
-                        <div className="flex items-center justify-between text-[10px] font-mono-num">
+                        <div className="flex items-center justify-between text-[11px] font-mono-num">
                           <span className="text-[#9c968c]">
                             {count > 0 ? `Bền ${dur}/${l.maxDurability}` : `+${l.luckBonus} LUK`}
                           </span>
@@ -650,11 +650,11 @@ export const FishingPanel: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="font-medium text-[11px] text-[#f4f2ee] truncate">{sp.name}</span>
-                    <span className="font-mono-num text-[9px] shrink-0" style={{ color: sp.color }}>
+                    <span className="font-mono-num text-[11px] shrink-0" style={{ color: sp.color }}>
                       Lv.{sp.minLevel}+
                     </span>
                   </div>
-                  <div className="text-[9px] text-[#7c776e] truncate">
+                  <div className="text-[11px] text-[#9c968c] truncate">
                     {waterLocked ? <span className="text-[#f87171]">Sai vùng nước</span> : sp.ranks.join('–')}
                   </div>
                 </button>
@@ -826,7 +826,7 @@ export const FishingPanel: React.FC = () => {
               {phase === 'reeling' && (
                 <div className="space-y-3 py-1">
                   <div className="rounded-[7px] border border-[#38bdf8]/30 bg-[#101c24] px-3 py-1.5 text-[11px] text-[#cfe8f7]">
-                    <b>Điều khiển:</b> Giữ chuột, giữ <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">Space</kbd>, dùng phím <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">←</kbd> <kbd className="rounded bg-[#1e2d38] px-1 text-[10px]">→</kbd>, hoặc rê thẳng trên thanh nước để giữ khung xanh bám sát cá.
+                    <b>Điều khiển:</b> Giữ chuột, giữ <kbd className="rounded bg-[#1e2d38] px-1 text-[11px]">Space</kbd>, dùng phím <kbd className="rounded bg-[#1e2d38] px-1 text-[11px]">←</kbd> <kbd className="rounded bg-[#1e2d38] px-1 text-[11px]">→</kbd>, hoặc rê thẳng trên thanh nước để giữ khung xanh bám sát cá.
                   </div>
                   <div className="flex items-center justify-between text-xs font-semibold">
                     <span ref={reelStateRef} className="text-[#d4a853]">
@@ -933,7 +933,7 @@ export const FishingPanel: React.FC = () => {
           <div className="rounded-[12px] border border-[rgba(244,242,238,0.08)] bg-[#121214] p-3 text-xs">
             <div className="mb-2 flex items-center justify-between font-medium text-[#b5b0a6]">
               <span>Đồ giám thủy tộc ({caughtSpecies.length}/{FISH_SPECIES.length})</span>
-              <span className="text-[11px] text-[#7c776e]">Cá câu được có thể bán hoặc cho Linh Thú ăn</span>
+              <span className="text-[11px] text-[#9c968c]">Cá câu được có thể bán hoặc cho Linh Thú ăn</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-36 overflow-y-auto pr-1">
               {FISH_SPECIES.map((f) => {
@@ -950,7 +950,7 @@ export const FishingPanel: React.FC = () => {
                       <RankBadge rank={f.rank} />
                     </div>
                     <div className="mt-1 font-medium text-[11px] text-[#f4f2ee] truncate">{f.name}</div>
-                    <div className="font-mono-num text-[10px] text-[#7c776e]">
+                    <div className="font-mono-num text-[11px] text-[#9c968c]">
                       {f.minKg}–{f.maxKg}kg · {f.basePrice} LT
                     </div>
                   </div>
